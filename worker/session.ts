@@ -1,0 +1,236 @@
+import type { Entitlement, SessionResponse, SubjectType } from "../contracts/types";
+import { STUB_LABEL } from "../contracts/types";
+import { backendMode, cookieName, flag, num, type Env } from "./types";
+
+export { STUB_LABEL };
+
+export function json(data: unknown, init: ResponseInit = {}): Response {
+  const headers = new Headers(init.headers);
+  headers.set("content-type", "application/json; charset=utf-8");
+  headers.set("cache-control", "no-store");
+  return new Response(JSON.stringify(data), { ...init, headers });
+}
+
+export function apiError(status: number, code: string, message: string, details?: Record<string, unknown>): Response {
+  return json({ ok: false, error: { code, message, details } }, { status });
+}
+
+export async function sha256Hex(input: string): Promise<string> {
+  const data = new TextEncoder().encode(input);
+  const hash = await crypto.subtle.digest("SHA-256", data);
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export async function ipHash(env: Env, request: Request): Promise<string> {
+  const ip =
+    request.headers.get("cf-connecting-ip") ||
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "0.0.0.0";
+  const salt = env.APP_IP_HASH_SALT || "skingen-preview-ip-salt-unset";
+  return sha256Hex(`${salt}:${ip}`);
+}
+
+function cookieValue(request: Request, name: string): string | null {
+  const raw = request.headers.get("cookie") || "";
+  const parts = raw.split(/;\s*/);
+  for (const p of parts) {
+    const eq = p.indexOf("=");
+    if (eq === -1) continue;
+    if (p.slice(0, eq) === name) return decodeURIComponent(p.slice(eq + 1));
+  }
+  return null;
+}
+
+export function calendarMonthUtc(now = new Date()): { start: string; end: string } {
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  return { start: start.toISOString(), end: end.toISOString() };
+}
+
+export interface SubjectCtx {
+  subjectId: string;
+  subjectType: SubjectType;
+  isNew: boolean;
+  setCookie: string | null;
+}
+
+export function readGuest(env: Env, request: Request): SubjectCtx {
+  const name = cookieName(env, "guest");
+  const existing = cookieValue(request, name);
+  if (existing && /^[a-zA-Z0-9_-]{8,80}$/.test(existing)) {
+    return { subjectId: existing, subjectType: "guest", isNew: false, setCookie: null };
+  }
+  const subjectId = crypto.randomUUID();
+  // 40 days covers a calendar month plus buffer. TTL is [待确认].
+  const maxAge = 40 * 24 * 60 * 60;
+  const cookie = `${name}=${encodeURIComponent(subjectId)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
+  return { subjectId, subjectType: "guest", isNew: true, setCookie: cookie };
+}
+
+export function withCookies(res: Response, setCookie: string | null): Response {
+  if (!setCookie) return res;
+  const headers = new Headers(res.headers);
+  headers.append("set-cookie", setCookie);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
+export async function ensureSubject(env: Env, ctx: SubjectCtx, ip: string, nowIso: string): Promise<void> {
+  await env.DB.prepare(
+    `INSERT INTO subjects (subject_id, subject_type, created_at, ip_hash)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(subject_id) DO UPDATE SET ip_hash = excluded.ip_hash`,
+  )
+    .bind(ctx.subjectId, ctx.subjectType, nowIso, ip)
+    .run();
+
+  const period = calendarMonthUtc();
+  const limit = num(env, "FREE_GEN_SUCCESS_LIMIT", 3);
+  await env.DB.prepare(
+    `INSERT INTO entitlements (
+       subject_id, plan_code, plan_status, period_start, period_end,
+       gen_success_limit, gen_success_used, export_jobs_today_used, export_day,
+       watermark_on_skin_file, updated_at
+     ) VALUES (?, 'free_guest', 'none', ?, ?, ?, 0, 0, NULL, 0, ?)
+     ON CONFLICT(subject_id) DO NOTHING`,
+  )
+    .bind(ctx.subjectId, period.start, period.end, limit, nowIso)
+    .run();
+
+  // Roll the calendar month if needed.
+  const row = await env.DB.prepare(`SELECT period_end FROM entitlements WHERE subject_id = ?`)
+    .bind(ctx.subjectId)
+    .first<{ period_end: string }>();
+  if (row && new Date(row.period_end).getTime() <= Date.now()) {
+    await env.DB.prepare(
+      `UPDATE entitlements SET period_start = ?, period_end = ?, gen_success_used = 0,
+       export_jobs_today_used = 0, export_day = NULL, gen_success_limit = ?, updated_at = ?
+       WHERE subject_id = ?`,
+    )
+      .bind(period.start, period.end, limit, nowIso, ctx.subjectId)
+      .run();
+  }
+}
+
+export async function loadEntitlement(env: Env, subjectId: string): Promise<Entitlement> {
+  const row = await env.DB.prepare(
+    `SELECT plan_code, plan_status, period_start, period_end, gen_success_limit,
+            gen_success_used, export_jobs_today_used, export_day, watermark_on_skin_file
+     FROM entitlements WHERE subject_id = ?`,
+  )
+    .bind(subjectId)
+    .first<{
+      plan_code: Entitlement["plan_code"];
+      plan_status: Entitlement["plan_status"];
+      period_start: string;
+      period_end: string;
+      gen_success_limit: number;
+      gen_success_used: number;
+      export_jobs_today_used: number;
+      export_day: string | null;
+      watermark_on_skin_file: number;
+    }>();
+
+  const limit = row?.gen_success_limit ?? num(env, "FREE_GEN_SUCCESS_LIMIT", 3);
+  const used = row?.gen_success_used ?? 0;
+  const today = new Date().toISOString().slice(0, 10);
+  const exportUsed = row && row.export_day === today ? row.export_jobs_today_used : 0;
+
+  // Payments closed: never report an active Pro plan.
+  const planStatus = "none" as const;
+  const planCode = "free_guest" as const;
+
+  return {
+    plan_code: planCode,
+    plan_status: planStatus,
+    period_start: row?.period_start ?? calendarMonthUtc().start,
+    period_end: row?.period_end ?? calendarMonthUtc().end,
+    gen_success_limit: limit,
+    gen_success_limit_pending: true,
+    gen_success_used: used,
+    gen_remaining: Math.max(0, limit - used),
+    max_concurrent_jobs: num(env, "MAX_CONCURRENT_JOBS", 1),
+    max_upload_bytes: num(env, "MAX_UPLOAD_BYTES", 8388608),
+    max_upload_bytes_pending: true,
+    gen_jobs_per_hour_limit: num(env, "GEN_JOBS_PER_HOUR_LIMIT", 2),
+    export_jobs_per_day_limit: num(env, "EXPORT_JOBS_PER_DAY_LIMIT", 20),
+    export_jobs_today_used: exportUsed,
+    mcpack_export_enabled: true,
+    watermark_on_skin_file: false,
+    cloud_save_enabled: false,
+    payments_closed: true,
+    remix_consumes_quota: flag(env, "REMIX_CONSUMES_QUOTA", true),
+    remix_consumes_quota_pending: true,
+  };
+}
+
+export function sessionPayload(env: Env, subject: SubjectCtx, entitlement: Entitlement): SessionResponse {
+  return {
+    ok: true,
+    backend: backendMode(env),
+    payments: { status: "closed" },
+    subject: { subject_type: subject.subjectType, subject_id: subject.subjectId },
+    entitlement,
+    analytics: { ga4_configured: Boolean(env.GA4_MEASUREMENT_ID && env.GA4_MEASUREMENT_ID.trim()) },
+    turnstile: { configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SITE_KEY.trim()) },
+  };
+}
+
+export async function countRecent(env: Env, ip: string, kind: string, sinceIso: string): Promise<number> {
+  const row = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM rate_events WHERE ip_hash = ? AND kind = ? AND created_at >= ?`,
+  )
+    .bind(ip, kind, sinceIso)
+    .first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+export async function recordRate(env: Env, ip: string, subjectId: string, kind: string, nowIso: string): Promise<void> {
+  await env.DB.prepare(
+    `INSERT INTO rate_events (ip_hash, subject_id, kind, created_at) VALUES (?, ?, ?, ?)`,
+  )
+    .bind(ip, subjectId, kind, nowIso)
+    .run();
+}
+
+export async function ipUsedThisPeriod(env: Env, ip: string, periodStart: string): Promise<number> {
+  const row = await env.DB.prepare(
+    `SELECT gen_success_used FROM ip_quota WHERE ip_hash = ? AND period_start = ?`,
+  )
+    .bind(ip, periodStart)
+    .first<{ gen_success_used: number }>();
+  return row?.gen_success_used ?? 0;
+}
+
+export async function chargeSuccess(env: Env, subjectId: string, ip: string, periodStart: string, nowIso: string): Promise<void> {
+  await env.DB.prepare(
+    `UPDATE entitlements SET gen_success_used = gen_success_used + 1, updated_at = ? WHERE subject_id = ?`,
+  )
+    .bind(nowIso, subjectId)
+    .run();
+  await env.DB.prepare(
+    `INSERT INTO ip_quota (ip_hash, period_start, gen_success_used) VALUES (?, ?, 1)
+     ON CONFLICT(ip_hash, period_start) DO UPDATE SET gen_success_used = gen_success_used + 1`,
+  )
+    .bind(ip, periodStart)
+    .run();
+}
+
+export async function bumpExportCount(env: Env, subjectId: string, nowIso: string): Promise<void> {
+  const today = nowIso.slice(0, 10);
+  const row = await env.DB.prepare(`SELECT export_day, export_jobs_today_used FROM entitlements WHERE subject_id = ?`)
+    .bind(subjectId)
+    .first<{ export_day: string | null; export_jobs_today_used: number }>();
+  if (!row || row.export_day !== today) {
+    await env.DB.prepare(
+      `UPDATE entitlements SET export_day = ?, export_jobs_today_used = 1, updated_at = ? WHERE subject_id = ?`,
+    )
+      .bind(today, nowIso, subjectId)
+      .run();
+  } else {
+    await env.DB.prepare(
+      `UPDATE entitlements SET export_jobs_today_used = export_jobs_today_used + 1, updated_at = ? WHERE subject_id = ?`,
+    )
+      .bind(nowIso, subjectId)
+      .run();
+  }
+}

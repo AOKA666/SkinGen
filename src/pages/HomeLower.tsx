@@ -1,0 +1,230 @@
+import { Link } from "react-router-dom";
+import { LegalNotice } from "../components/Layout";
+import { PRESETS, type PresetLook } from "../lib/presets";
+
+export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) {
+  return (
+    <div className="home-lower">
+      <div className="wrap">
+        <p className="keyword-lead">
+          SkinGen is a minecraft ai skin generator from image. You upload a photo or drawing, get a starting 64×64
+          wearable skin, then preview and edit it in the same tool before you download a clean PNG. No account is
+          required.
+        </p>
+        <p className="fold-note">
+          One generation is a starting skin, not a look-alike guarantee. Use a photo or drawing you have the right to
+          use — not a celebrity photo or a copyrighted character used as a demo. Suggested maximum size is 8 MB
+          【PENDING CONFIRMATION】.
+        </p>
+      </div>
+      <section className="band" id="remix">
+        <div className="wrap">
+          <p className="kicker">Starting looks</p>
+          <h2>Remix a look</h2>
+          <p className="lead-inline">
+            Use one of these original workshop looks as a starting skin, then preview and edit it in the same tool. These
+            are not official characters, and they are not a look-alike gallery.
+          </p>
+          <div className="remix-grid">
+            {PRESETS.map((look) => (
+              <article className={`remix-card ${look.tint}`} key={look.id}>
+                <div className="remix-art">
+                  <img src={look.card} width={224} height={416} alt={look.alt} />
+                </div>
+                <div className="remix-body">
+                  <h3>{look.name}</h3>
+                  <button type="button" className="btn" onClick={() => onRemix(look)}>
+                    Remix this look
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+      <section className="band" id="verify">
+        <div className="wrap">
+          <p className="kicker">Product truth</p>
+          <h2 className="h2">What you can verify in this tool</h2>
+          <ul className="verify">
+            <li>You get a standard 64×64 wearable skin PNG, not just a blocky illustration.</li>
+            <li>You can 3D-preview and pixel-edit in the same tool, including Slim or Classic.</li>
+            <li>Guests can download a clean, watermark-free PNG without signing in.</li>
+            <li>This site tells you plainly that consoles cannot import custom skins.</li>
+          </ul>
+        </div>
+      </section>
+      <section className="band band-alt" id="how-it-works">
+        <div className="wrap">
+          <h2>How this minecraft ai skin generator from image works</h2>
+          <p className="lead-inline">
+            You can also start from a short description on the first screen, or remix an original workshop look above. The
+            steps below stay focused on the image path described in the frozen homepage copy.
+          </p>
+          <ol className="steps">
+            <li className="step-card">
+              <strong>Upload your image.</strong> Choose a photo or drawing you have the right to use.
+            </li>
+            <li className="step-card">
+              <strong>Generate a starting skin.</strong> The tool creates a standard 64×64 skin from that image. One
+              generation is a starting point, not a guarantee that the result will look just like the photo.
+            </li>
+            <li className="step-card">
+              <strong>Preview and edit in 3D.</strong> Check the front, back, and arms. Switch Slim or Classic. Fix pixels
+              in the same tool.
+            </li>
+            <li className="step-card">
+              <strong>Download a 64×64 PNG.</strong> Guests can download a clean file with no account. An optional .mcpack
+              is available for the same result.
+            </li>
+          </ol>
+          <p>Preview, pixel editing, and importing a skin you already have do not use a generation.</p>
+        </div>
+      </section>
+      <section className="band" id="layers">
+        <div className="wrap">
+          <h2>Base and overlay layers</h2>
+          <p className="lead-inline">
+            A standard 64×64 skin file can hold a base layer and an overlay layer. The overlay sits on top for details,
+            and stays see-through where it is empty. After you generate or import a skin, you can edit both layers in this
+            tool.
+          </p>
+          <div className="layer-diagram" aria-hidden="true">
+            <figure className="layer-card tint-sage">
+              <div className="layer-swatch swatch-base"></div>
+              <figcaption>Base</figcaption>
+            </figure>
+            <figure className="layer-card tint-sky">
+              <div className="layer-swatch swatch-overlay"></div>
+              <figcaption>Overlay</figcaption>
+            </figure>
+            <figure className="layer-card tint-peach">
+              <div className="layer-swatch swatch-together"></div>
+              <figcaption>Together</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+      <section className="band" id="features">
+        <div className="wrap feature-grid">
+          <article className="support-card tint-sage">
+            <h2>Upload your image</h2>
+            <p>
+              Upload a photo or drawing to start. This page is a minecraft ai skin generator from image, not a gallery and
+              not an official launcher. Do not upload images you do not have the right to use.
+            </p>
+          </article>
+          <article className="support-card tint-sky">
+            <h2>Preview and edit in 3D</h2>
+            <p>
+              Stay in the same tool after you generate. Rotate the 3D preview, edit pixels, and switch Slim or Classic
+              before you download. You can also import an existing 64×64 skin PNG and keep editing.
+            </p>
+          </article>
+          <article className="support-card tint-peach">
+            <h2>Download a 64×64 PNG</h2>
+            <p>
+              Download a clean, watermark-free 64×64 PNG without signing in. You can also download an optional .mcpack
+              skin pack. These are skin files only — not an installer, executable, or ad-unlock page.
+            </p>
+          </article>
+          <article className="support-card tint-lilac">
+            <h2>How to put it on</h2>
+            <p>
+              You can apply a custom skin in Minecraft: Java Edition and on some Bedrock platforms that officially support
+              import. Follow <Link to="/how-to-apply">/how-to-apply</Link> and official help. Xbox, PlayStation, and Switch
+              cannot import custom skins. This site does not list skins on the official Marketplace.
+            </p>
+          </article>
+          <article className="support-card tint-gold">
+            <h2>What this tool does not do</h2>
+            <p>
+              This is an independent unofficial web tool. It does not promise that one generation will look just like your
+              photo. It does not provide in-account export history as a live feature. It does not offer paid plans at this
+              time. 【PENDING CONFIRMATION】. It is a web tool for desktop and mobile browsers; it is not a native iOS or
+              Android app, and it does not promise HD 128×128 or 256 skins.
+            </p>
+          </article>
+        </div>
+      </section>
+      <section className="band band-alt" id="free-path">
+        <div className="wrap">
+          <p>
+            You can use the core path as a guest. Under the current draft, that includes 3 successful generations per
+            calendar month. 【PENDING CONFIRMATION】. Preview, editing, import, and re-download of a skin you already made
+            do not use a generation. Paid plans are not currently offered.
+          </p>
+        </div>
+      </section>
+      <section className="band" id="faq">
+        <div className="wrap">
+          <h2>Frequently asked questions</h2>
+          <div className="faq">
+            <details open>
+              <summary>What file do I get?</summary>
+              <p>
+                You get a standard 64×64 PNG skin file. You can also download an optional .mcpack skin pack. These are
+                skin files, not an installer, executable, or ad-unlock page.
+              </p>
+            </details>
+            <details>
+              <summary>Do I need an account?</summary>
+              <p>
+                No. Guests can upload, generate, preview, edit, and download a clean PNG without signing in. Login, if
+                offered later, would only be optional and is not required for the core path.
+              </p>
+            </details>
+            <details>
+              <summary>Can I use this on consoles?</summary>
+              <p>
+                No. This tool does not let you import a custom skin on Xbox, PlayStation, or Switch. The official Character
+                Creator FAQ states: “We do not have plans for importing custom skins on consoles.” Source:{" "}
+                <a href="https://www.minecraft.net/en-us/article/character-creator-faq">
+                  https://www.minecraft.net/en-us/article/character-creator-faq
+                </a>
+                . You can apply a custom skin in Java Edition and on some Bedrock platforms that officially support import.
+              </p>
+            </details>
+            <details>
+              <summary>Is this official?</summary>
+              <p>
+                No. This is an independent unofficial web tool. NOT AN OFFICIAL MINECRAFT PRODUCT OR SERVICE. NOT APPROVED
+                BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
+              </p>
+            </details>
+            <details>
+              <summary>What is a minecraft ai skin generator from image?</summary>
+              <p>
+                A minecraft ai skin generator from image takes a photo or drawing you upload and creates a starting 64×64
+                wearable skin. On this site you can preview and edit that result in the same tool before you download it.
+                One generation is not guaranteed to look just like your source image.
+              </p>
+            </details>
+          </div>
+          <p>
+            <Link to="/faq">Read all questions</Link>
+          </p>
+        </div>
+      </section>
+      <section className="band band-alt">
+        <div className="wrap">
+          <div className="cta-close">
+            <p>
+              Upload an image and generate a wearable 64×64 skin. Preview and edit it here, then download a clean PNG — no
+              account required.
+            </p>
+            <div className="btn-row">
+              <a className="btn btn-primary" href="#main">
+                Generate skin
+              </a>
+              <Link className="btn" to="/how-to-apply">
+                How to apply
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+      <LegalNotice />
+    </div>
+  );
+}

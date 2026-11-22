@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" role="img" aria-label="SkinGen mark">
+  <!-- Original 16px-legible mark for SkinGen on a light cream ground.
+       A rounded charcoal tile with a 4×4 pixel grid and a lens aperture in the top-right.
+       Not a Creeper face, not a Steve/Alex head, not an official Minecraft logo, not a Pixelsmith mark. -->
+  <rect x="0.25" y="0.25" width="15.5" height="15.5" rx="2.2" fill="#2C261F"/>
+  <rect x="1.1" y="1.1" width="3.1" height="3.1" rx="0.4" fill="#E86A2A"/>
+  <rect x="4.6" y="1.1" width="3.1" height="3.1" rx="0.4" fill="#E86A2A"/>
+  <rect x="8.1" y="1.1" width="3.1" height="3.1" rx="0.4" fill="#7DAECC"/>
+  <rect x="1.1" y="4.6" width="3.1" height="3.1" rx="0.4" fill="#E86A2A"/>
+  <rect x="4.6" y="4.6" width="3.1" height="3.1" rx="0.4" fill="#FFFBF4"/>
+  <rect x="8.1" y="4.6" width="3.1" height="3.1" rx="0.4" fill="#7DAECC"/>
+  <rect x="11.6" y="4.6" width="3.1" height="3.1" rx="0.4" fill="#7DAECC"/>
+  <rect x="1.1" y="8.1" width="3.1" height="3.1" rx="0.4" fill="#8CA882"/>
+  <rect x="4.6" y="8.1" width="3.1" height="3.1" rx="0.4" fill="#8CA882"/>
+  <rect x="8.1" y="8.1" width="3.1" height="3.1" rx="0.4" fill="#F2C34A"/>
+  <rect x="11.6" y="8.1" width="3.1" height="3.1" rx="0.4" fill="#2C261F"/>
+  <rect x="1.1" y="11.6" width="3.1" height="3.1" rx="0.4" fill="#2C261F"/>
+  <rect x="4.6" y="11.6" width="3.1" height="3.1" rx="0.4" fill="#2C261F"/>
+  <rect x="8.1" y="11.6" width="3.1" height="3.1" rx="0.4" fill="#2C261F"/>
+  <rect x="11.6" y="11.6" width="3.1" height="3.1" rx="0.4" fill="#2C261F"/>
+  <!-- lens aperture over the missing top-right cell -->
+  <circle cx="13.15" cy="2.65" r="2.15" fill="#1A160F" stroke="#F2C34A" stroke-width="0.9"/>
+  <circle cx="13.15" cy="2.65" r="0.8" fill="#7DAECC"/>
+</svg>

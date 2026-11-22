@@ -1,0 +1,71 @@
+<div class="page-head"><h1>Privacy Policy</h1></div><article class="prose legal"><blockquote><strong>Draft — 22 November 2026 (Asia/Shanghai).</strong> This page is a product-disclosure draft for internal review. It is <strong>not</strong> a legal opinion, <strong>not</strong> legal advice, and <strong>not</strong> a certification that the site, the operator, or any name, domain, asset, or business model complies with any law or with Mojang or Microsoft policies. It is <strong>not</strong> a trademark or copyright clearance. It does <strong>not</strong> announce Compliance GO or site-launch approval. Operator identity, domain, mailboxes, vendors, and commercialization remain 【PENDING CONFIRMATION】.</blockquote>
+<p><strong>Last updated:</strong> 22 November 2026 (draft)</p>
+<p><strong>Public product name:</strong> <code>[PRODUCT_NAME]</code> 【PENDING CONFIRMATION】. The working slug <code>minecraft-skin-maker</code> is an internal project name only. It is not a public product name.</p>
+<p><strong>Website:</strong> <code>https://[DOMAIN]</code> 【PENDING CONFIRMATION】</p>
+<p><strong>Operator:</strong> <code>[LEGAL_ENTITY]</code> 【PENDING CONFIRMATION】</p>
+<p><strong>Privacy contact:</strong> <code>privacy@[DOMAIN]</code> 【PENDING CONFIRMATION】 <strong>Support contact:</strong> <code>support@[DOMAIN]</code> 【PENDING CONFIRMATION】 <strong>Contact page (planned):</strong> <code>/contact</code></p>
+<p>These addresses are qualified placeholders only. They are not live mailboxes, and they must not be replaced with a personal Gmail, Outlook, or other consumer inbox presented as an official domain address.</p>
+<h2>Unofficial status</h2>
+<p>This site is an independent fan-made tool. It is not an official Minecraft product or service.</p>
+<p><strong>NOT AN OFFICIAL MINECRAFT PRODUCT OR SERVICE. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</strong></p>
+<p>Minecraft and related names and assets are trademarks or copyrights of Mojang and Microsoft. This policy does not claim any license, partnership, or endorsement.</p>
+<h2>1. What this policy is about</h2>
+<p>This draft describes the data practices <strong>planned in the product definition (PRD)</strong>. There is no live production site, no confirmed domain, and no confirmed third-party vendors at the time of this draft. Where a vendor, retention period, or cookie name has not been chosen, this page says so. It does not pretend those practices are already running.</p>
+<p>The planned product is a web tool that can turn an image you upload into a custom 64×64 skin file, let you preview and edit that skin in the same tool, and let you download a PNG (and, optionally, a <code>.mcpack</code> file) without creating an account.</p>
+<h2>2. Data we may collect</h2>
+<p>The PRD Data Contract is the source of this inventory. We will only collect what is needed for the functions below.</p>
+<h3>2.1 Images you upload</h3>
+<p>If you use the generator, you provide an image (for example a PNG, JPEG, or WebP file; the exact format list is 【PENDING CONFIRMATION】). We may process a temporary object key, MIME type, dimensions, and a checksum in order to run a generation task.</p>
+<p><strong>Default plan:</strong> uploaded source images are kept only for the shortest time needed to generate and let you edit or retry. Numeric retention is 【PENDING CONFIRMATION】. Longer storage of a source image would require an optional account and a clear additional consent, which is also 【PENDING CONFIRMATION】 and is <strong>not</strong> described here as an existing feature.</p>
+<p>We do not use your uploaded image as an analytics payload.</p>
+<h3>2.2 Generated and edited skins; exports</h3>
+<p>The tool may create a generation task record (task id, status, a human-readable failure reason, and keys for the source and output files) and a skin document (64×64 RGBA data, Slim or Classic model, layer information, and whether the skin came from generation or import).</p>
+<p>By default, the PRD says the editable skin stays in your browser. Optional cloud saving would exist only after you log in, and only as an optional path. Login is not required to generate, edit, or download.</p>
+<p>Export files are a PNG skin and/or a <code>.mcpack</code> skin pack. Export delivery is planned as a one-time or short-lived file or link. The numeric lifetime is 【PENDING CONFIRMATION】. Exports are not an installer, executable, or ad-unlock page.</p>
+<p>This draft does <strong>not</strong> claim that the service already offers in-account export history, a 30-day re-download window, or any other history feature. Those capabilities are not specified as shipped in the PRD.</p>
+<h3>2.3 Guest session (anonymous use)</h3>
+<p>You can complete the core path without an account. The tool may keep a short-lived guest session so it can remember an anonymous identifier, a generation/export count in a time window, and a Slim/Classic preference. The time-to-live is 【PENDING CONFIRMATION】.</p>
+<p>If a guest cookie is implemented, the PRD reserves the <strong>variable name</strong> <code>APP_GUEST_COOKIE</code>. That is a placeholder for engineering. It is not a live cookie name, and this policy does not invent a Max-Age or cookie value.</p>
+<h3>2.4 Optional account</h3>
+<p>If you later choose to create or log in to an account, we may collect an email address or an identifier from an authentication provider, plus a list of drafts you choose to save. The authentication vendor (email, OAuth, or otherwise) is 【PENDING CONFIRMATION】. An account is not a condition of download.</p>
+<p>If a session cookie is implemented for signed-in use, the PRD reserves the <strong>variable name</strong> <code>APP_SESSION_COOKIE</code>. That too is a placeholder, not a live cookie.</p>
+<h3>2.5 Contact and complaints</h3>
+<p>If you write to us or use a contact form, we will receive the contact details you provide, your message, and any files or links you include. A form backend is 【PENDING CONFIRMATION】. Retention of complaint records is 【PENDING CONFIRMATION】.</p>
+<h3>2.6 Technical data and security</h3>
+<p>Servers or the edge network may process ordinary request data (such as IP address, user-agent, timestamps, and similar diagnostic fields) to operate the site, prevent abuse, and debug failures. Exact log fields and retention are 【PENDING CONFIRMATION】.</p>
+<p>If abuse protection such as a challenge/CAPTCHA is added, a site key may be used under a variable such as <code>TURNSTILE_SITE_KEY</code>. Whether this is deployed, and which provider is used, is 【PENDING CONFIRMATION】. This policy does not claim that any named bot-protection cookie is already in use.</p>
+<h3>2.7 Cookies, local storage, and analytics</h3>
+<p>See the <a href="/cookies">Cookie Policy</a>. In short:</p>
+<ul><li>Only essential or functional cookies that the implemented product actually sets should ever be listed by real name.</li><li>Browser local storage may later be used to auto-save an editor draft (a planned P1 in the PRD). That is not described here as already shipped.</li><li>Analytics (for example page views, generate success/failure, export success) are 【PENDING CONFIRMATION】. A measurement id may later be stored under a variable such as <code>GA4_MEASUREMENT_ID</code>. This policy does <strong>not</strong> claim that Google Analytics, or any other analytics product, is already installed. Uploaded images will not be sent as analytics payloads.</li></ul>
+<h3>2.8 Payments</h3>
+<p>Paid plans, a payment provider, invoices, and tax processing are <strong>not</strong> live. This policy does not describe payment-card data collection because no checkout is offered at the time of this draft.</p>
+<h2>3. How we use data</h2>
+<p>We plan to use the data above only to:</p>
+<ul><li>generate, preview, and help you edit a skin file;</li><li>let you download a clean PNG or optional <code>.mcpack</code>;</li><li>remember short-lived guest preferences and, if implemented, a fair-use generation quota;</li><li>operate optional accounts and saved drafts, if you opt in;</li><li>respond to support and complaints;</li><li>keep the service secure and prevent abuse;</li><li>understand aggregate product use <strong>if</strong> an analytics vendor is later confirmed and disclosed;</li><li>meet legal obligations that apply to the eventual operator.</li></ul>
+<p>We will not sell your personal information. We will not use your uploads to train a public marketing gallery. A public skin gallery is not part of the v0 product.</p>
+<h2>4. AI generation and third-party processors</h2>
+<p>To create a skin from your image, the tool may send the image, and limited technical metadata, to an image-generation provider. The provider, subprocessors, and their locations are 【PENDING CONFIRMATION】. Engineering may refer to the secret as <code>IMAGE_GEN_API_KEY</code>; that is a variable name only.</p>
+<p>When a provider is chosen, this policy and the third-party map must be updated <strong>before</strong> that provider receives live user images. This draft does not name a vendor and does not claim that any AI vendor’s cookies or training terms already apply.</p>
+<p>Object storage or a database (the PRD suggests Cloudflare R2 / D1 as a default, which remains 【PENDING CONFIRMATION】) may hold temporary files or optional account data. Hosting and edge services are likewise 【PENDING CONFIRMATION】.</p>
+<h2>5. Sharing</h2>
+<p>We may share data only:</p>
+<ul><li>with processors who need it to run a confirmed function (generation, hosting, storage, email, abuse protection, or analytics), once those vendors are selected and listed;</li><li>if you direct us to (for example, by submitting a contact form);</li><li>if required by law or to protect the rights, safety, or security of users or the operator;</li><li>if the operator later transfers the service, with notice where required.</li></ul>
+<p>We do not share data with Mojang or Microsoft as a partner, because this site is not affiliated with them.</p>
+<h2>6. Retention</h2>
+<p>| Data | Planned retention | |---|---| | Uploaded source images | Shortest time needed for generation, edit, or retry. Numeric period 【PENDING CONFIRMATION】. Longer keep only with login and explicit consent, which is not a current feature. | | Generation task records | Long enough to show status, allow retry, and export. Numeric period 【PENDING CONFIRMATION】. | | Guest session / quota | Short window. TTL 【PENDING CONFIRMATION】. | | Editor data in the browser | Controlled by you and by your browser; a later auto-save feature is planned, not claimed as shipped. | | Optional saved drafts | For as long as the account and draft remain, subject to the eventual terms. | | Export files or links | One-time or short-lived. Numeric period 【PENDING CONFIRMATION】. No in-account history is claimed. | | Contact and complaints | For as long as needed to handle the request and keep a record. Period 【PENDING CONFIRMATION】. | | Security / technical logs | 【PENDING CONFIRMATION】. | | Analytics events | Only if a vendor is confirmed; period 【PENDING CONFIRMATION】. |</p>
+<h2>7. Your choices</h2>
+<ul><li>You can use the core generate / edit / download path without creating an account.</li><li>You can choose not to upload an image.</li><li>You can delete files in your browser and clear cookies or local storage.</li><li>You can ask us, once a contact mailbox is live, to delete optional account data or a complaint record, subject to legal retention needs.</li><li>If analytics or non-essential cookies are later introduced, this policy and the Cookie Policy will describe how to refuse them. Until then, we do not claim that a consent banner for third-party analytics is in place.</li></ul>
+<p>Privacy rights under a specific law (for example access, deletion, or appeal rights) depend on the operator’s identity, location, and the laws that apply. Governing law and the operator’s region are 【PENDING CONFIRMATION】. This draft does not assert that any particular statute already applies or has already been satisfied.</p>
+<h2>8. Children</h2>
+<p>The planned site is a general-audience tool about custom game skins. It is <strong>not directed at children under 13</strong>.</p>
+<p>Do not create an account if you are under 13. If you are under 13, you may use the anonymous tool only with a parent or guardian who is responsible for the upload and for any image of a child.</p>
+<p>If you are a parent or guardian creating a skin for your family, do not upload images of children other than your own child, and do not upload any image you do not have the right to use.</p>
+<p>We do not knowingly collect personal information from children under 13. If you believe we have, contact <code>privacy@[DOMAIN]</code> 【PENDING CONFIRMATION】 or use <code>/contact</code> once that page is live. Whether an age gate or additional parental controls will be implemented is 【PENDING CONFIRMATION】.</p>
+<h2>9. Security</h2>
+<p>We will use reasonable administrative and technical measures appropriate to a small web tool, but no method of transmission or storage is completely secure. This sentence is not a guarantee against unauthorized access or loss.</p>
+<h2>10. International transfers</h2>
+<p>The operator’s location, hosting regions, and AI-provider regions are 【PENDING CONFIRMATION】. If data is transferred across borders, this policy will be updated to say so. This draft does not invent a transfer mechanism.</p>
+<h2>11. Changes</h2>
+<p>We will update the “Last updated” date when this policy changes. Material changes should be reviewed before any public or paid launch.</p>
+<h2>12. Contact</h2>
+<p>Questions about this policy: <code>privacy@[DOMAIN]</code> 【PENDING CONFIRMATION】, or the planned <code>/contact</code> page. Chat or forum links alone are not an acceptable official contact method for this project.</p></article>

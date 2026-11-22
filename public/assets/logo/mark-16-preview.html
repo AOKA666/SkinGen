@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>SkinGen mark — 16px inspection</title>
+  <style>
+    body { margin: 0; background: #F6F0E4; color: #2C261F; font: 14px/1.4 Outfit, sans-serif; padding: 24px; }
+    .row { display: flex; gap: 24px; align-items: flex-end; margin: 16px 0; }
+    .cell { text-align: center; }
+    img { image-rendering: pixelated; display: block; }
+    .cream, .white, .char { padding: 12px; border-radius: 8px; }
+    .cream { background: #F6F0E4; }
+    .white { background: #FFFBF4; }
+    .char { background: #2C261F; }
+  </style>
+</head>
+<body>
+  <p>SkinGen original mark at 16px / 32px / 48px on cream, elevated cream, and charcoal. Not a Creeper.</p>
+  <div class="row">
+    <div class="cell cream"><img src="mark-16.png" width="16" height="16" alt="" /><div>16 on cream</div></div>
+    <div class="cell white"><img src="mark-16.png" width="16" height="16" alt="" /><div>16 on elevated</div></div>
+    <div class="cell cream"><img src="mark-32.png" width="32" height="32" alt="" /><div>32</div></div>
+    <div class="cell cream"><img src="mark-48.png" width="48" height="48" alt="" /><div>48</div></div>
+  </div>
+</body>
+</html>

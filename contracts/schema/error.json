@@ -1,0 +1,46 @@
+{
+  "$id": "https://skingen.local/schema/error.json",
+  "title": "ApiErrorBody",
+  "type": "object",
+  "required": [
+    "ok",
+    "error"
+  ],
+  "properties": {
+    "ok": {
+      "const": false
+    },
+    "error": {
+      "type": "object",
+      "required": [
+        "code",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": [
+            "quota_exceeded",
+            "rate_limited",
+            "invalid_input",
+            "payload_too_large",
+            "unsupported_media",
+            "concurrent_limit",
+            "payments_closed",
+            "not_found",
+            "job_failed",
+            "job_not_ready",
+            "auth_not_available",
+            "internal_error"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "details": {
+          "type": "object"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,520 @@
+import { PRESET_LOOK_IDS, STUB_LABEL, type GenerateSource, type Job, type SkinModel } from "../contracts/types";
+import { buildMcpack } from "./mcpack";
+import { fromBase64, isPng, readPngSize, sniffImage } from "./png";
+import {
+  apiError,
+  bumpExportCount,
+  chargeSuccess,
+  countRecent,
+  ensureSubject,
+  ipHash,
+  ipUsedThisPeriod,
+  json,
+  loadEntitlement,
+  readGuest,
+  recordRate,
+  sessionPayload,
+  withCookies,
+} from "./session";
+import { backendMode, num, type Env } from "./types";
+
+const LOOKS = new Set<string>(PRESET_LOOK_IDS);
+
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+function hoursAgoIso(h: number): string {
+  return new Date(Date.now() - h * 3600 * 1000).toISOString();
+}
+
+function jobToDto(row: Record<string, unknown>, backend: "stub" | "live"): Job {
+  const status = String(row.job_status);
+  const stub = backend === "stub" && status === "succeeded";
+  return {
+    job_id: String(row.job_id),
+    job_type: row.job_type as Job["job_type"],
+    job_status: status as Job["job_status"],
+    source: (row.source as Job["source"]) ?? null,
+    model: (row.model as SkinModel) || "classic",
+    look_id: (row.look_id as string) || null,
+    backend,
+    stub_label: stub ? STUB_LABEL : null,
+    asset_url: status === "succeeded" && row.job_id ? `/api/jobs/${row.job_id}/asset` : null,
+    entitlement_charged: Boolean(row.entitlement_charged),
+    error_code: (row.error_code as Job["error_code"]) ?? null,
+    error_message: (row.error_message as string) ?? null,
+    created_at: String(row.created_at),
+    updated_at: String(row.updated_at),
+    expires_at: (row.expires_at as string) ?? null,
+  };
+}
+
+function pickLook(seed: string): string {
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+  return PRESET_LOOK_IDS[h % PRESET_LOOK_IDS.length];
+}
+
+async function loadBundledSkin(env: Env, request: Request, lookId: string): Promise<Uint8Array> {
+  const path = `/assets/skins/remix/remix-${lookId}-64.png`;
+  const res = await env.ASSETS.fetch(new URL(path, request.url));
+  if (!res.ok) {
+    const fallback = await env.ASSETS.fetch(new URL("/assets/skins/blank-classic-64.png", request.url));
+    if (!fallback.ok) throw new Error("missing bundled skin assets");
+    return new Uint8Array(await fallback.arrayBuffer());
+  }
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+async function putObject(env: Env, key: string, data: Uint8Array, contentType: string): Promise<void> {
+  if (!env.BUCKET) throw new Error("R2 bucket is not bound");
+  await env.BUCKET.put(key, data, { httpMetadata: { contentType } });
+}
+
+async function getObject(env: Env, key: string): Promise<Uint8Array | null> {
+  if (!env.BUCKET) return null;
+  const obj = await env.BUCKET.get(key);
+  if (!obj) return null;
+  return new Uint8Array(await obj.arrayBuffer());
+}
+
+export async function handleApi(request: Request, env: Env, url: URL): Promise<Response> {
+  const method = request.method.toUpperCase();
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+
+  if (path === "/api/session" && method === "GET") return session(request, env);
+  if (path === "/api/generate" && method === "POST") return generate(request, env);
+  if (path === "/api/export" && method === "POST") return exportJob(request, env);
+  if (path === "/api/contact" && method === "POST") return contact(request, env);
+  if (path === "/api/login" && method === "POST") {
+    return apiError(
+      501,
+      "auth_not_available",
+      "Optional account sign-in is not live. You can generate, preview, edit, and download a clean PNG as a guest.",
+    );
+  }
+
+  const jobAsset = path.match(/^\/api\/jobs\/([^/]+)\/asset$/);
+  if (jobAsset && method === "GET") return jobAssetGet(request, env, jobAsset[1]);
+  const jobGet = path.match(/^\/api\/jobs\/([^/]+)$/);
+  if (jobGet && method === "GET") return jobStatus(request, env, jobGet[1]);
+  const exportFile = path.match(/^\/api\/export\/([^/]+)\/file$/);
+  if (exportFile && method === "GET") return exportFileGet(request, env, exportFile[1]);
+
+  return apiError(404, "not_found", "Unknown API route.");
+}
+
+async function session(request: Request, env: Env): Promise<Response> {
+  const guest = readGuest(env, request);
+  const ip = await ipHash(env, request);
+  const now = nowIso();
+  await ensureSubject(env, guest, ip, now);
+  const entitlement = await loadEntitlement(env, guest.subjectId);
+  return withCookies(json(sessionPayload(env, guest, entitlement)), guest.setCookie);
+}
+
+async function generate(request: Request, env: Env): Promise<Response> {
+  const guest = readGuest(env, request);
+  const ip = await ipHash(env, request);
+  const now = nowIso();
+  await ensureSubject(env, guest, ip, now);
+  const entitlement = await loadEntitlement(env, guest.subjectId);
+
+  const ct = request.headers.get("content-type") || "";
+  let prompt = "";
+  let model: SkinModel = "classic";
+  let source: GenerateSource = "text";
+  let lookId: string | null = null;
+  let image: Uint8Array | null = null;
+
+  try {
+    if (ct.includes("multipart/form-data")) {
+      const form = await request.formData();
+      prompt = String(form.get("prompt") || "").trim();
+      const m = String(form.get("model") || "classic");
+      model = m === "slim" ? "slim" : "classic";
+      const s = String(form.get("source") || "");
+      lookId = String(form.get("look_id") || "").trim() || null;
+      const file = form.get("image");
+      if (file && file instanceof File && file.size > 0) {
+        const max = entitlement.max_upload_bytes;
+        if (file.size > max) {
+          return withCookies(
+            apiError(400, "payload_too_large", "This file is larger than the current upload cap.", {
+              max_upload_bytes: max,
+              max_upload_bytes_pending: true,
+            }),
+            guest.setCookie,
+          );
+        }
+        image = new Uint8Array(await file.arrayBuffer());
+      }
+      if (s === "remix" || lookId) source = "remix";
+      else if (s === "image" || image) source = "image";
+      else source = "text";
+    } else {
+      const body = (await request.json()) as Record<string, unknown>;
+      prompt = String(body.prompt || "").trim();
+      model = body.model === "slim" ? "slim" : "classic";
+      lookId = typeof body.look_id === "string" && body.look_id.trim() ? body.look_id.trim() : null;
+      if (body.source === "remix" || lookId) source = "remix";
+      else if (body.source === "image") source = "image";
+      else source = "text";
+    }
+  } catch {
+    return withCookies(apiError(400, "invalid_input", "The request body could not be read."), guest.setCookie);
+  }
+
+  if (source === "text" && !prompt) {
+    return withCookies(
+      apiError(400, "invalid_input", "Describe a character you have the right to request, or choose a file."),
+      guest.setCookie,
+    );
+  }
+  if (source === "image") {
+    if (!image) {
+      return withCookies(apiError(400, "invalid_input", "Choose a supported image before you generate."), guest.setCookie);
+    }
+    const kind = sniffImage(image);
+    if (kind === "unknown") {
+      return withCookies(
+        apiError(400, "unsupported_media", "Choose a PNG, JPEG, or WebP image. The exact format list is pending confirmation."),
+        guest.setCookie,
+      );
+    }
+  }
+  if (source === "remix") {
+    if (!lookId || !LOOKS.has(lookId)) {
+      return withCookies(apiError(400, "invalid_input", "Unknown workshop look."), guest.setCookie);
+    }
+  }
+
+  const consumes = source !== "remix" || entitlement.remix_consumes_quota;
+  if (consumes && entitlement.gen_remaining <= 0) {
+    return withCookies(
+      apiError(429, "quota_exceeded", "You’ve used this month’s free generations. Paid plans are not available yet.", {
+        gen_success_used: entitlement.gen_success_used,
+        gen_success_limit: entitlement.gen_success_limit,
+        gen_success_limit_pending: true,
+      }),
+      guest.setCookie,
+    );
+  }
+  const ipUsed = await ipUsedThisPeriod(env, ip, entitlement.period_start);
+  if (consumes && ipUsed >= entitlement.gen_success_limit) {
+    return withCookies(
+      apiError(429, "quota_exceeded", "You’ve used this month’s free generations. Paid plans are not available yet.", {
+        reason: "ip_period_limit",
+        gen_success_limit_pending: true,
+      }),
+      guest.setCookie,
+    );
+  }
+
+  const concurrent = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM jobs WHERE subject_id = ? AND job_type = 'generate' AND job_status IN ('queued','running')`,
+  )
+    .bind(guest.subjectId)
+    .first<{ n: number }>();
+  if ((concurrent?.n ?? 0) >= entitlement.max_concurrent_jobs) {
+    return withCookies(
+      apiError(409, "concurrent_limit", "A generation is already in progress. Stay on this page."),
+      guest.setCookie,
+    );
+  }
+
+  const hourCount = await countRecent(env, ip, "generate", hoursAgoIso(1));
+  if (hourCount >= entitlement.gen_jobs_per_hour_limit) {
+    return withCookies(
+      apiError(429, "rate_limited", "Too many generation attempts this hour. Try again later."),
+      guest.setCookie,
+    );
+  }
+  await recordRate(env, ip, guest.subjectId, "generate", now);
+
+  const backend = backendMode(env);
+  const jobId = crypto.randomUUID();
+  const ttl = num(env, "JOB_TTL_SECONDS", 604800);
+  const expires = new Date(Date.now() + ttl * 1000).toISOString();
+
+  if (backend === "live") {
+    // IMAGE_GEN_API_KEY is present, but a live vendor path is not wired in this preview.
+    // Fail clearly rather than invent a successful model skin.
+    await env.DB.prepare(
+      `INSERT INTO jobs (
+         job_id, subject_id, job_type, job_status, source, model, prompt, look_id,
+         entitlement_charged, backend, error_code, error_message, created_at, updated_at, expires_at
+       ) VALUES (?, ?, 'generate', 'failed', ?, ?, ?, ?, 0, 'live', 'job_failed', ?, ?, ?, ?)`,
+    )
+      .bind(
+        jobId,
+        guest.subjectId,
+        source,
+        model,
+        prompt || null,
+        lookId,
+        "A live generation vendor is not wired in this preview. The key is present, but no model call is implemented yet.",
+        now,
+        now,
+        expires,
+      )
+      .run();
+    const failed = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>();
+    const ent = await loadEntitlement(env, guest.subjectId);
+    return withCookies(json({ ok: true, backend, job: jobToDto(failed || {}, backend), entitlement: ent }), guest.setCookie);
+  }
+
+  // Stub path: return a clearly labeled workshop skin. Do not claim a model ran.
+  const chosen = source === "remix" && lookId ? lookId : pickLook(prompt || lookId || jobId);
+  let skin: Uint8Array;
+  try {
+    skin = await loadBundledSkin(env, request, chosen);
+  } catch (err) {
+    return withCookies(apiError(500, "internal_error", "Workshop skin assets are missing from this deploy."), guest.setCookie);
+  }
+
+  let uploadKey: string | null = null;
+  if (image && env.BUCKET) {
+    const uploadTtl = num(env, "UPLOAD_TTL_SECONDS", 86400);
+    uploadKey = `uploads/${guest.subjectId}/${jobId}`;
+    await putObject(env, uploadKey, image, "application/octet-stream");
+    // Custom metadata TTL is enforced by later cleanup; numeric period is [待确认].
+    void uploadTtl;
+  }
+
+  const assetKey = `skins/${jobId}.png`;
+  if (env.BUCKET) {
+    await putObject(env, assetKey, skin, "image/png");
+  }
+
+  await env.DB.prepare(
+    `INSERT INTO jobs (
+       job_id, subject_id, job_type, job_status, source, model, prompt, look_id,
+       entitlement_charged, backend, output_asset_key, upload_asset_key, created_at, updated_at, expires_at
+     ) VALUES (?, ?, 'generate', 'succeeded', ?, ?, ?, ?, ?, 'stub', ?, ?, ?, ?, ?)`,
+  )
+    .bind(
+      jobId,
+      guest.subjectId,
+      source,
+      model,
+      prompt || null,
+      source === "remix" ? lookId : chosen,
+      consumes ? 1 : 0,
+      assetKey,
+      uploadKey,
+      now,
+      now,
+      expires,
+    )
+    .run();
+
+  if (consumes) {
+    await chargeSuccess(env, guest.subjectId, ip, entitlement.period_start, now);
+  }
+
+  const saved = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>();
+  const ent = await loadEntitlement(env, guest.subjectId);
+  return withCookies(json({ ok: true, backend: "stub", job: jobToDto(saved || {}, "stub"), entitlement: ent }), guest.setCookie);
+}
+
+async function jobStatus(request: Request, env: Env, jobId: string): Promise<Response> {
+  const guest = readGuest(env, request);
+  const ip = await ipHash(env, request);
+  await ensureSubject(env, guest, ip, nowIso());
+  const row = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ? AND subject_id = ?`)
+    .bind(jobId, guest.subjectId)
+    .first<Record<string, unknown>>();
+  if (!row) return withCookies(apiError(404, "not_found", "Job not found."), guest.setCookie);
+  return withCookies(json({ ok: true, backend: backendMode(env), job: jobToDto(row, backendMode(env)) }), guest.setCookie);
+}
+
+async function jobAssetGet(request: Request, env: Env, jobId: string): Promise<Response> {
+  const guest = readGuest(env, request);
+  const row = await env.DB.prepare(
+    `SELECT output_asset_key, look_id, job_status, expires_at FROM jobs WHERE job_id = ? AND subject_id = ?`,
+  )
+    .bind(jobId, guest.subjectId)
+    .first<{ output_asset_key: string | null; look_id: string | null; job_status: string; expires_at: string | null }>();
+  if (!row || row.job_status !== "succeeded") {
+    return apiError(404, "not_found", "No skin is available for this job.");
+  }
+  if (row.expires_at && new Date(row.expires_at).getTime() < Date.now()) {
+    return apiError(404, "not_found", "This skin file has expired.");
+  }
+  if (row.output_asset_key) {
+    const fromR2 = await getObject(env, row.output_asset_key);
+    if (fromR2) {
+      return new Response(fromR2, {
+        headers: { "content-type": "image/png", "cache-control": "private, max-age=60", "x-watermark": "false" },
+      });
+    }
+  }
+  const look = row.look_id && LOOKS.has(row.look_id) ? row.look_id : "pit-miner";
+  try {
+    const skin = await loadBundledSkin(env, request, look);
+    return new Response(skin, {
+      headers: { "content-type": "image/png", "cache-control": "private, max-age=60", "x-watermark": "false" },
+    });
+  } catch {
+    return apiError(404, "not_found", "The skin file is no longer available.");
+  }
+}
+
+async function exportJob(request: Request, env: Env): Promise<Response> {
+  const guest = readGuest(env, request);
+  const ip = await ipHash(env, request);
+  const now = nowIso();
+  await ensureSubject(env, guest, ip, now);
+  const entitlement = await loadEntitlement(env, guest.subjectId);
+
+  if (entitlement.export_jobs_today_used >= entitlement.export_jobs_per_day_limit) {
+    return withCookies(apiError(429, "rate_limited", "You have reached today’s export limit."), guest.setCookie);
+  }
+
+  let format: "png" | "mcpack" = "png";
+  let jobId: string | null = null;
+  let model: SkinModel = "classic";
+  let pngB64: string | null = null;
+  try {
+    const body = (await request.json()) as Record<string, unknown>;
+    format = body.format === "mcpack" ? "mcpack" : "png";
+    jobId = typeof body.job_id === "string" ? body.job_id : null;
+    model = body.model === "slim" ? "slim" : "classic";
+    pngB64 = typeof body.png_base64 === "string" ? body.png_base64 : null;
+  } catch {
+    return withCookies(apiError(400, "invalid_input", "The export request could not be read."), guest.setCookie);
+  }
+
+  let png: Uint8Array | null = null;
+  if (pngB64) {
+    const bytes = fromBase64(pngB64);
+    const size = readPngSize(bytes);
+    if (!size || size.width !== 64 || size.height !== 64) {
+      return withCookies(apiError(400, "invalid_input", "Export requires a standard 64×64 PNG skin file."), guest.setCookie);
+    }
+    png = bytes;
+  } else if (jobId) {
+    const row = await env.DB.prepare(
+      `SELECT output_asset_key, look_id, job_status, model FROM jobs WHERE job_id = ? AND subject_id = ?`,
+    )
+      .bind(jobId, guest.subjectId)
+      .first<{ output_asset_key: string | null; look_id: string | null; job_status: string; model: string }>();
+    if (!row || row.job_status !== "succeeded") {
+      return withCookies(apiError(404, "not_found", "There is no succeeded skin to export."), guest.setCookie);
+    }
+    if (row.model === "slim" || row.model === "classic") model = row.model;
+    if (row.output_asset_key) png = await getObject(env, row.output_asset_key);
+    if (!png) {
+      const look = row.look_id && LOOKS.has(row.look_id) ? row.look_id : "pit-miner";
+      png = await loadBundledSkin(env, request, look);
+    }
+  } else {
+    return withCookies(apiError(400, "invalid_input", "Provide a job_id or a 64×64 PNG to export."), guest.setCookie);
+  }
+
+  const payload = format === "mcpack" ? buildMcpack(png, model) : png;
+  const exportId = crypto.randomUUID();
+  const ttl = num(env, "EXPORT_TTL_SECONDS", 3600);
+  const expires = new Date(Date.now() + ttl * 1000).toISOString();
+  const key = `exports/${exportId}.${format === "mcpack" ? "mcpack" : "png"}`;
+  if (env.BUCKET) {
+    await putObject(env, key, payload, format === "mcpack" ? "application/zip" : "image/png");
+  } else {
+    // Without R2, keep a short-lived job row pointing at a data fallback via exports table is not enough.
+    // Store as a job output under a synthetic key in D1 is not practical; require R2 for durable export.
+    return withCookies(
+      apiError(500, "internal_error", "Export storage is not bound in this environment."),
+      guest.setCookie,
+    );
+  }
+
+  await env.DB.prepare(
+    `INSERT INTO exports (export_id, subject_id, job_id, format, asset_key, created_at, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(exportId, guest.subjectId, jobId, format, key, now, expires)
+    .run();
+  await bumpExportCount(env, guest.subjectId, now);
+  await recordRate(env, ip, guest.subjectId, "export", now);
+
+  return withCookies(
+    json({
+      ok: true,
+      export: {
+        export_id: exportId,
+        format,
+        download_url: `/api/export/${exportId}/file`,
+        expires_at: expires,
+        watermark_on_skin_file: false,
+      },
+    }),
+    guest.setCookie,
+  );
+}
+
+async function exportFileGet(request: Request, env: Env, exportId: string): Promise<Response> {
+  const guest = readGuest(env, request);
+  const row = await env.DB.prepare(
+    `SELECT format, asset_key, expires_at, subject_id FROM exports WHERE export_id = ?`,
+  )
+    .bind(exportId)
+    .first<{ format: string; asset_key: string; expires_at: string; subject_id: string }>();
+  if (!row || row.subject_id !== guest.subjectId) {
+    return apiError(404, "not_found", "This download is not available.");
+  }
+  if (new Date(row.expires_at).getTime() < Date.now()) {
+    return apiError(404, "not_found", "This download has expired.");
+  }
+  const data = await getObject(env, row.asset_key);
+  if (!data) return apiError(404, "not_found", "This download is no longer stored.");
+  const filename = row.format === "mcpack" ? "skingen-skin.mcpack" : "skingen-skin.png";
+  const type = row.format === "mcpack" ? "application/zip" : "image/png";
+  return new Response(data, {
+    headers: {
+      "content-type": type,
+      "content-disposition": `attachment; filename="${filename}"`,
+      "cache-control": "private, no-store",
+      "x-watermark": "false",
+    },
+  });
+}
+
+async function contact(request: Request, env: Env): Promise<Response> {
+  const guest = readGuest(env, request);
+  const ip = await ipHash(env, request);
+  const now = nowIso();
+  const limit = num(env, "CONTACT_PER_HOUR_LIMIT", 5);
+  const used = await countRecent(env, ip, "contact", hoursAgoIso(1));
+  if (used >= limit) {
+    return withCookies(apiError(429, "rate_limited", "Too many contact messages this hour. Try again later."), guest.setCookie);
+  }
+  let email = "";
+  let message = "";
+  let topic = "support";
+  try {
+    const body = (await request.json()) as Record<string, unknown>;
+    email = String(body.email || "").trim();
+    message = String(body.message || "").trim();
+    if (body.topic === "complaint" || body.topic === "waitlist" || body.topic === "support") topic = body.topic;
+  } catch {
+    return withCookies(apiError(400, "invalid_input", "The contact form could not be read."), guest.setCookie);
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || message.length < 2) {
+    return withCookies(apiError(400, "invalid_input", "Enter a reachable email and a short message."), guest.setCookie);
+  }
+  if (message.length > 4000) {
+    return withCookies(apiError(400, "invalid_input", "Please shorten your message."), guest.setCookie);
+  }
+  await recordRate(env, ip, guest.subjectId, "contact", now);
+  await env.DB.prepare(
+    `INSERT INTO contacts (id, email, message, topic, ip_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(crypto.randomUUID(), email, message, topic, ip, now)
+    .run();
+  return withCookies(json({ ok: true, received: true, mailboxes_pending: true }), guest.setCookie);
+}
+
+// Satisfy unused import in typecheck if tree-shaken oddly
+void isPng;

@@ -1,0 +1,232 @@
+openapi: 3.1.0
+info:
+  title: SkinGen Data Contract
+  version: 0.1.0-preview
+  description: |
+    Machine-readable API contract for SkinGen (working folder minecraft-skin-maker).
+    Preview environment only. Payments stay closed. Guests may generate and download
+    a clean watermark-free PNG. Core generate/export APIs must not 401 merely because
+    the user is not signed in.
+
+    Pending items are marked [待确认] and must not be treated as frozen commercial terms:
+    - Free successful-generation limit (configurable; default 3 per calendar month)
+    - Remix consumes a successful generation (conservative default: true)
+    - Upload size cap (default 8 MB)
+    - Retention TTLs (uploads 24h, jobs 7d, exports 1h — shortest-time defaults consistent with the Privacy draft)
+x-pending:
+  gen_success_limit: true
+  remix_consumes_quota: true
+  max_upload_bytes: true
+  retention_ttls: true
+  domain: true
+  legal_entity: true
+  editor_canonical: true
+servers:
+  - url: /
+    description: Same-origin Worker API
+paths:
+  /api/session:
+    get:
+      summary: Current guest/user entitlement
+      operationId: getSession
+      responses:
+        "200":
+          description: Session and entitlement
+          content:
+            application/json:
+              schema:
+                $ref: "./schema/session.json"
+  /api/generate:
+    post:
+      summary: Start a 64x64 skin generation job (guest allowed)
+      operationId: postGenerate
+      description: |
+        Accepts text prompt and/or uploaded image, or a remix look_id.
+        Abuse protection via guest cookie + IP hash (APP_IP_HASH_SALT).
+        Returns quota_exceeded rather than 401 when the guest is over quota.
+        Failed jobs do not consume gen_success_used.
+        Manual edits, importing an existing skin, and 3D preview do not consume quota.
+        Remix consumes quota when remix_consumes_quota is true [待确认].
+        If IMAGE_GEN_API_KEY is unset, backend is "stub" and the job may
+        return a workshop preset or blank template. The UI must display stub_label
+        and must not tell the user a live model generated the skin.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                prompt: { type: string }
+                image: { type: string, format: binary }
+                model: { type: string, enum: [classic, slim] }
+                source: { type: string, enum: [text, image, remix] }
+                look_id: { type: string }
+          application/json:
+            schema:
+              type: object
+              properties:
+                prompt: { type: string }
+                model: { type: string, enum: [classic, slim] }
+                source: { type: string, enum: [text, image, remix] }
+                look_id: { type: string }
+      responses:
+        "200":
+          description: Job created (may already be succeeded in stub mode)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, backend, job, entitlement]
+                properties:
+                  ok: { const: true }
+                  backend: { enum: [stub, live] }
+                  job: { $ref: "./schema/job.json" }
+                  entitlement: { $ref: "./schema/entitlement.json" }
+        "400":
+          description: invalid_input / unsupported_media / payload_too_large
+          content:
+            application/json:
+              schema: { $ref: "./schema/error.json" }
+        "409":
+          description: concurrent_limit
+          content:
+            application/json:
+              schema: { $ref: "./schema/error.json" }
+        "429":
+          description: quota_exceeded or rate_limited (not a login wall)
+          content:
+            application/json:
+              schema: { $ref: "./schema/error.json" }
+  /api/jobs/{job_id}:
+    get:
+      summary: Poll generate/export job status
+      operationId: getJob
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Job status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, backend, job]
+                properties:
+                  ok: { const: true }
+                  backend: { enum: [stub, live] }
+                  job: { $ref: "./schema/job.json" }
+        "404":
+          description: not_found
+          content:
+            application/json:
+              schema: { $ref: "./schema/error.json" }
+  /api/jobs/{job_id}/asset:
+    get:
+      summary: Short-lived PNG for a succeeded job owned by this guest
+      operationId: getJobAsset
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: image/png (watermark-free)
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+        "404":
+          description: not_found
+  /api/export:
+    post:
+      summary: Create a PNG or .mcpack download (guest allowed)
+      operationId: postExport
+      description: |
+        Returns only PNG or .mcpack. Never exe or unlock-wall HTML.
+        watermark_on_skin_file is always false.
+        May export a job output or a client-edited/imported 64x64 PNG (png_base64).
+        Exporting an already-made or imported skin does not consume gen_success_used.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [format]
+              properties:
+                format: { type: string, enum: [png, mcpack] }
+                job_id: { type: string }
+                model: { type: string, enum: [classic, slim] }
+                png_base64: { type: string, description: "Edited or imported 64x64 PNG as base64 (no data: prefix required)" }
+      responses:
+        "200":
+          description: One-time or short-lived download URL
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, export]
+                properties:
+                  ok: { const: true }
+                  export:
+                    type: object
+                    required: [export_id, format, download_url, expires_at, watermark_on_skin_file]
+                    properties:
+                      export_id: { type: string }
+                      format: { enum: [png, mcpack] }
+                      download_url: { type: string }
+                      expires_at: { type: string }
+                      watermark_on_skin_file: { const: false }
+        "429":
+          description: rate_limited
+  /api/export/{export_id}/file:
+    get:
+      summary: One-time/short-lived file download
+      operationId: getExportFile
+      parameters:
+        - name: export_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: PNG or zip (.mcpack)
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            application/zip:
+              schema: { type: string, format: binary }
+  /api/contact:
+    post:
+      summary: Contact / complaint / waitlist (rate-limited)
+      operationId: postContact
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, message]
+              properties:
+                email: { type: string, format: email }
+                message: { type: string }
+                topic: { type: string, enum: [support, complaint, waitlist] }
+      responses:
+        "200":
+          description: Stored
+        "429":
+          description: rate_limited
+  /api/login:
+    post:
+      summary: Optional account sign-in (not live)
+      operationId: postLogin
+      description: Returns auth_not_available. Must not imply login is required to generate or download.
+      responses:
+        "501":
+          description: auth_not_available
+components:
+  schemas: {}

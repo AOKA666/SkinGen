@@ -1,0 +1,80 @@
+{
+  "$id": "https://skingen.local/schema/session.json",
+  "title": "SessionResponse",
+  "type": "object",
+  "required": [
+    "ok",
+    "backend",
+    "payments",
+    "subject",
+    "entitlement",
+    "analytics",
+    "turnstile"
+  ],
+  "properties": {
+    "ok": {
+      "const": true
+    },
+    "backend": {
+      "type": "string",
+      "enum": [
+        "stub",
+        "live"
+      ]
+    },
+    "payments": {
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "const": "closed"
+        }
+      }
+    },
+    "subject": {
+      "type": "object",
+      "required": [
+        "subject_type",
+        "subject_id"
+      ],
+      "properties": {
+        "subject_type": {
+          "enum": [
+            "guest",
+            "user"
+          ]
+        },
+        "subject_id": {
+          "type": "string"
+        }
+      }
+    },
+    "entitlement": {
+      "$ref": "entitlement.json"
+    },
+    "analytics": {
+      "type": "object",
+      "required": [
+        "ga4_configured"
+      ],
+      "properties": {
+        "ga4_configured": {
+          "type": "boolean"
+        }
+      }
+    },
+    "turnstile": {
+      "type": "object",
+      "required": [
+        "configured"
+      ],
+      "properties": {
+        "configured": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

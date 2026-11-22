@@ -1,0 +1,58 @@
+export interface Env {
+  ASSETS: Fetcher;
+  DB: D1Database;
+  BUCKET?: R2Bucket;
+  SITE_URL?: string;
+  APP_GUEST_COOKIE?: string;
+  APP_SESSION_COOKIE?: string;
+  APP_IP_HASH_SALT?: string;
+  SESSION_SECRET?: string;
+  IMAGE_GEN_API_KEY?: string;
+  GA4_MEASUREMENT_ID?: string;
+  TURNSTILE_SITE_KEY?: string;
+  PAYMENTS_CLOSED?: string;
+  FREE_GEN_SUCCESS_LIMIT?: string;
+  FREE_GEN_SUCCESS_LIMIT_PENDING?: string;
+  REMIX_CONSUMES_QUOTA?: string;
+  REMIX_CONSUMES_QUOTA_PENDING?: string;
+  UPLOAD_TTL_SECONDS?: string;
+  JOB_TTL_SECONDS?: string;
+  EXPORT_TTL_SECONDS?: string;
+  MAX_UPLOAD_BYTES?: string;
+  MAX_UPLOAD_BYTES_PENDING?: string;
+  GEN_JOBS_PER_HOUR_LIMIT?: string;
+  EXPORT_JOBS_PER_DAY_LIMIT?: string;
+  MAX_CONCURRENT_JOBS?: string;
+  CONTACT_PER_HOUR_LIMIT?: string;
+}
+
+export function num(env: Env, key: keyof Env, fallback: number): number {
+  const raw = env[key];
+  if (typeof raw === "string" && raw.trim() !== "" && Number.isFinite(Number(raw))) {
+    return Number(raw);
+  }
+  return fallback;
+}
+
+export function flag(env: Env, key: keyof Env, fallback: boolean): boolean {
+  const raw = env[key];
+  if (typeof raw !== "string") return fallback;
+  const v = raw.trim().toLowerCase();
+  if (v === "true" || v === "1" || v === "yes") return true;
+  if (v === "false" || v === "0" || v === "no") return false;
+  return fallback;
+}
+
+export function cookieName(env: Env, which: "guest" | "session"): string {
+  if (which === "guest") return env.APP_GUEST_COOKIE || "skingen_guest";
+  return env.APP_SESSION_COOKIE || "skingen_session";
+}
+
+export function backendMode(env: Env): "stub" | "live" {
+  return env.IMAGE_GEN_API_KEY && env.IMAGE_GEN_API_KEY.trim() ? "live" : "stub";
+}
+
+export function isPreview(env: Env): boolean {
+  const site = (env.SITE_URL || "").trim();
+  return site === "";
+}

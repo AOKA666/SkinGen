@@ -1,0 +1,110 @@
+{
+  "$id": "https://skingen.local/schema/entitlement.json",
+  "title": "Entitlement",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "plan_code",
+    "plan_status",
+    "period_start",
+    "period_end",
+    "gen_success_limit",
+    "gen_success_limit_pending",
+    "gen_success_used",
+    "gen_remaining",
+    "max_concurrent_jobs",
+    "max_upload_bytes",
+    "max_upload_bytes_pending",
+    "gen_jobs_per_hour_limit",
+    "export_jobs_per_day_limit",
+    "export_jobs_today_used",
+    "mcpack_export_enabled",
+    "watermark_on_skin_file",
+    "cloud_save_enabled",
+    "payments_closed",
+    "remix_consumes_quota",
+    "remix_consumes_quota_pending"
+  ],
+  "properties": {
+    "plan_code": {
+      "type": "string",
+      "enum": [
+        "free_guest",
+        "pro_monthly",
+        "pro_annual",
+        "waitlist_only"
+      ]
+    },
+    "plan_status": {
+      "type": "string",
+      "enum": [
+        "active",
+        "none",
+        "canceled",
+        "pending"
+      ]
+    },
+    "period_start": {
+      "type": "string"
+    },
+    "period_end": {
+      "type": "string"
+    },
+    "gen_success_limit": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "gen_success_limit_pending": {
+      "const": true
+    },
+    "gen_success_used": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "gen_remaining": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "max_concurrent_jobs": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "max_upload_bytes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "max_upload_bytes_pending": {
+      "const": true
+    },
+    "gen_jobs_per_hour_limit": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "export_jobs_per_day_limit": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "export_jobs_today_used": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "mcpack_export_enabled": {
+      "const": true
+    },
+    "watermark_on_skin_file": {
+      "const": false
+    },
+    "cloud_save_enabled": {
+      "const": false
+    },
+    "payments_closed": {
+      "const": true
+    },
+    "remix_consumes_quota": {
+      "type": "boolean"
+    },
+    "remix_consumes_quota_pending": {
+      "const": true
+    }
+  }
+}

@@ -1,0 +1,89 @@
+/* SkinGen design tokens — Airy Cream Studio
+   Original system for the minecraft-skin-maker project (public name: SkinGen).
+   Not copied from Writey, official Minecraft, Pixelsmith, or the rejected
+   v1 Precise Pixel Workshop Bench. Runtime HTML must self-host fonts.
+   Tailwind CDN in Stitch mock HTML is renderer-only. */
+
+@font-face {
+  font-family: "Outfit";
+  src: url("/assets/fonts/outfit/Outfit-Variable.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Red Hat Mono";
+  src: url("/assets/fonts/redhatmono/RedHatMono-Variable.ttf") format("truetype");
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --font-sans: "Outfit", "Segoe UI", sans-serif;
+  --font-mono: "Red Hat Mono", "ui-monospace", monospace;
+
+  --bg: #F6F0E4;
+  --bg-elevated: #FFFBF4;
+  --bg-sunken: #EFE8D8;
+  --bg-hover: #F3EBD8;
+  --bg-sand: #EDE4D0;
+  --line: #E4D9C6;
+  --line-strong: #D4C6AE;
+  --text: #2C261F;
+  --text-muted: #6B6258;
+  --text-faint: #8A8074;
+  --accent: #E86A2A;
+  --accent-hover: #F07838;
+  --accent-ink: #1A0C06;
+  --signal: #F2C34A;
+  --signal-ink: #1F1408;
+  --card-sage: #DCE9D4;
+  --card-sky: #D7E6F2;
+  --card-peach: #F6D7C6;
+  --card-lilac: #E4D7F0;
+  --card-gold: #F3E4B8;
+  --danger: #C4473A;
+  --danger-bg: #F8E2DE;
+  --ok: #2F7A5C;
+  --ok-bg: #DCEDE4;
+  --grid: rgba(44, 38, 31, 0.08);
+  --shadow: 0 1px 0 rgba(44, 38, 31, 0.04), 0 16px 40px rgba(44, 38, 31, 0.06);
+  --shadow-toy: 0 4px 0 rgba(44, 38, 31, 0.05), 0 14px 32px rgba(232, 106, 42, 0.10);
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --radius-sm: 10px;
+  --radius: 16px;
+  --radius-lg: 24px;
+  --radius-xl: 32px;
+
+  --disclaimer-size: 16px;
+  --disclaimer-weight: 650;
+  --body-size: 16px;
+  --h1-size: 36px;
+  --h1-size-mobile: 24px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--body-size);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+img, svg { display: block; max-width: 100%; }
+a { color: #9A3E14; text-underline-offset: 3px; }
+a:hover { color: var(--accent-ink); }
+button, input, textarea, select { font: inherit; }

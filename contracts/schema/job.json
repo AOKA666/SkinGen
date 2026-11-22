@@ -1,0 +1,100 @@
+{
+  "$id": "https://skingen.local/schema/job.json",
+  "title": "Job",
+  "type": "object",
+  "required": [
+    "job_id",
+    "job_type",
+    "job_status",
+    "model",
+    "backend",
+    "entitlement_charged",
+    "created_at",
+    "updated_at"
+  ],
+  "properties": {
+    "job_id": {
+      "type": "string"
+    },
+    "job_type": {
+      "enum": [
+        "generate",
+        "export_png",
+        "export_mcpack"
+      ]
+    },
+    "job_status": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "running",
+        "succeeded",
+        "failed",
+        "canceled"
+      ]
+    },
+    "source": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "model": {
+      "enum": [
+        "classic",
+        "slim"
+      ]
+    },
+    "look_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "backend": {
+      "enum": [
+        "stub",
+        "live"
+      ]
+    },
+    "stub_label": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "asset_url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "entitlement_charged": {
+      "type": "boolean"
+    },
+    "error_code": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "error_message": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "created_at": {
+      "type": "string"
+    },
+    "updated_at": {
+      "type": "string"
+    },
+    "expires_at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}
