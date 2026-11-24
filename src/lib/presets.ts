@@ -16,7 +16,7 @@ export const PRESETS: PresetLook[] = [
     tint: "tint-peach",
     card: "/assets/skins/remix/card-pit-miner.png",
     skin: "/assets/skins/remix/remix-pit-miner-64.png",
-    alt: "Original player-skin look: a pit miner with a charcoal suit and an amber headlamp. Not an official character.",
+    alt: "Original player-skin look: a pit miner with a charcoal suit and an amber headlamp.",
   },
   {
     id: "reed-archer",
@@ -24,7 +24,7 @@ export const PRESETS: PresetLook[] = [
     tint: "tint-sage",
     card: "/assets/skins/remix/card-reed-archer.png",
     skin: "/assets/skins/remix/remix-reed-archer-64.png",
-    alt: "Original player-skin look: a reed archer in a cream tunic with a sage hood. Not an official character.",
+    alt: "Original player-skin look: a reed archer in a cream tunic with a sage hood.",
   },
   {
     id: "snowfield-scout",
@@ -32,7 +32,7 @@ export const PRESETS: PresetLook[] = [
     tint: "tint-sky",
     card: "/assets/skins/remix/card-snowfield-scout.png",
     skin: "/assets/skins/remix/remix-snowfield-scout-64.png",
-    alt: "Original player-skin look: a snowfield scout in a cream parka with a sky-blue scarf. Not an official character.",
+    alt: "Original player-skin look: a snowfield scout in a cream parka with a sky-blue scarf.",
   },
   {
     id: "ash-road-walker",
@@ -40,7 +40,7 @@ export const PRESETS: PresetLook[] = [
     tint: "tint-lilac",
     card: "/assets/skins/remix/card-ash-road-walker.png",
     skin: "/assets/skins/remix/remix-ash-road-walker-64.png",
-    alt: "Original player-skin look: an ash road walker in a burgundy coat with a soot hem. Not an official character.",
+    alt: "Original player-skin look: an ash road walker in a burgundy coat with a soot hem.",
   },
   {
     id: "dock-rigger",
@@ -48,7 +48,7 @@ export const PRESETS: PresetLook[] = [
     tint: "tint-gold",
     card: "/assets/skins/remix/card-dock-rigger.png",
     skin: "/assets/skins/remix/remix-dock-rigger-64.png",
-    alt: "Original player-skin look: a dock rigger in a navy shirt with sand stripes. Not an official character.",
+    alt: "Original player-skin look: a dock rigger in a navy shirt with sand stripes.",
   },
   {
     id: "mesa-kiln-hand",
@@ -56,7 +56,7 @@ export const PRESETS: PresetLook[] = [
     tint: "tint-peach",
     card: "/assets/skins/remix/card-mesa-kiln-hand.png",
     skin: "/assets/skins/remix/remix-mesa-kiln-hand-64.png",
-    alt: "Original player-skin look: a mesa kiln hand in terracotta with a cream apron. Not an official character.",
+    alt: "Original player-skin look: a mesa kiln hand in terracotta with a cream apron.",
   },
   {
     id: "lantern-clerk",
@@ -64,7 +64,7 @@ export const PRESETS: PresetLook[] = [
     tint: "tint-sky",
     card: "/assets/skins/remix/card-lantern-clerk.png",
     skin: "/assets/skins/remix/remix-lantern-clerk-64.png",
-    alt: "Original player-skin look: a lantern clerk in a plum coat with a belt lantern. Not an official character.",
+    alt: "Original player-skin look: a lantern clerk in a plum coat with a belt lantern.",
   },
   {
     id: "greenhouse-tinker",
@@ -72,9 +72,6 @@ export const PRESETS: PresetLook[] = [
     tint: "tint-sage",
     card: "/assets/skins/remix/card-greenhouse-tinker.png",
     skin: "/assets/skins/remix/remix-greenhouse-tinker-64.png",
-    alt: "Original player-skin look: a greenhouse tinker in a copper shirt with a leaf-green apron. Not an official character.",
+    alt: "Original player-skin look: a greenhouse tinker in a copper shirt with a leaf-green apron.",
   },
 ];
-
-export const DISCLAIMER =
-  "NOT AN OFFICIAL MINECRAFT PRODUCT OR SERVICE. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.";

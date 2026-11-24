@@ -1,5 +1,4 @@
 import { Link, NavLink } from "react-router-dom";
-import { DISCLAIMER } from "../lib/presets";
 
 export function Nav({ current }: { current?: string }) {
   return (
@@ -26,7 +25,6 @@ export function Footer() {
   return (
     <footer className="footer">
       <div className="wrap">
-        <p className="footer-disclaimer">{DISCLAIMER}</p>
         <p>
           Operated by [LEGAL_ENTITY] 【PENDING CONFIRMATION】. Contact: support@[DOMAIN] / privacy@[DOMAIN]
           【PENDING CONFIRMATION】.
@@ -43,27 +41,6 @@ export function Footer() {
         <p>© 2026 SkinGen</p>
       </div>
     </footer>
-  );
-}
-
-export function LegalNotice() {
-  return (
-    <section className="legal-notice" aria-label="Unofficial status">
-      <div className="legal-notice-disclaimer" role="note">
-        <div className="wrap">
-          <p className="disclaimer-kicker">{DISCLAIMER}</p>
-        </div>
-      </div>
-      <div className="legal-notice-adjacent">
-        <div className="wrap">
-          <p>
-            SkinGen is an independent unofficial web tool, operated by [LEGAL_ENTITY] 【PENDING CONFIRMATION】. Contact:
-            support@[DOMAIN] 【PENDING CONFIRMATION】 or <Link to="/contact">/contact</Link>. These addresses are
-            placeholders, not confirmed live mailboxes.
-          </p>
-        </div>
-      </div>
-    </section>
   );
 }
 

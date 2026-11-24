@@ -1,5 +1,4 @@
 import { Link } from "react-router-dom";
-import { LegalNotice } from "../components/Layout";
 import { PRESETS, type PresetLook } from "../lib/presets";
 
 export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) {
@@ -22,8 +21,8 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
           <p className="kicker">Starting looks</p>
           <h2>Remix a look</h2>
           <p className="lead-inline">
-            Use one of these original workshop looks as a starting skin, then preview and edit it in the same tool. These
-            are not official characters, and they are not a look-alike gallery.
+            Use one of these original workshop looks as a starting skin, then preview and edit it in the same tool. They
+            are not a look-alike gallery.
           </p>
           <div className="remix-grid">
             {PRESETS.map((look) => (
@@ -111,7 +110,7 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
             <h2>Upload your image</h2>
             <p>
               Upload a photo or drawing to start. This page is a minecraft ai skin generator from image, not a gallery and
-              not an official launcher. Do not upload images you do not have the right to use.
+              not a launcher. Do not upload images you do not have the right to use.
             </p>
           </article>
           <article className="support-card tint-sky">
@@ -139,10 +138,10 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
           <article className="support-card tint-gold">
             <h2>What this tool does not do</h2>
             <p>
-              This is an independent unofficial web tool. It does not promise that one generation will look just like your
-              photo. It does not provide in-account export history as a live feature. It does not offer paid plans at this
-              time. 【PENDING CONFIRMATION】. It is a web tool for desktop and mobile browsers; it is not a native iOS or
-              Android app, and it does not promise HD 128×128 or 256 skins.
+              It does not promise that one generation will look just like your photo. It does not provide in-account
+              export history as a live feature. It does not offer paid plans at this time. 【PENDING CONFIRMATION】. It is
+              a web tool for desktop and mobile browsers; it is not a native iOS or Android app, and it does not promise
+              HD 128×128 or 256 skins.
             </p>
           </article>
         </div>
@@ -186,13 +185,6 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
               </p>
             </details>
             <details>
-              <summary>Is this official?</summary>
-              <p>
-                No. This is an independent unofficial web tool. NOT AN OFFICIAL MINECRAFT PRODUCT OR SERVICE. NOT APPROVED
-                BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
-              </p>
-            </details>
-            <details>
               <summary>What is a minecraft ai skin generator from image?</summary>
               <p>
                 A minecraft ai skin generator from image takes a photo or drawing you upload and creates a starting 64×64
@@ -224,7 +216,6 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
           </div>
         </div>
       </section>
-      <LegalNotice />
     </div>
   );
 }

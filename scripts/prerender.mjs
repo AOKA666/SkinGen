@@ -59,7 +59,7 @@ const pages = [
     file: "index.html",
     title: "SkinGen — Minecraft AI Skin Generator from Image",
     description:
-      "A minecraft ai skin generator from image: upload a photo, get a 64×64 wearable skin, preview and edit in the same unofficial tool, and download a clean PNG.",
+      "A minecraft ai skin generator from image: upload a photo, get a 64×64 wearable skin, preview and edit in the same tool, and download a clean PNG.",
     indexableLater: true,
     body: homeBody,
   },
@@ -77,7 +77,7 @@ const pages = [
     file: "faq/index.html",
     title: "Frequently Asked Questions | SkinGen",
     description:
-      "Short answers about the file you get, whether you need an account, console limits, and that SkinGen is an independent unofficial web tool.",
+      "Short answers about the file you get, whether you need an account, console limits, and how to apply a skin.",
     indexableLater: true,
     body: loadBody("faq.html"),
   },
@@ -85,7 +85,7 @@ const pages = [
     path: "/about",
     file: "about/index.html",
     title: "About SkinGen | SkinGen",
-    description: "SkinGen is an independent unofficial web tool. It is not an official Minecraft product or service.",
+    description: "SkinGen generates a wearable 64×64 skin from an image, then lets you preview and edit the result in the same tool.",
     indexableLater: true,
     body: loadBody("about.html"),
   },
@@ -102,7 +102,7 @@ const pages = [
     path: "/privacy",
     file: "privacy/index.html",
     title: "Privacy Policy | SkinGen",
-    description: "Privacy policy draft for SkinGen, an independent unofficial web tool.",
+    description: "How SkinGen plans to handle uploads, cookies, and generated skin files. This policy is a draft. Operator and domain remain pending confirmation.",
     indexableLater: true,
     body: loadBody("privacy.html"),
   },
@@ -110,7 +110,7 @@ const pages = [
     path: "/terms",
     file: "terms/index.html",
     title: "Terms of Use | SkinGen",
-    description: "Terms of use draft for SkinGen, an independent unofficial web tool.",
+    description: "Terms for using SkinGen. This draft is not legal advice and not a Compliance GO.",
     indexableLater: true,
     body: loadBody("terms.html"),
   },
@@ -118,7 +118,7 @@ const pages = [
     path: "/cookies",
     file: "cookies/index.html",
     title: "Cookie Policy | SkinGen",
-    description: "Cookie policy draft for SkinGen.",
+    description: "Cookie and local-storage practices planned for SkinGen. Cookie names are not final.",
     indexableLater: true,
     body: loadBody("cookies.html"),
   },
@@ -126,7 +126,7 @@ const pages = [
     path: "/acceptable-use",
     file: "acceptable-use/index.html",
     title: "Acceptable Use Policy | SkinGen",
-    description: "Acceptable use policy and complaint path for SkinGen.",
+    description: "What you may and may not do on SkinGen, and how to report a problem.",
     indexableLater: true,
     body: loadBody("acceptable-use.html"),
   },
@@ -184,7 +184,6 @@ const pages = [
 const FOOTER = `
 <footer class="footer">
   <div class="wrap">
-    <p class="footer-disclaimer">NOT AN OFFICIAL MINECRAFT PRODUCT OR SERVICE. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</p>
     <p>Operated by [LEGAL_ENTITY] 【PENDING CONFIRMATION】. Contact: support@[DOMAIN] / privacy@[DOMAIN] 【PENDING CONFIRMATION】.</p>
     <div class="footer-links">
       <a href="/privacy">Privacy</a>
