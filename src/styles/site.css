@@ -1008,3 +1008,323 @@ textarea { min-height: 140px; resize: vertical; }
 #prerender[hidden],
 #root:not(:empty) ~ #prerender { display: none; }
 #prerender { width: min(1120px, calc(100% - 40px)); margin: 0 auto; padding: 24px 0; }
+
+/* ===== Workbench: left generate card + right 3D stage (Lock 2026-11-24) ===== */
+.is-home .first-screen {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.is-home .first-tool {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+  padding: 8px 0 28px;
+  position: relative;
+  z-index: 1;
+}
+.first-tool > .wrap.workbench,
+.workbench {
+  width: min(1200px, calc(100% - 40px));
+  display: flex;
+  align-items: center;
+  gap: 40px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.bench-left {
+  flex: 1 1 460px;
+  min-width: 0;
+  max-width: 520px;
+}
+.bench-right {
+  flex: 1 1 480px;
+  min-width: 0;
+}
+.bench-intro .sticker-row { margin: 0 0 10px; justify-content: flex-start; }
+.bench-intro h1 {
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  max-width: 20ch;
+}
+.bench-intro .subhead {
+  margin: 10px 0 0;
+  font-size: 16px;
+  line-height: 1.4;
+  max-width: 36em;
+  text-align: left;
+}
+.gen-card {
+  margin-top: 22px;
+  background: var(--bg-elevated);
+  border: 2px solid #E4D5BC;
+  border-radius: 20px;
+  padding: 18px 18px 16px;
+  box-shadow: 0 10px 28px rgba(80, 50, 20, 0.06);
+}
+.gen-card label {
+  display: block;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--ink, var(--text));
+  margin-bottom: 8px;
+}
+.gen-card textarea.prompt-input {
+  display: block;
+  width: 100%;
+  min-height: 84px;
+  resize: none;
+  border: 1.5px solid #E4D5BC;
+  border-radius: 14px;
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.45;
+  background: #FFFDF8;
+  color: var(--ink, var(--text));
+  box-shadow: none;
+  white-space: pre-wrap !important;
+  overflow: auto !important;
+  text-overflow: unset !important;
+  height: auto;
+}
+.gen-card textarea.prompt-input:focus {
+  outline: 3px solid rgba(232, 106, 42, 0.35);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+.gen-actions {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.gen-actions .btn-primary,
+.gen-actions .btn-upload {
+  min-height: 46px;
+  padding: 12px 22px;
+  font-size: 16px;
+  font-weight: 700;
+  border-radius: 12px;
+}
+.gen-actions .btn-upload {
+  /* Design typographic CSS uses var(--ink), which is undefined; accepted crops
+     show a soft cream outline, not a heavy ink border. Match the crops. */
+  border: 2px solid #E4D5BC;
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-weight: 700;
+  box-shadow: 0 3px 0 rgba(44, 38, 31, 0.08);
+}
+.gen-card .upload-hint {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--ink-muted, var(--text-muted));
+}
+
+/* Stage */
+.stage-frame {
+  position: relative;
+  height: 540px;
+  border-radius: 26px;
+  border: 3px solid #D9C7A8;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 38%, #FFF8EE 0%, #F3E6CF 58%, #E8D5B6 100%);
+  box-shadow:
+    0 0 0 2px #F6F0E4,
+    0 18px 40px rgba(80, 50, 20, 0.08);
+}
+.stage-space {
+  position: absolute;
+  inset: 0 0 56px 0;
+  perspective: 1400px;
+  perspective-origin: 50% 38%;
+}
+.stage-floor {
+  position: absolute;
+  left: 50%;
+  bottom: 54px;
+  width: 260px;
+  height: 56px;
+  margin-left: -130px;
+  pointer-events: none;
+  z-index: 0;
+}
+.stage-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 200px;
+  height: 26px;
+  margin-left: -100px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(80, 50, 20, 0.26), rgba(80, 50, 20, 0) 70%);
+}
+.stage-hint {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  top: 42%;
+  margin: 0;
+  text-align: center;
+  font-size: 15px;
+  line-height: 1.45;
+  color: #5C5348;
+  z-index: 1;
+}
+.stage-bar {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  z-index: 2;
+}
+.stage-name {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--ink, var(--text));
+}
+.stage-actions { display: flex; gap: 8px; align-items: center; }
+.stage-actions .btn { padding: 8px 14px; font-size: 14px; font-weight: 650; border-radius: 10px; }
+.btn-spin { cursor: pointer; border: 1.5px solid #CDBA9B; background: var(--bg-elevated); }
+
+/* Live skinview3d viewer fills the cream stage; no grid card, no block pad. */
+.stage-space .stage-preview-figure {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 8%;
+  bottom: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+  background: transparent;
+  border: none;
+  min-height: 0;
+  z-index: 1;
+}
+.stage-space .stage-preview-figure canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  background: transparent;
+}
+
+/* Secondary editor — below the first screen */
+.studio-secondary {
+  background: var(--bg);
+  padding: 48px 0 64px;
+  border-top: 1px solid #E4D5BC;
+}
+.studio-secondary h2 {
+  margin: 0;
+  font-size: 28px;
+  letter-spacing: -0.02em;
+}
+.edit-lead {
+  margin: 8px 0 22px;
+  max-width: 46em;
+  color: var(--ink-muted, var(--text-muted));
+  font-size: 15px;
+}
+.edit-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-bottom: 20px;
+}
+.edit-toolbar .toggle { margin: 0; }
+.edit-panes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+.studio-secondary .editor-card,
+.sheet-card {
+  background: var(--bg-elevated);
+  border: 2px solid #E4D5BC;
+  border-radius: 20px;
+  padding: 14px 16px 16px;
+  min-width: 0;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.sheet-pane {
+  margin-top: 10px;
+  display: flex;
+  justify-content: center;
+  background:
+    linear-gradient(45deg, #EFE6D6 25%, transparent 25%, transparent 75%, #EFE6D6 75%),
+    linear-gradient(45deg, #EFE6D6 25%, transparent 25%, transparent 75%, #EFE6D6 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 8px 8px;
+  border-radius: 12px;
+  padding: 12px;
+}
+.sheet-skin {
+  width: min(100%, 420px);
+  height: auto;
+  aspect-ratio: 1;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  display: block;
+  background: transparent;
+}
+.studio-secondary .editor-grid { width: 100%; height: auto; max-height: 420px; object-fit: contain; }
+.studio-secondary .preview-empty {
+  min-height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: #5C5348;
+  padding: 24px;
+}
+.studio-secondary .editor-pane {
+  border-left: none;
+}
+
+@media (max-width: 860px) {
+  .first-tool > .wrap.workbench,
+  .workbench {
+    width: min(100% - 24px, 390px);
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
+  .bench-left, .bench-right { max-width: none; flex: none; }
+  .bench-intro h1 { font-size: 26px; max-width: none; }
+  .bench-intro .subhead { font-size: 14px; }
+  .gen-card { margin-top: 14px; padding: 14px; }
+  .gen-card textarea.prompt-input { min-height: 64px; font-size: 15px; }
+  .gen-actions { flex-direction: column; align-items: stretch; }
+  .gen-actions .btn-primary,
+  .gen-actions .btn-upload { width: 100%; }
+  .is-home .first-tool { padding: 4px 0 16px; justify-content: flex-start; }
+  .stage-frame { height: 320px; border-radius: 20px; }
+  .stage-floor { bottom: 50px; transform: scale(0.85); }
+  .edit-panes { grid-template-columns: 1fr; }
+  .studio-secondary { padding: 32px 0 48px; }
+  .studio-secondary h2 { font-size: 22px; }
+}
+
+@media (max-width: 420px) {
+  .first-tool > .wrap.workbench,
+  .workbench { width: calc(100% - 24px); }
+}

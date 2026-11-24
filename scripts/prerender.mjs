@@ -32,25 +32,49 @@ function loadBody(name) {
 
 const homeBody = `
 <div class="first-screen">
-  <main id="main" class="first-tool">
-    <div class="hero">
-      <div class="hero-stage">
-        <img class="mascot mascot-left" src="/assets/illustrations/atmosphere-clay-pal.png" width="155" height="167" alt="Original player-skin figure: a pit miner with a charcoal suit and an amber headlamp." />
-        <div class="hero-copy">
+  <main id="prerender-main" class="first-tool">
+    <div class="wrap workbench">
+      <div class="bench-left">
+        <div class="bench-intro">
+          <div class="sticker-row">
+            <span class="sticker sticker-peach">No account required</span>
+            <span class="sticker sticker-sage">64×64 PNG</span>
+          </div>
           <h1><span class="h1-brand">SkinGen</span> — Minecraft AI <span class="h1-accent">skin generator</span> from image</h1>
           <p class="subhead">Describe a character, or upload a photo or drawing you have the right to use.</p>
         </div>
-        <img class="mascot mascot-right" src="/assets/illustrations/atmosphere-sage-pal.png" width="155" height="167" alt="Original player-skin figure: a snowfield scout in a cream parka with a sky-blue scarf." />
+        <form class="gen-card" aria-label="Text to skin and image to skin" action="/" method="get">
+          <label for="prerender-skin-prompt">Describe a character</label>
+          <textarea id="prerender-skin-prompt" class="prompt-input" name="prompt" rows="3" placeholder="Describe a character you have the right to request"></textarea>
+          <div class="gen-actions">
+            <button type="submit" class="btn btn-primary">Generate skin</button>
+            <button type="button" class="btn btn-upload">Choose a file</button>
+          </div>
+          <p class="upload-hint">Upload a photo or drawing you have the right to use.</p>
+        </form>
+      </div>
+      <div class="bench-right">
+        <div class="stage-frame is-empty">
+          <div class="stage-floor" aria-hidden="true"><div class="stage-shadow"></div></div>
+          <div class="stage-space">
+            <p class="stage-hint">Your skin will appear on this stage after you generate or import one.</p>
+          </div>
+          <div class="stage-bar">
+            <span class="stage-name">No skin yet · 64×64</span>
+            <span class="stage-actions"></span>
+          </div>
+        </div>
       </div>
     </div>
-    <p>Text to skin: Generate skin. Image to skin: Choose a file. Slim or Classic.</p>
-    <p class="keyword-lead">SkinGen is a minecraft ai skin generator from image. You upload a photo or drawing, get a starting 64×64 wearable skin, then preview and edit it in the same tool before you download a clean PNG. No account is required.</p>
   </main>
-  <div class="first-screen-decor" aria-hidden="true">
-    <img class="decor-ground decor-ground-desktop" src="/assets/decor/first-screen-ground.png" width="1280" height="260" alt="" />
-    <img class="decor-ground decor-ground-mobile" src="/assets/decor/first-screen-ground-mobile.png" width="390" height="190" alt="" />
-  </div>
 </div>
+<section id="prerender-studio-edit" class="studio-secondary">
+  <div class="wrap">
+    <h2>Edit this skin</h2>
+    <p class="edit-lead">Pixel tools, the unwrapped 64×64 sheet, Slim or Classic, import, and the optional .mcpack live here — under the stage, not beside it.</p>
+  </div>
+</section>
+<p class="keyword-lead">SkinGen is a minecraft ai skin generator from image. You upload a photo or drawing, get a starting 64×64 wearable skin, then preview and edit it in the same tool before you download a clean PNG. No account is required.</p>
 `.trim();
 
 const pages = [

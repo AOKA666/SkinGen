@@ -2,13 +2,31 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Footer, Nav, Skip } from "../components/Layout";
 import { PixelEditor, exportEditorPng, importEditorPng } from "../components/PixelEditor";
-import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
+import { SkinPreview3D } from "../components/SkinPreview3D";
 import { ApiError, generateSkin, getSession, isQuota, requestExport, type Entitlement } from "../lib/api";
-import type { PresetLook } from "../lib/presets";
+import { PRESETS, type PresetLook } from "../lib/presets";
 import type { Job, SessionResponse, SkinModel } from "@contracts/types";
 import { HomeLower } from "./HomeLower";
 
 type Phase = "empty" | "invalid" | "generating" | "failure" | "result" | "quota" | "download-success";
+
+
+function isStandardSkinPng(file: File): Promise<boolean> {
+  const url = URL.createObjectURL(file);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const ok = img.naturalWidth === 64 && img.naturalHeight === 64;
+      URL.revokeObjectURL(url);
+      resolve(ok);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(false);
+    };
+    img.src = url;
+  });
+}
 
 export default function Home() {
   const [session, setSession] = useState<SessionResponse | null>(null);
@@ -18,7 +36,8 @@ export default function Home() {
   const [errorText, setErrorText] = useState("");
   const [job, setJob] = useState<Job | null>(null);
   const [skinUrl, setSkinUrl] = useState<string | null>(null);
-  const [angle, setAngle] = useState<PreviewAngle>("front");
+  const [skinName, setSkinName] = useState<string | null>(null);
+  const [spinning, setSpinning] = useState(true);
   const [dirty, setDirty] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
@@ -40,15 +59,30 @@ export default function Home() {
 
   const entitlement: Entitlement | undefined = session?.entitlement;
   const quotaExhausted = phase === "quota" || (entitlement !== undefined && entitlement.gen_remaining <= 0);
+  const hasSkin = Boolean(skinUrl);
+  const showViewer = hasSkin && phase !== "generating";
+  const busy = phase === "generating";
 
   const bindEditorCanvas = () => {
     const canvas = document.querySelector(".editor-canvas-wrap canvas") as HTMLCanvasElement | null;
     editorCanvasRef.current = canvas;
   };
 
+  const nameForLook = (lookId?: string | null): string | null => {
+    if (!lookId) return null;
+    return PRESETS.find((look) => look.id === lookId)?.name ?? null;
+  };
+
   const runGenerate = async (opts: { source: "text" | "image" | "remix"; lookId?: string; file?: File | null }) => {
     setErrorText("");
     setPhase("generating");
+    if (opts.source === "remix") {
+      setSkinName(nameForLook(opts.lookId));
+    } else if (opts.source === "image") {
+      setSkinName("Starting skin");
+    } else {
+      setSkinName("Starting skin");
+    }
     try {
       const res = await generateSkin({
         prompt: prompt.trim(),
@@ -69,7 +103,9 @@ export default function Home() {
       if (res.job.asset_url) {
         setSkinUrl(`${res.job.asset_url}?t=${Date.now()}`);
         setDirty(false);
-        setAngle("front");
+        setSpinning(true);
+        const fromLook = nameForLook(res.job.look_id ?? opts.lookId);
+        setSkinName(fromLook ?? "Starting skin");
         setPhase("result");
       } else {
         setPhase("failure");
@@ -123,6 +159,7 @@ export default function Home() {
   };
 
   const onRemix = (look: PresetLook) => {
+    setSkinName(look.name);
     void runGenerate({ source: "remix", lookId: look.id });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -160,23 +197,39 @@ export default function Home() {
   };
 
   const onImport = async (file: File) => {
-    bindEditorCanvas();
-    try {
-      await importEditorPng(editorCanvasRef.current, file);
-      const url = URL.createObjectURL(file);
-      setSkinUrl(url);
-      setDirty(true);
-      setJob(null);
-      setPhase("result");
-    } catch {
+    const looksLikeSkin = await isStandardSkinPng(file);
+    if (!looksLikeSkin) {
       setErrorText("This file does not look like a standard 64×64 skin PNG. Choose a skin file, or generate a new starting skin from a photo.");
       setPhase("invalid");
+      return;
     }
+    bindEditorCanvas();
+    if (editorCanvasRef.current) {
+      try {
+        await importEditorPng(editorCanvasRef.current, file);
+      } catch {
+        setErrorText("This file does not look like a standard 64×64 skin PNG. Choose a skin file, or generate a new starting skin from a photo.");
+        setPhase("invalid");
+        return;
+      }
+    }
+    const url = URL.createObjectURL(file);
+    setSkinUrl(url);
+    setDirty(true);
+    setJob(null);
+    setSkinName("Imported skin");
+    setSpinning(true);
+    setPhase("result");
   };
 
-  const showStudio = phase === "result" || phase === "download-success" || (phase === "quota" && Boolean(job || skinUrl));
-  const compactBar = showStudio && phase !== "quota";
   const bodyClass = ["is-home", phase === "quota" ? "is-quota" : ""].filter(Boolean).join(" ");
+  const stageClass = [
+    "stage-frame",
+    showViewer ? (phase === "quota" ? "is-quota" : phase === "download-success" ? "is-success" : "is-result") : phase === "generating" ? "is-generating" : "is-empty",
+  ].join(" ");
+  const stageLabel = phase === "generating" ? "Generating · 64×64" : hasSkin ? `${skinName ?? "Starting skin"} · 64×64` : "No skin yet · 64×64";
+  const showBanner = phase === "failure" || phase === "invalid" || phase === "quota" || phase === "download-success";
+  const showStubBanner = (phase === "result" || phase === "download-success" || phase === "quota") && job?.backend === "stub" && Boolean(job.stub_label);
 
   return (
     <div className={bodyClass}>
@@ -184,189 +237,175 @@ export default function Home() {
       <div className="first-screen">
         <Nav />
         <main id="main" className="first-tool">
-          {phase !== "empty" && phase !== "result" && (
-            <div className="wrap first-screen-banner">{renderBanner(phase, errorText, job, { onGenerate, download, setPhase })}</div>
+          {showBanner && (
+            <div className="wrap first-screen-banner">
+              {renderBanner(phase, errorText, hasSkin, {
+                onGenerate,
+                setPhase,
+                onImport: () => importRef.current?.click(),
+              })}
+            </div>
           )}
-          {phase === "result" && job?.backend === "stub" && job.stub_label && (
+          {showStubBanner && (
             <div className="wrap first-screen-banner">
               <div className="callout callout-warn">
                 <p className="title">Preview wiring only</p>
-                <p>{job.stub_label}</p>
+                <p>{job?.stub_label}</p>
               </div>
             </div>
           )}
-          <div className="wrap">
-            <div className="tool-col">
-              <Hero />
-              {!showStudio && (
-                <>
-                  <div className="compose compose-play">
-                    <div className="prompt-bar" aria-label="Text to skin">
-                      <label className="visually-hidden" htmlFor="skin-prompt">
-                        Character description
-                      </label>
-                      <input
-                        id="skin-prompt"
-                        className="prompt-input"
-                        name="prompt"
-                        type="text"
-                        value={prompt}
-                        disabled={phase === "generating"}
-                        placeholder="Describe a character you have the right to request"
-                        onChange={(e) => setPrompt(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") onGenerate();
-                        }}
-                      />
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        disabled={phase === "generating" || quotaExhausted}
-                        aria-disabled={phase === "generating" || quotaExhausted}
-                        onClick={onGenerate}
-                      >
-                        Generate skin
-                      </button>
-                    </div>
-                    <div className="upload-row" aria-label="Image to skin">
-                      <button
-                        type="button"
-                        className="btn btn-upload"
-                        disabled={phase === "generating"}
-                        onClick={() => fileRef.current?.click()}
-                      >
-                        Choose a file
-                      </button>
-                      <p className="upload-hint">Or upload a photo or drawing you have the right to use.</p>
-                    </div>
-                  </div>
-                  <ModelToggle model={model} setModel={setModel} />
-                  <p className="helper model-helper">Change the model and check the 3D preview before you download.</p>
-                </>
-              )}
-              {showStudio && (
-                <>
-                  {compactBar && (
-                    <div className="compose compose-compact" aria-label="Generate again">
-                      <label className="visually-hidden" htmlFor="skin-prompt">
-                        Character description
-                      </label>
-                      <input
-                        id="skin-prompt"
-                        className="prompt-input"
-                        name="prompt"
-                        type="text"
-                        value={prompt}
-                        placeholder="Describe a character you have the right to request"
-                        onChange={(e) => setPrompt(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") onGenerate();
-                        }}
-                      />
-                      <button type="button" className="btn btn-primary" disabled={quotaExhausted} aria-disabled={quotaExhausted} onClick={onGenerate}>
-                        Generate skin
-                      </button>
-                      <button type="button" className="btn btn-upload" onClick={() => fileRef.current?.click()}>
-                        Choose a file
-                      </button>
-                    </div>
+          <div className="wrap workbench">
+            <div className="bench-left">
+              <div className="bench-intro">
+                <div className="sticker-row">
+                  <span className="sticker sticker-peach">No account required</span>
+                  <span className="sticker sticker-sage">64×64 PNG</span>
+                </div>
+                <h1>
+                  <span className="h1-brand">SkinGen</span> — Minecraft AI <span className="h1-accent">skin generator</span> from
+                  image
+                </h1>
+                <p className="subhead">Describe a character, or upload a photo or drawing you have the right to use.</p>
+              </div>
+              <form className="gen-card" aria-label="Text to skin and image to skin" onSubmit={(e) => e.preventDefault()}>
+                <label htmlFor="skin-prompt">Describe a character</label>
+                <textarea
+                  id="skin-prompt"
+                  className="prompt-input"
+                  name="prompt"
+                  rows={3}
+                  value={prompt}
+                  disabled={busy}
+                  aria-disabled={busy}
+                  placeholder="Describe a character you have the right to request"
+                  onChange={(e) => setPrompt(e.target.value)}
+                />
+                <div className="gen-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={busy || quotaExhausted}
+                    aria-disabled={busy || quotaExhausted}
+                    onClick={onGenerate}
+                  >
+                    Generate skin
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-upload"
+                    disabled={busy}
+                    aria-disabled={busy}
+                    onClick={() => fileRef.current?.click()}
+                  >
+                    Choose a file
+                  </button>
+                </div>
+                <p className="upload-hint">Upload a photo or drawing you have the right to use.</p>
+              </form>
+            </div>
+            <div className="bench-right">
+              <div className={stageClass}>
+                <div className="stage-floor" aria-hidden="true">
+                  <div className="stage-shadow" />
+                </div>
+                <div className="stage-space">
+                  {showViewer && skinUrl ? (
+                    <SkinPreview3D
+                      skinUrl={skinUrl}
+                      model={model}
+                      variant="stage"
+                      autoRotate={spinning}
+                      onUserPause={() => setSpinning(false)}
+                    />
+                  ) : (
+                    <p className="stage-hint">
+                      {phase === "generating"
+                        ? "Generating a starting 64×64 skin. Stay on this page."
+                        : "Your skin will appear on this stage after you generate or import one."}
+                    </p>
                   )}
-                  <div className="studio-result">
-                    <div>
-                      <ModelToggle model={model} setModel={setModel} />
-                      <p className="helper model-helper">Change the model and check the 3D preview before you download.</p>
-                      <div className="btn-row result-download">
+                </div>
+                <div className="stage-bar">
+                  <span className="stage-name">{stageLabel}</span>
+                  <span className="stage-actions">
+                    {showViewer && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-spin"
+                          onClick={() => setSpinning((on) => !on)}
+                        >
+                          {spinning ? "Pause spin" : "Spin"}
+                        </button>
                         <button type="button" className="btn btn-primary" onClick={() => void download("png")}>
                           Download PNG
                         </button>
-                        <button type="button" className="btn" onClick={() => void download("mcpack")}>
-                          Download .mcpack
-                        </button>
-                      </div>
-                      <p className="helper result-meta">
-                        The PNG is a standard 64×64 skin file with no watermark. The optional .mcpack is a skin pack, not
-                        an installer or executable.
-                      </p>
-                      <p className="helper result-meta">
-                        Import an existing 64×64 skin PNG if you want to keep editing. Importing does not use a generation.
-                      </p>
-                      <div className="btn-row result-meta">
-                        <Link className="btn btn-ghost" to="/how-to-apply">
-                          How to apply
-                        </Link>
-                        <button type="button" className="btn" onClick={() => importRef.current?.click()}>
-                          Import a skin PNG
-                        </button>
-                      </div>
-                    </div>
-                    <div className="studio-panes">
-                      <div className="preview-card">
-                        <div className="panel-head">
-                          <span>Preview</span>
-                          <span>64×64 PNG</span>
-                        </div>
-                        <div className="preview">
-                          <p className="helper">The preview slowly rotates on its own. Drag to turn it, zoom in, and check the front, back, and arms before you download.</p>
-                          {skinUrl ? (
-                            <SkinPreview3D skinUrl={skinUrl} model={model} angle={angle} />
-                          ) : (
-                            <div className="preview-figure" />
-                          )}
-                          <div className="chips" role="group" aria-label="Preview angle">
-                            {(["front", "back", "arms"] as PreviewAngle[]).map((a) => (
-                              <button
-                                key={a}
-                                type="button"
-                                className={`chip${angle === a ? " is-on" : ""}`}
-                                aria-pressed={angle === a}
-                                onClick={() => setAngle(a)}
-                              >
-                                {a === "front" ? "Front" : a === "back" ? "Back" : "Arms"}
-                              </button>
-                            ))}
-                          </div>
-                          <p className="preview-note">
-                            It slowly rotates on its own — drag to take over, or scroll or pinch to zoom. This is a live WebGL preview, not a static image.
-                          </p>
-                        </div>
-                      </div>
-                      <div className="editor-card">
-                        <div className="panel-head">
-                          <span>Pixel editor</span>
-                          <span>Base / Overlay</span>
-                        </div>
-                        <PixelEditor
-                          skinUrl={skinUrl}
-                          onPixelsChange={() => {
-                            setDirty(true);
-                            bindEditorCanvas();
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </>
-              )}
+                      </>
+                    )}
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
         </main>
-        <div className="first-screen-decor" aria-hidden="true">
-          <img
-            className="decor-ground decor-ground-desktop"
-            src="/assets/decor/first-screen-ground.png"
-            width={1280}
-            height={260}
-            alt=""
-          />
-          <img
-            className="decor-ground decor-ground-mobile"
-            src="/assets/decor/first-screen-ground-mobile.png"
-            width={390}
-            height={190}
-            alt=""
-          />
-        </div>
       </div>
+      <section id="studio-edit" className="studio-secondary">
+        <div className="wrap">
+          <h2>Edit this skin</h2>
+          <p className="edit-lead">
+            Pixel tools, the unwrapped 64×64 sheet, Slim or Classic, import, and the optional .mcpack live here — under the
+            stage, not beside it.
+          </p>
+          <div className="edit-toolbar">
+            <ModelToggle model={model} setModel={setModel} />
+            <div className="btn-row edit-extras">
+              <button type="button" className="btn" onClick={() => importRef.current?.click()}>
+                Import a skin PNG
+              </button>
+              <Link className="btn" to="/how-to-apply">
+                How to apply
+              </Link>
+              <button type="button" className="btn" id="download" onClick={() => void download("mcpack")}>
+                Download .mcpack
+              </button>
+            </div>
+          </div>
+          <div className="edit-panes">
+            <div className="editor-card">
+              <div className="panel-head">
+                <span>Pixel editor</span>
+                <span>Base / Overlay</span>
+              </div>
+              {hasSkin ? (
+                <PixelEditor
+                  skinUrl={skinUrl}
+                  onPixelsChange={() => {
+                    setDirty(true);
+                    bindEditorCanvas();
+                  }}
+                />
+              ) : (
+                <div className="editor-pane">
+                  <div className="preview-empty">Pixel grid waits for a skin</div>
+                </div>
+              )}
+            </div>
+            <div className="sheet-card">
+              <div className="panel-head">
+                <span>Unwrapped 64×64 sheet</span>
+                <span>{model === "slim" ? "Slim UV" : "Classic UV"}</span>
+              </div>
+              <div className="sheet-pane">
+                {hasSkin && skinUrl ? (
+                  <img className="sheet-skin" src={skinUrl} width={512} height={512} alt={`Unwrapped 64 by 64 skin sheet for ${skinName ?? "this skin"}`} />
+                ) : (
+                  <div className="preview-empty">The 64×64 sheet appears here after you generate or import a skin.</div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
       <input
         ref={fileRef}
         type="file"
@@ -386,40 +425,6 @@ export default function Home() {
       />
       <HomeLower onRemix={onRemix} />
       <Footer />
-    </div>
-  );
-}
-
-function Hero() {
-  return (
-    <div className="hero">
-      <div className="hero-stage">
-        <img
-          className="mascot mascot-left"
-          src="/assets/illustrations/atmosphere-clay-pal.png"
-          width={155}
-          height={167}
-          alt="Original player-skin figure: a pit miner with a charcoal suit and an amber headlamp."
-        />
-        <div className="hero-copy">
-          <div className="sticker-row">
-            <span className="sticker sticker-peach">No account required</span>
-            <span className="sticker sticker-sage">64×64 PNG</span>
-          </div>
-          <h1>
-            <span className="h1-brand">SkinGen</span> — Minecraft AI <span className="h1-accent">skin generator</span> from
-            image
-          </h1>
-          <p className="subhead">Describe a character, or upload a photo or drawing you have the right to use.</p>
-        </div>
-        <img
-          className="mascot mascot-right"
-          src="/assets/illustrations/atmosphere-sage-pal.png"
-          width={155}
-          height={167}
-          alt="Original player-skin figure: a snowfield scout in a cream parka with a sky-blue scarf."
-        />
-      </div>
     </div>
   );
 }
@@ -448,20 +453,13 @@ function ModelToggle({ model, setModel }: { model: SkinModel; setModel: (m: Skin
 function renderBanner(
   phase: Phase,
   errorText: string,
-  job: Job | null,
+  hasSkin: boolean,
   actions: {
     onGenerate: () => void;
-    download: (format: "png" | "mcpack") => Promise<void>;
     setPhase: (p: Phase) => void;
+    onImport: () => void;
   },
 ) {
-  if (phase === "generating") {
-    return (
-      <div className="callout">
-        <p>Generating a starting 64×64 skin. Stay on this page.</p>
-      </div>
-    );
-  }
   if (phase === "failure") {
     return (
       <div className="callout callout-error">
@@ -472,6 +470,9 @@ function renderBanner(
         <div className="btn-row">
           <button type="button" className="btn btn-primary" onClick={actions.onGenerate}>
             Try again
+          </button>
+          <button type="button" className="btn" onClick={actions.onImport}>
+            Import a skin PNG
           </button>
           <Link className="btn" to="/contact">
             Contact
@@ -500,26 +501,16 @@ function renderBanner(
       <div className="callout callout-warn">
         <p className="title">You’ve used this month’s free generations</p>
         <p>
-          You’ve used this month’s free generations. Paid plans are not available yet. You can still edit and re-download
-          skins you already made, or leave your email on the contact / waitlist page.
+          Paid plans are not available yet. You can still edit and re-download skins you already made, or leave your email
+          on the contact / waitlist page.
         </p>
         <div className="btn-row">
           <Link className="btn btn-primary" to="/contact">
             Contact / waitlist
           </Link>
-          <button type="button" className="btn" onClick={() => actions.setPhase(job ? "result" : "empty")}>
+          <button type="button" className="btn" onClick={() => actions.setPhase(hasSkin ? "result" : "empty")}>
             Keep editing
           </button>
-          {job && (
-            <>
-              <button type="button" className="btn" onClick={() => void actions.download("png")}>
-                Download PNG
-              </button>
-              <button type="button" className="btn" onClick={() => void actions.download("mcpack")}>
-                Download .mcpack
-              </button>
-            </>
-          )}
           <Link className="btn" to="/how-to-apply">
             How to apply
           </Link>
