@@ -140,22 +140,63 @@ h3, .h3 { font-size: 18px; margin: 0 0 8px; font-weight: 600; }
   padding: 12px 0 8px;
   max-width: 820px;
 }
-.hero h1 { margin-bottom: 8px; }
+.hero h1 { margin-bottom: 4px; }
 .is-home .subhead { font-size: 16px; margin: 0; line-height: 1.4; max-width: 46em; }
 
-/* First screen is the tool only (nav + hero + studio). min-height 100vh
-   keeps the prominent legal notice below the 1280×900 / 390×844 fold. */
+/* First screen is the tool + original block decor. min-height 100vh
+   keeps Remix below the 1280×900 / 390×844 fold. */
 .first-screen {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
   background: var(--bg);
+  position: relative;
 }
 .first-tool {
-  flex: 1;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   min-height: 0;
+  position: relative;
+  z-index: 1;
+}
+.first-screen-decor {
+  flex: 1 1 auto;
+  position: relative;
+  min-height: 140px;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+.decor-ground {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  object-position: center bottom;
+}
+.decor-ground-mobile { display: none; }
+/* Result / banner states: keep a thin ground peek without pushing the tool past the fold. */
+.first-screen:has(.studio-result) .first-screen-decor,
+.first-screen:has(.first-screen-banner) .first-screen-decor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100vh - 132px);
+  bottom: auto;
+  height: 132px;
+  min-height: 0;
+  flex: none;
+  opacity: 0.92;
+}
+.first-screen:has(.studio-result) .first-tool,
+.first-screen:has(.first-screen-banner) .first-tool {
+  position: relative;
+  z-index: 1;
 }
 .first-tool > .wrap,
 .first-tool .studio,
@@ -648,7 +689,7 @@ textarea { min-height: 140px; resize: vertical; }
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  margin: 0 0 10px;
+  margin: 0 0 6px;
 }
 .sticker {
   display: inline-flex;
@@ -665,16 +706,16 @@ textarea { min-height: 140px; resize: vertical; }
 .sticker-sage { background: var(--card-sage); color: #1A2A1A; }
 .sticker-sky { background: var(--card-sky); color: #1A2430; }
 
-.is-home .hero { padding: 4px 0 10px; max-width: none; }
+.is-home .hero { padding: 2px 0 4px; max-width: none; }
 .is-home .subhead {
   font-size: 16px;
-  margin: 8px auto 0;
+  margin: 4px auto 0;
   line-height: 1.4;
   max-width: 36em;
   color: var(--text);
 }
 
-.compose-play { margin: 4px auto 8px; max-width: 760px; }
+.compose-play { margin: 2px auto 4px; max-width: 760px; }
 .prompt-bar {
   display: flex;
   align-items: center;
@@ -708,7 +749,7 @@ textarea { min-height: 140px; resize: vertical; }
   align-items: center;
   justify-content: center;
   gap: 12px;
-  margin-top: 14px;
+  margin-top: 8px;
 }
 .upload-hint {
   margin: 0;
@@ -795,7 +836,7 @@ textarea { min-height: 140px; resize: vertical; }
   .uploader .helper { order: 4; }
   .btn { min-height: 44px; padding: 0 16px; }
   .studio, .studio-result { gap: 12px; padding: 4px 0 16px; }
-  /* Keep a little air under the first-screen buttons / preview, not flush to 844px. */
+  /* Leftover first-screen space is for block decor, not empty cream. */
   .first-tool { padding-bottom: 16px; }
   .panel-head { padding: 8px 12px; }
   .preview, .editor-pane, .preview-card .preview, .editor-card .editor-pane { padding: 10px 12px 12px; gap: 6px; }
@@ -849,7 +890,15 @@ textarea { min-height: 140px; resize: vertical; }
     gap: 0 4px;
     align-items: start;
   }
-  .mascot { width: 68px; margin-top: 28px; }
+  .mascot { width: 68px; margin-top: 8px; }
+  .decor-ground-desktop { display: none; }
+  .decor-ground-mobile { display: block; }
+  .first-screen-decor { min-height: 110px; }
+  .first-screen:has(.studio-result) .first-screen-decor,
+  .first-screen:has(.first-screen-banner) .first-screen-decor {
+    top: calc(100vh - 88px);
+    height: 88px;
+  }
   .sticker { font-size: 10px; padding: 4px 8px; }
   .is-home .subhead { font-size: 14px; }
   .prompt-bar { padding: 5px 5px 5px 14px; }

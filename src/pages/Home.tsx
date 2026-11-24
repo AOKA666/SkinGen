@@ -350,6 +350,22 @@ export default function Home() {
             </div>
           </div>
         </main>
+        <div className="first-screen-decor" aria-hidden="true">
+          <img
+            className="decor-ground decor-ground-desktop"
+            src="/assets/decor/first-screen-ground.png"
+            width={1280}
+            height={260}
+            alt=""
+          />
+          <img
+            className="decor-ground decor-ground-mobile"
+            src="/assets/decor/first-screen-ground-mobile.png"
+            width={390}
+            height={190}
+            alt=""
+          />
+        </div>
       </div>
       <input
         ref={fileRef}
@@ -383,7 +399,7 @@ function Hero() {
           src="/assets/illustrations/atmosphere-clay-pal.png"
           width={155}
           height={167}
-          alt="Original blocky player-skin figure: a pit miner with a charcoal suit and an amber headlamp. Not an official Minecraft character."
+          alt="Original player-skin figure: a pit miner with a charcoal suit and an amber headlamp."
         />
         <div className="hero-copy">
           <div className="sticker-row">
@@ -401,7 +417,7 @@ function Hero() {
           src="/assets/illustrations/atmosphere-sage-pal.png"
           width={155}
           height={167}
-          alt="Original blocky player-skin figure: a snowfield scout in a cream parka with a sky-blue scarf. Not an official Minecraft character."
+          alt="Original player-skin figure: a snowfield scout in a cream parka with a sky-blue scarf."
         />
       </div>
     </div>

@@ -31,12 +31,26 @@ function loadBody(name) {
 }
 
 const homeBody = `
-<main id="main">
-  <h1><span class="h1-brand">SkinGen</span> — Minecraft AI <span class="h1-accent">skin generator</span> from image</h1>
-  <p class="subhead">Describe a character, or upload a photo or drawing you have the right to use.</p>
-  <p>Text to skin: Generate skin. Image to skin: Choose a file. Slim or Classic.</p>
-  <p class="keyword-lead">SkinGen is a minecraft ai skin generator from image. You upload a photo or drawing, get a starting 64×64 wearable skin, then preview and edit it in the same tool before you download a clean PNG. No account is required.</p>
-</main>
+<div class="first-screen">
+  <main id="main" class="first-tool">
+    <div class="hero">
+      <div class="hero-stage">
+        <img class="mascot mascot-left" src="/assets/illustrations/atmosphere-clay-pal.png" width="155" height="167" alt="Original player-skin figure: a pit miner with a charcoal suit and an amber headlamp." />
+        <div class="hero-copy">
+          <h1><span class="h1-brand">SkinGen</span> — Minecraft AI <span class="h1-accent">skin generator</span> from image</h1>
+          <p class="subhead">Describe a character, or upload a photo or drawing you have the right to use.</p>
+        </div>
+        <img class="mascot mascot-right" src="/assets/illustrations/atmosphere-sage-pal.png" width="155" height="167" alt="Original player-skin figure: a snowfield scout in a cream parka with a sky-blue scarf." />
+      </div>
+    </div>
+    <p>Text to skin: Generate skin. Image to skin: Choose a file. Slim or Classic.</p>
+    <p class="keyword-lead">SkinGen is a minecraft ai skin generator from image. You upload a photo or drawing, get a starting 64×64 wearable skin, then preview and edit it in the same tool before you download a clean PNG. No account is required.</p>
+  </main>
+  <div class="first-screen-decor" aria-hidden="true">
+    <img class="decor-ground decor-ground-desktop" src="/assets/decor/first-screen-ground.png" width="1280" height="260" alt="" />
+    <img class="decor-ground decor-ground-mobile" src="/assets/decor/first-screen-ground-mobile.png" width="390" height="190" alt="" />
+  </div>
+</div>
 `.trim();
 
 const pages = [
