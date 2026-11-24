@@ -95,7 +95,7 @@ export default function EditorPage() {
                 <span>64×64 PNG</span>
               </div>
               <div className="preview">
-                <p className="helper">Rotate and zoom the preview. Check the front, back, and arms before you download.</p>
+                <p className="helper">The preview slowly rotates on its own. Drag to turn it, zoom in, and check the front, back, and arms before you download.</p>
                 {skinUrl && <SkinPreview3D skinUrl={skinUrl} model={model} angle={angle} />}
                 <div className="chips">
                   {(["front", "back", "arms"] as PreviewAngle[]).map((a) => (
@@ -105,7 +105,7 @@ export default function EditorPage() {
                   ))}
                 </div>
                 <p className="preview-note">
-                  Drag to rotate. Scroll or pinch to zoom. This is a live WebGL preview, not a static image.
+                  It slowly rotates on its own — drag to take over, or scroll or pinch to zoom. This is a live WebGL preview, not a static image.
                 </p>
               </div>
             </div>

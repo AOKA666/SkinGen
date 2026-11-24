@@ -3,6 +3,20 @@ import { SkinViewer } from "skinview3d";
 
 export type PreviewAngle = "front" | "back" | "arms";
 
+// skinview3d autoRotateSpeed is radians per second (library default is 1.0, ~6.3s/orbit).
+// A leisurely full orbit of 30 seconds: 2π / 30 ≈ 0.2094 rad/s.
+const AUTO_ROTATE_SPEED = (Math.PI * 2) / 30;
+
+function headingFor(angle: PreviewAngle): number {
+  if (angle === "back") return Math.PI;
+  if (angle === "arms") return Math.PI / 2;
+  return 0;
+}
+
+function zoomFor(angle: PreviewAngle): number {
+  return angle === "arms" ? 1.35 : 0.9;
+}
+
 export function SkinPreview3D({
   skinUrl,
   model,
@@ -29,8 +43,17 @@ export function SkinPreview3D({
     viewer.controls.enableRotate = true;
     viewer.controls.enableZoom = true;
     viewer.controls.enablePan = false;
-    viewer.autoRotate = false;
+    viewer.autoRotateSpeed = AUTO_ROTATE_SPEED;
+    viewer.autoRotate = true;
     viewerRef.current = viewer;
+
+    const pauseAutoRotate = () => {
+      if (viewer.disposed) return;
+      viewer.autoRotate = false;
+    };
+    // Pointer/drag takes over immediately. Wheel-only zoom does not pause rotation.
+    // Do not resume after the pointer is released.
+    canvas.addEventListener("pointerdown", pauseAutoRotate);
 
     const onResize = () => {
       if (viewer.disposed) return;
@@ -41,6 +64,7 @@ export function SkinPreview3D({
     onResize();
     window.addEventListener("resize", onResize);
     return () => {
+      canvas.removeEventListener("pointerdown", pauseAutoRotate);
       window.removeEventListener("resize", onResize);
       viewer.dispose();
       viewerRef.current = null;
@@ -51,22 +75,23 @@ export function SkinPreview3D({
   useEffect(() => {
     const viewer = viewerRef.current;
     if (!viewer || viewer.disposed) return;
+    // Snap the camera back to the default front pose, then start the heading
+    // on playerWrapper (the axis auto-rotate advances) so leftover orbit or a
+    // previous playerObject heading cannot stack and jitter the view.
+    viewer.controls.reset();
     viewer.resetCameraPose();
-    if (angle === "front") {
-      viewer.playerObject.rotation.y = 0;
-      viewer.zoom = 0.9;
-    } else if (angle === "back") {
-      viewer.playerObject.rotation.y = Math.PI;
-      viewer.zoom = 0.9;
-    } else {
-      viewer.playerObject.rotation.y = Math.PI / 2;
-      viewer.zoom = 1.35;
-    }
+    viewer.playerObject.rotation.set(0, 0, 0);
+    viewer.playerWrapper.rotation.y = headingFor(angle);
+    viewer.zoom = zoomFor(angle);
+    viewer.autoRotate = true;
   }, [angle, skinUrl, model]);
 
   return (
     <div className="preview-figure">
-      <canvas ref={canvasRef} aria-label="Rotatable, zoomable 3D skin preview" />
+      <canvas
+        ref={canvasRef}
+        aria-label="3D skin preview that slowly auto-rotates. Drag to rotate, scroll or pinch to zoom."
+      />
     </div>
   );
 }
