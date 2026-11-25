@@ -210,28 +210,65 @@ function prepareReference(buf: Uint8Array): { bytes: Uint8Array; type: string } 
   throw new Error("Choose a PNG, JPEG, or WebP image that can be read.");
 }
 
+/** Build a multipart/form-data body with an explicit boundary.
+ *  nodejs_compat can make `new Response(formData)` omit or mismatch the boundary,
+ *  which surfaces as Workers AI error 3030 "prompt is required". */
+function encodeMultipart(
+  fields: Array<{ name: string; value: string | Uint8Array; filename?: string; type?: string }>,
+): { body: Uint8Array; contentType: string } {
+  const boundary = "----SkinGenBoundary" + crypto.randomUUID().replace(/-/g, "");
+  const chunks: Uint8Array[] = [];
+  const enc = new TextEncoder();
+  for (const field of fields) {
+    if (typeof field.value === "string") {
+      chunks.push(
+        enc.encode(
+          `--${boundary}\r\nContent-Disposition: form-data; name="${field.name}"\r\n\r\n${field.value}\r\n`,
+        ),
+      );
+    } else {
+      const filename = field.filename || "file";
+      const type = field.type || "application/octet-stream";
+      chunks.push(
+        enc.encode(
+          `--${boundary}\r\nContent-Disposition: form-data; name="${field.name}"; filename="${filename}"\r\nContent-Type: ${type}\r\n\r\n`,
+        ),
+      );
+      chunks.push(field.value);
+      chunks.push(enc.encode("\r\n"));
+    }
+  }
+  chunks.push(enc.encode(`--${boundary}--\r\n`));
+  let total = 0;
+  for (const chunk of chunks) total += chunk.byteLength;
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { body, contentType: `multipart/form-data; boundary=${boundary}` };
+}
+
 async function runModel(env: Env, prompt: string, images: Array<{ bytes: Uint8Array; type: string; name: string }>): Promise<Uint8Array> {
   if (!hasWorkersAi(env) || !env.AI) throw new Error("model_unavailable");
-  const form = new FormData();
-  form.append("prompt", prompt);
-  form.append("width", String(OUT_SIZE));
-  form.append("height", String(OUT_SIZE));
+  if (!prompt.trim()) throw new Error("Describe a character you have the right to request, or choose a file.");
+  const fields: Array<{ name: string; value: string | Uint8Array; filename?: string; type?: string }> = [
+    { name: "prompt", value: prompt },
+    { name: "width", value: String(OUT_SIZE) },
+    { name: "height", value: String(OUT_SIZE) },
+  ];
   images.forEach((img, i) => {
-    const blob = new Blob([img.bytes], { type: img.type });
-    form.append(`input_image_${i}`, blob, img.name);
+    fields.push({ name: `input_image_${i}`, value: img.bytes, filename: img.name, type: img.type });
   });
-  const formResponse = new Response(form);
-  const contentType = formResponse.headers.get("content-type") || "multipart/form-data";
-  // Buffer the multipart body. Some runtimes do not reliably consume a live
-  // ReadableStream through the Workers AI binding (typed as an object).
-  const bodyBytes = new Uint8Array(await formResponse.arrayBuffer());
-  if (!contentType || bodyBytes.byteLength === 0) {
-    throw new Error("The image model could not finish this request. Try again in a moment.");
-  }
+  const encoded = encodeMultipart(fields);
+  // Official binding example passes a ReadableStream plus the boundary-aware Content-Type.
+  const stream = new Response(encoded.body).body;
+  if (!stream) throw new Error("The image model could not finish this request. Try again in a moment.");
   let resp: unknown;
   try {
     resp = await env.AI.run(WORKERS_AI_IMAGE_MODEL, {
-      multipart: { body: bodyBytes, contentType },
+      multipart: { body: stream, contentType: encoded.contentType },
     });
   } catch (err) {
     throw publicModelError(err);
