@@ -108,6 +108,97 @@ function makeFrontCharacter(): RgbaImage {
   return img;
 }
 
+/** 16×32 front-view: black fedora, sunglasses, beard, black jacket, dark green striped shirt, black jeans, belt. */
+function makeDarkOutfitCharacter(extraHatRows = 0): RgbaImage {
+  const h = 32 + extraHatRows;
+  const img: RgbaImage = { width: 16, height: h, data: new Uint8Array(16 * h * 4) };
+  let y = 0;
+  if (extraHatRows > 0) {
+    fillRect(img, 4, 0, 8, extraHatRows, 16, 16, 18);
+    y = extraHatRows;
+  }
+  fillRect(img, 4, y, 8, 3, 18, 18, 20); // fedora crown
+  fillRect(img, 3, y + 2, 10, 2, 12, 12, 14); // brim
+  fillRect(img, 4, y + 4, 8, 4, 173, 139, 108); // bald tan face
+  fillRect(img, 5, y + 5, 2, 1, 10, 10, 10); // sunglasses
+  fillRect(img, 9, y + 5, 2, 1, 10, 10, 10);
+  fillRect(img, 5, y + 7, 6, 1, 20, 16, 14); // beard
+  fillRect(img, 4, y + 8, 8, 12, 16, 16, 18); // black jacket
+  for (let yy = y + 10; yy < y + 18; yy += 2) {
+    fillRect(img, 6, yy, 4, 1, 18, 72, 36); // dark green shirt stripes
+  }
+  fillRect(img, 0, y + 8, 4, 12, 16, 16, 18); // sleeves
+  fillRect(img, 12, y + 8, 4, 12, 16, 16, 18);
+  fillRect(img, 4, y + 19, 8, 2, 30, 24, 18); // belt
+  fillRect(img, 4, y + 20, 4, 12, 14, 14, 16); // black jeans
+  fillRect(img, 8, y + 20, 4, 12, 18, 18, 20);
+  return img;
+}
+
+function countSkinTone(img: RgbaImage, x: number, y: number, w: number, h: number): number {
+  let n = 0;
+  for (let yy = y; yy < y + h; yy++) {
+    for (let xx = x; xx < x + w; xx++) {
+      const i = (yy * img.width + xx) * 4;
+      if (img.data[i + 3] < 16) continue;
+      const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2];
+      if (r > 120 && g > 80 && b > 50 && r > g && g > b - 5) n++;
+    }
+  }
+  return n;
+}
+
+function countGreen(img: RgbaImage, x: number, y: number, w: number, h: number): number {
+  let n = 0;
+  for (let yy = y; yy < y + h; yy++) {
+    for (let xx = x; xx < x + w; xx++) {
+      const i = (yy * img.width + xx) * 4;
+      if (img.data[i + 3] < 16) continue;
+      const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2];
+      if (g > 40 && g > r + 10 && g > b) n++;
+    }
+  }
+  return n;
+}
+
+function countDarkOpaque(img: RgbaImage, x: number, y: number, w: number, h: number): number {
+  let n = 0;
+  for (let yy = y; yy < y + h; yy++) {
+    for (let xx = x; xx < x + w; xx++) {
+      const i = (yy * img.width + xx) * 4;
+      if (img.data[i + 3] < 16) continue;
+      const yv = 0.299 * img.data[i] + 0.587 * img.data[i + 1] + 0.114 * img.data[i + 2];
+      if (yv < 70) n++;
+    }
+  }
+  return n;
+}
+
+function assertDarkOutfitPacked(packed: RgbaImage, label: string): void {
+  assert.equal(skinLooksWearable(packed, "classic"), true, `${label} wearable`);
+  assert.equal(secondFaceOnTorso(packed), false, `${label} second face`);
+  assert.equal(unusedCornerOpaque(packed), 0, `${label} unused gaps`);
+  const head = meanRect(packed, 8, 8, 8, 8);
+  const headTopRows = meanRect(packed, 8, 8, 8, 4);
+  const headFaceRows = meanRect(packed, 8, 12, 8, 4);
+  const body = meanRect(packed, 20, 20, 8, 12);
+  const legs = meanRect(packed, 4, 20, 4, 12);
+  const faceOnHead = countSkinTone(packed, 8, 8, 8, 8);
+  const faceOnTorso = countSkinTone(packed, 20, 20, 8, 12);
+  const greenOnTorso = countGreen(packed, 20, 20, 8, 12);
+  const darkHead = countDarkOpaque(packed, 8, 8, 8, 8) + countDarkOpaque(packed, 40, 8, 8, 8) + countDarkOpaque(packed, 40, 0, 8, 8);
+  const darkLegs = countDarkOpaque(packed, 4, 20, 4, 12);
+  assert.ok(head[3] >= 48, `${label} head fill ${head[3]}`);
+  assert.ok(faceOnHead >= 8, `${label} face pixels on head ${faceOnHead}`);
+  assert.ok(faceOnTorso < faceOnHead, `${label} face leaked onto torso head=${faceOnHead} torso=${faceOnTorso}`);
+  assert.ok(headFaceRows[0] > 100 && headFaceRows[1] > 70, `${label} lower head should be tan face ${headFaceRows}`);
+  assert.ok(darkHead >= 6, `${label} fedora dark pixels on head/overlay ${darkHead}`);
+  assert.ok(greenOnTorso >= 4, `${label} green shirt on torso ${greenOnTorso}`);
+  assert.ok(darkLegs >= 24, `${label} black jeans ${darkLegs} mean ${legs}`);
+  assert.ok(body[3] >= 64, `${label} torso fill ${body[3]}`);
+  void headTopRows;
+}
+
 const workshop = [
   "remix/remix-pit-miner-64.png",
   "remix/remix-lantern-clerk-64.png",
@@ -248,4 +339,46 @@ test("slightly underfilled official UV still converts via atlas fallback", () =>
   assert.equal(conv.method, "uv");
   assert.equal(skinLooksWearable(conv.skin, "classic"), true);
   assert.equal(secondFaceOnTorso(conv.skin), false);
+});
+
+test("dark outfit on a light background keeps the face on the head and black clothes intact", () => {
+  const character = resizeNearest(makeDarkOutfitCharacter(), 160, 320);
+  for (const [name, bg] of [
+    ["beige", [248, 244, 234, 255]],
+    ["white", [255, 255, 255, 255]],
+    ["light-gray", [210, 210, 214, 255]],
+  ] as const) {
+    const canvas = pasteOnCanvas(character, 512, bg as unknown as number[]);
+    const packed = convertModelImageToSkin(canvas, "classic", null, { preferPack: true });
+    assert.equal(packed.method, "packed", name);
+    assertDarkOutfitPacked(packed.skin, name);
+    save(`dark-outfit-${name}-packed-x8.png`, resizeNearest(packed.skin, 512, 512));
+  }
+});
+
+test("dark outfit on a black background is not eaten and still packs the face onto the head", () => {
+  const character = resizeNearest(makeDarkOutfitCharacter(), 160, 320);
+  for (const [name, bg] of [
+    ["black", [0, 0, 0, 255]],
+    ["near-black", [12, 12, 14, 255]],
+  ] as const) {
+    const canvas = pasteOnCanvas(character, 512, bg as unknown as number[]);
+    const packed = packFrontViewToSkin(canvas, "classic");
+    assertDarkOutfitPacked(packed, name);
+    save(`dark-outfit-${name}-packed-x8.png`, resizeNearest(packed, 512, 512));
+  }
+});
+
+test("a taller fedora still lands on the head (base or overlay) with the face on the head island", () => {
+  const character = resizeNearest(makeDarkOutfitCharacter(6), 160, 384);
+  const canvas = pasteOnCanvas(character, 512, [248, 244, 234, 255]);
+  const packed = packFrontViewToSkin(canvas, "classic");
+  assertDarkOutfitPacked(packed, "tall-fedora");
+  const overlay = meanRect(packed, 40, 8, 8, 8);
+  const headTop = meanRect(packed, 8, 8, 8, 3);
+  assert.ok(
+    overlay[3] >= 16 || (headTop[0] < 80 && headTop[3] >= 16),
+    `tall fedora should be on overlay or upper head overlay=${overlay} headTop=${headTop}`,
+  );
+  save("dark-outfit-tall-fedora-packed-x8.png", resizeNearest(packed, 512, 512));
 });

@@ -237,17 +237,28 @@ function edgeColumn(src: RgbaImage, dest: RgbaImage, dx: number, dy: number, sx:
 }
 
 function averageRow(src: RgbaImage, sx: number, sy: number, w: number): [number, number, number] {
-  let r = 0, g = 0, b = 0, n = 0;
-  for (let x = 0; x < w; x++) {
-    const i = at(src, Math.min(src.width - 1, sx + x), Math.min(src.height - 1, Math.max(0, sy)));
-    if (src.data[i + 3] < 16) continue;
-    r += src.data[i];
-    g += src.data[i + 1];
-    b += src.data[i + 2];
-    n++;
-  }
-  if (!n) return [120, 120, 120];
-  return [Math.round(r / n), Math.round(g / n), Math.round(b / n)];
+  const sample = (row: number): [number, number, number] | null => {
+    let r = 0, g = 0, b = 0, n = 0;
+    const yy = Math.min(src.height - 1, Math.max(0, row));
+    for (let x = 0; x < w; x++) {
+      const i = at(src, Math.min(src.width - 1, sx + x), yy);
+      if (src.data[i + 3] < 16) continue;
+      r += src.data[i];
+      g += src.data[i + 1];
+      b += src.data[i + 2];
+      n++;
+    }
+    return n ? [Math.round(r / n), Math.round(g / n), Math.round(b / n)] : null;
+  };
+  // If the exact row is transparent (e.g. a clipped hat brim), walk toward neighboring rows
+  // rather than falling back to a flat gray that does not belong on the island.
+  const hit =
+    sample(sy) ??
+    sample(sy + 1) ??
+    sample(sy - 1) ??
+    sample(sy + 2) ??
+    sample(sy - 2);
+  return hit ?? [120, 120, 120];
 }
 
 function transparent64(): RgbaImage {
@@ -376,7 +387,17 @@ function colorDist3(r1: number, g1: number, b1: number, r2: number, g2: number, 
   return Math.sqrt(dr * dr + dg * dg + db * db);
 }
 
-function detectBackground(img: RgbaImage): { mode: "alpha" | "color" | "none"; r: number; g: number; b: number } {
+const COLOR_BG_TOLERANCE = 42;
+/** Corner colors darker than this are never used as a chroma key (black clothes must stay). */
+const DARK_BG_LUMA_MAX = 85;
+
+type BgInfo = { mode: "alpha" | "color" | "dark" | "none"; r: number; g: number; b: number };
+
+function luma(r: number, g: number, b: number): number {
+  return 0.299 * r + 0.587 * g + 0.114 * b;
+}
+
+function detectBackground(img: RgbaImage): BgInfo {
   const n = img.width * img.height;
   let transparent = 0;
   for (let i = 3; i < img.data.length; i += 4) if (img.data[i] < 16) transparent++;
@@ -416,21 +437,74 @@ function detectBackground(img: RgbaImage): { mode: "alpha" | "color" | "none"; r
   }
   const std = Math.sqrt(acc / count);
   if (std > 18) return { mode: "none", r: 0, g: 0, b: 0 };
-  return { mode: "color", r: Math.round(mR), g: Math.round(mG), b: Math.round(mB) };
+  const r = Math.round(mR), g = Math.round(mG), b = Math.round(mB);
+  // A dark or near-black ground must not be keyed out: a black fedora/jacket/jeans
+  // would otherwise match the corners and disappear.
+  if (luma(r, g, b) <= DARK_BG_LUMA_MAX) return { mode: "dark", r, g, b };
+  return { mode: "color", r, g, b };
 }
 
-function isForeground(img: RgbaImage, x: number, y: number, bg: { mode: "alpha" | "color" | "none"; r: number; g: number; b: number }): boolean {
+function floodBackgroundMask(img: RgbaImage, bg: BgInfo, tolerance = COLOR_BG_TOLERANCE): Uint8Array | null {
+  if (bg.mode !== "color") return null;
+  const w = img.width, h = img.height;
+  const mask = new Uint8Array(w * h);
+  const visited = new Uint8Array(w * h);
+  const qx = new Int32Array(w * h);
+  const qy = new Int32Array(w * h);
+  let qs = 0, qe = 0;
+  const enqueue = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x >= w || y >= h) return;
+    const idx = y * w + x;
+    if (visited[idx]) return;
+    visited[idx] = 1;
+    const i = idx * 4;
+    if (img.data[i + 3] < 16) {
+      mask[idx] = 1;
+      qx[qe] = x;
+      qy[qe] = y;
+      qe++;
+      return;
+    }
+    if (colorDist3(img.data[i], img.data[i + 1], img.data[i + 2], bg.r, bg.g, bg.b) > tolerance) return;
+    mask[idx] = 1;
+    qx[qe] = x;
+    qy[qe] = y;
+    qe++;
+  };
+  // Seed every border pixel so a slightly noisy corner still floods the ground.
+  for (let x = 0; x < w; x++) {
+    enqueue(x, 0);
+    enqueue(x, h - 1);
+  }
+  for (let y = 0; y < h; y++) {
+    enqueue(0, y);
+    enqueue(w - 1, y);
+  }
+  while (qs < qe) {
+    const x = qx[qs], y = qy[qs];
+    qs++;
+    enqueue(x + 1, y);
+    enqueue(x - 1, y);
+    enqueue(x, y + 1);
+    enqueue(x, y - 1);
+  }
+  return mask;
+}
+
+function isForeground(img: RgbaImage, x: number, y: number, bg: BgInfo, mask?: Uint8Array | null): boolean {
   const i = at(img, x, y);
   if (img.data[i + 3] < 16) return false;
-  if (bg.mode === "color") return colorDist3(img.data[i], img.data[i + 1], img.data[i + 2], bg.r, bg.g, bg.b) > 42;
+  if (mask) return mask[y * img.width + x] !== 1;
+  // Never treat a dark/near-black ground as a chroma key.
+  if (bg.mode === "color") return colorDist3(img.data[i], img.data[i + 1], img.data[i + 2], bg.r, bg.g, bg.b) > COLOR_BG_TOLERANCE;
   return true;
 }
 
-function foregroundBounds(img: RgbaImage, bg: { mode: "alpha" | "color" | "none"; r: number; g: number; b: number }): { x0: number; y0: number; x1: number; y1: number; count: number } | null {
+function foregroundBounds(img: RgbaImage, bg: BgInfo, mask?: Uint8Array | null): { x0: number; y0: number; x1: number; y1: number; count: number } | null {
   let x0 = img.width, y0 = img.height, x1 = -1, y1 = -1, count = 0;
   for (let y = 0; y < img.height; y++) {
     for (let x = 0; x < img.width; x++) {
-      if (!isForeground(img, x, y, bg)) continue;
+      if (!isForeground(img, x, y, bg, mask)) continue;
       count++;
       if (x < x0) x0 = x;
       if (y < y0) y0 = y;
@@ -440,6 +514,32 @@ function foregroundBounds(img: RgbaImage, bg: { mode: "alpha" | "color" | "none"
   }
   if (count < 16 || x1 < x0 || y1 < y0) return null;
   return { x0, y0, x1, y1, count };
+}
+
+/** Drop leading/trailing rows and columns that only have sparse specks. */
+function densityBounds(img: RgbaImage): { x0: number; y0: number; x1: number; y1: number } | null {
+  const rowCounts = new Int32Array(img.height);
+  const colCounts = new Int32Array(img.width);
+  let maxRow = 0, maxCol = 0;
+  for (let y = 0; y < img.height; y++) {
+    for (let x = 0; x < img.width; x++) {
+      if (img.data[(y * img.width + x) * 4 + 3] < 16) continue;
+      rowCounts[y]++;
+      colCounts[x]++;
+    }
+    if (rowCounts[y] > maxRow) maxRow = rowCounts[y];
+  }
+  for (let x = 0; x < img.width; x++) if (colCounts[x] > maxCol) maxCol = colCounts[x];
+  if (maxRow < 2 || maxCol < 2) return null;
+  const minRow = Math.max(2, Math.round(maxRow * 0.08));
+  const minCol = Math.max(2, Math.round(maxCol * 0.08));
+  let y0 = 0, y1 = img.height - 1, x0 = 0, x1 = img.width - 1;
+  while (y0 < img.height && rowCounts[y0] < minRow) y0++;
+  while (y1 > y0 && rowCounts[y1] < minRow) y1--;
+  while (x0 < img.width && colCounts[x0] < minCol) x0++;
+  while (x1 > x0 && colCounts[x1] < minCol) x1--;
+  if (y1 < y0 || x1 < x0) return null;
+  return { x0, y0, x1, y1 };
 }
 
 function cropRect(src: RgbaImage, x: number, y: number, w: number, h: number): RgbaImage {
@@ -512,7 +612,9 @@ function placeInBox(src: RgbaImage, boxW: number, boxH: number, alignBottom: boo
   const aspectSrc = src.height / Math.max(1, src.width);
   const aspectBox = boxH / Math.max(1, boxW);
   // Close to 16:32: stretch to fill so empty rows do not shift the head/torso/leg slices.
-  if (Math.abs(aspectSrc - aspectBox) / aspectBox < 0.08) {
+  // A slightly squat crop (e.g. 16×28 after trimming) must still stretch; 8% was too tight
+  // and left a transparent head band, packing the face onto the torso.
+  if (Math.abs(aspectSrc - aspectBox) / aspectBox < 0.25) {
     return resizeSprite(src, boxW, boxH);
   }
   const scale = Math.min(boxW / src.width, boxH / src.height);
@@ -535,12 +637,13 @@ function placeInBox(src: RgbaImage, boxW: number, boxH: number, alignBottom: boo
   return { width: boxW, height: boxH, data };
 }
 
-function clearBackground(src: RgbaImage, bg: { mode: "alpha" | "color" | "none"; r: number; g: number; b: number }): RgbaImage {
-  if (bg.mode === "none") return src;
+function clearBackground(src: RgbaImage, bg: BgInfo, mask?: Uint8Array | null): RgbaImage {
+  if (bg.mode === "none" || bg.mode === "dark") return src;
+  if (bg.mode === "color" && !mask) return src;
   const out: RgbaImage = { width: src.width, height: src.height, data: new Uint8Array(src.data) };
   for (let y = 0; y < src.height; y++) {
     for (let x = 0; x < src.width; x++) {
-      if (isForeground(src, x, y, bg)) continue;
+      if (isForeground(src, x, y, bg, mask)) continue;
       const i = at(out, x, y);
       out.data[i] = 0;
       out.data[i + 1] = 0;
@@ -551,27 +654,117 @@ function clearBackground(src: RgbaImage, bg: { mode: "alpha" | "color" | "none";
   return out;
 }
 
-export interface FrontSprite {
-  sprite: RgbaImage;
-  hat: RgbaImage | null;
+function isSkinTone(r: number, g: number, b: number, a: number): boolean {
+  if (a < 16) return false;
+  if (r < 90 || g < 50 || b < 30) return false;
+  if (r < g * 0.95 || r < b) return false;
+  if (g < b - 10) return false;
+  const y = luma(r, g, b);
+  return y >= 70 && y <= 230;
 }
 
-/** Tight-crop a front-view character and fit it to the 16×32 Minecraft sprite grid. */
-export function extractFrontSprite(src: RgbaImage): FrontSprite {
-  const bg = detectBackground(src);
-  let work = clearBackground(src, bg);
-  const bounds = foregroundBounds(work, { mode: "alpha", r: 0, g: 0, b: 0 }) ?? foregroundBounds(src, bg);
-  if (!bounds) {
-    return { sprite: placeInBox(src, 16, 32, true), hat: null };
+/** Topmost compact skin-tone band in the middle columns — the face, not the hands. */
+function findFaceBand(img: RgbaImage): { x0: number; y0: number; x1: number; y1: number } | null {
+  const midX0 = Math.floor(img.width * 0.25);
+  const midX1 = Math.max(midX0 + 1, Math.ceil(img.width * 0.75));
+  const rowCounts = new Int32Array(img.height);
+  const rowX0 = new Int32Array(img.height);
+  const rowX1 = new Int32Array(img.height);
+  for (let y = 0; y < img.height; y++) {
+    rowX0[y] = img.width;
+    rowX1[y] = -1;
   }
-  const pad = Math.max(1, Math.round(Math.max(bounds.x1 - bounds.x0, bounds.y1 - bounds.y0) * 0.015));
-  const x0 = Math.max(0, bounds.x0 - pad);
-  const y0 = Math.max(0, bounds.y0 - pad);
-  const x1 = Math.min(work.width - 1, bounds.x1 + pad);
-  const y1 = Math.min(work.height - 1, bounds.y1 + pad);
-  const bw = x1 - x0 + 1;
-  const bh = y1 - y0 + 1;
-  const cropped = cropRect(work, x0, y0, bw, bh);
+  for (let y = 0; y < img.height; y++) {
+    for (let x = midX0; x < midX1; x++) {
+      const i = at(img, x, y);
+      if (!isSkinTone(img.data[i], img.data[i + 1], img.data[i + 2], img.data[i + 3])) continue;
+      rowCounts[y]++;
+      if (x < rowX0[y]) rowX0[y] = x;
+      if (x > rowX1[y]) rowX1[y] = x;
+    }
+  }
+  const minCount = Math.max(2, Math.round((midX1 - midX0) * 0.08));
+  let best: { x0: number; y0: number; x1: number; y1: number; len: number } | null = null;
+  let y = 0;
+  while (y < img.height) {
+    if (rowCounts[y] < minCount) {
+      y++;
+      continue;
+    }
+    let y1 = y;
+    let x0 = rowX0[y];
+    let x1 = rowX1[y];
+    while (y1 + 1 < img.height && rowCounts[y1 + 1] >= minCount) {
+      y1++;
+      if (rowX0[y1] < x0) x0 = rowX0[y1];
+      if (rowX1[y1] > x1) x1 = rowX1[y1];
+    }
+    const len = y1 - y + 1;
+    // Prefer the topmost run that is at least two rows (a face, not a single speck).
+    if (len >= 2 && (best === null || y < best.y0)) best = { x0, y0: y, x1, y1, len };
+    y = y1 + 1;
+  }
+  return best ? { x0: best.x0, y0: best.y0, x1: best.x1, y1: best.y1 } : null;
+}
+
+function definiteForegroundBounds(img: RgbaImage, bg: BgInfo): { x0: number; y0: number; x1: number; y1: number; count: number } | null {
+  let x0 = img.width, y0 = img.height, x1 = -1, y1 = -1, count = 0;
+  const hasColor = bg.mode === "dark" || bg.mode === "color";
+  for (let y = 0; y < img.height; y++) {
+    for (let x = 0; x < img.width; x++) {
+      const i = at(img, x, y);
+      if (img.data[i + 3] < 16) continue;
+      if (hasColor && colorDist3(img.data[i], img.data[i + 1], img.data[i + 2], bg.r, bg.g, bg.b) <= COLOR_BG_TOLERANCE) {
+        continue;
+      }
+      count++;
+      if (x < x0) x0 = x;
+      if (y < y0) y0 = y;
+      if (x > x1) x1 = x;
+      if (y > y1) y1 = y;
+    }
+  }
+  if (count < 16 || x1 < x0 || y1 < y0) return null;
+  return { x0, y0, x1, y1, count };
+}
+
+function clampBox(x0: number, y0: number, x1: number, y1: number, w: number, h: number): { x0: number; y0: number; x1: number; y1: number } {
+  x0 = Math.max(0, Math.min(w - 1, Math.round(x0)));
+  y0 = Math.max(0, Math.min(h - 1, Math.round(y0)));
+  x1 = Math.max(x0, Math.min(w - 1, Math.round(x1)));
+  y1 = Math.max(y0, Math.min(h - 1, Math.round(y1)));
+  return { x0, y0, x1, y1 };
+}
+
+/** Estimate a 16:32 character window from a visible face, keeping dark clothes and hats inside the crop. */
+function characterBoxFromFace(img: RgbaImage, face: { x0: number; y0: number; x1: number; y1: number }): { x0: number; y0: number; x1: number; y1: number } {
+  const faceH = Math.max(1, face.y1 - face.y0 + 1);
+  const faceW = Math.max(1, face.x1 - face.x0 + 1);
+  // Face sits in the lower part of the 8-row head; leave room above for a fedora/crown.
+  const hatPad = Math.max(Math.round(faceH * 0.9), Math.round(img.height * 0.03));
+  const headTop = face.y0 - hatPad;
+  const chin = face.y1 + 1;
+  const headH = Math.max(faceH + hatPad, chin - headTop);
+  const charH = headH * 4;
+  const charW = Math.max(faceW * 2, Math.round(charH / 2));
+  const cx = (face.x0 + face.x1 + 1) / 2;
+  let x0 = cx - charW / 2;
+  let x1 = x0 + charW - 1;
+  let y0 = headTop;
+  let y1 = y0 + charH - 1;
+  if (y1 >= img.height) {
+    y1 = img.height - 1;
+    y0 = Math.max(0, y1 - charH + 1);
+  }
+  if (y0 < 0) {
+    y0 = 0;
+    y1 = Math.min(img.height - 1, y0 + charH - 1);
+  }
+  return clampBox(x0, y0, x1, y1, img.width, img.height);
+}
+
+function maybeSplitHat(cropped: RgbaImage): FrontSprite {
+  const bw = cropped.width, bh = cropped.height;
   const aspect = bh / Math.max(1, bw);
   // Arms-out figure is ~16:32 (aspect 2). A hat adds height but keeps similar width.
   // Do not treat a narrow no-arms figure (aspect ~4) as "hat + body".
@@ -582,10 +775,110 @@ export function extractFrontSprite(src: RgbaImage): FrontSprite {
       const hatH = Math.min(extra, Math.max(1, bh - bodyH));
       const hat = cropRect(cropped, 0, 0, bw, hatH);
       const body = cropRect(cropped, 0, hatH, bw, bh - hatH);
-      return { sprite: placeInBox(body, 16, 32, true), hat: placeInBox(hat, 16, Math.max(4, Math.min(8, Math.round((hatH / bodyH) * 32))), false) };
+      return {
+        sprite: placeInBox(body, 16, 32, true),
+        hat: placeInBox(hat, 16, Math.max(4, Math.min(8, Math.round((hatH / bodyH) * 32))), false),
+      };
     }
   }
   return { sprite: placeInBox(cropped, 16, 32, true), hat: null };
+}
+
+function opaqueInRect(img: RgbaImage, x: number, y: number, w: number, h: number): number {
+  let n = 0;
+  for (let yy = y; yy < y + h; yy++) {
+    for (let xx = x; xx < x + w; xx++) {
+      if (xx < 0 || yy < 0 || xx >= img.width || yy >= img.height) continue;
+      if (img.data[(yy * img.width + xx) * 4 + 3] > 16) n++;
+    }
+  }
+  return n;
+}
+
+/** If packing left a hollow head and a face on the chest, trim empty rows and refill the 16×32 grid. */
+function realignSprite(sprite: RgbaImage): RgbaImage {
+  if (sprite.width !== 16 || sprite.height !== 32) return sprite;
+  const headOpaque = opaqueInRect(sprite, 4, 0, 8, 8);
+  const face = findFaceBand(sprite);
+  const faceOnTorso = !!(face && face.y0 >= 8);
+  if (headOpaque >= 32 && !faceOnTorso) return sprite;
+  const dens = densityBounds(sprite);
+  if (!dens) return sprite;
+  const trimmed = cropRect(sprite, dens.x0, dens.y0, dens.x1 - dens.x0 + 1, dens.y1 - dens.y0 + 1);
+  return placeInBox(trimmed, 16, 32, true);
+}
+
+function tightCrop(work: RgbaImage, x0: number, y0: number, x1: number, y1: number): RgbaImage {
+  const pad = Math.max(1, Math.round(Math.max(x1 - x0, y1 - y0) * 0.015));
+  const cx0 = Math.max(0, x0 - pad);
+  const cy0 = Math.max(0, y0 - pad);
+  const cx1 = Math.min(work.width - 1, x1 + pad);
+  const cy1 = Math.min(work.height - 1, y1 + pad);
+  let cropped = cropRect(work, cx0, cy0, cx1 - cx0 + 1, cy1 - cy0 + 1);
+  const dens = densityBounds(cropped);
+  if (dens && (dens.y0 > 0 || dens.x0 > 0 || dens.y1 < cropped.height - 1 || dens.x1 < cropped.width - 1)) {
+    cropped = cropRect(cropped, dens.x0, dens.y0, dens.x1 - dens.x0 + 1, dens.y1 - dens.y0 + 1);
+  }
+  return cropped;
+}
+
+export interface FrontSprite {
+  sprite: RgbaImage;
+  hat: RgbaImage | null;
+}
+
+/** Tight-crop a front-view character and fit it to the 16×32 Minecraft sprite grid. */
+export function extractFrontSprite(src: RgbaImage): FrontSprite {
+  const bg = detectBackground(src);
+  let cropped: RgbaImage | null = null;
+
+  if (bg.mode === "alpha" || bg.mode === "color") {
+    const mask = bg.mode === "color" ? floodBackgroundMask(src, bg) : null;
+    const work = clearBackground(src, bg, mask);
+    const bounds =
+      foregroundBounds(work, { mode: "alpha", r: 0, g: 0, b: 0 }) ??
+      foregroundBounds(src, bg, mask);
+    if (bounds) cropped = tightCrop(work, bounds.x0, bounds.y0, bounds.x1, bounds.y1);
+  }
+
+  if (!cropped) {
+    // Dark or inconsistent ground: do not chroma-key black clothes. Keep dark
+    // pixels inside a character window. Prefer the distinctly non-ground
+    // silhouette when it already looks like a full figure; only extrapolate
+    // from a visible face when most of the outfit matched the ground and vanished
+    // from the definite-foreground box (black fedora/jacket/jeans on black).
+    const face = findFaceBand(src);
+    const definite = definiteForegroundBounds(src, bg);
+    const faceH = face ? face.y1 - face.y0 + 1 : 0;
+    const defH = definite ? definite.y1 - definite.y0 + 1 : 0;
+    const incomplete = !!(face && (!definite || defH < faceH * 6));
+    if (incomplete && face) {
+      const box = characterBoxFromFace(src, face);
+      cropped = cropRect(src, box.x0, box.y0, box.x1 - box.x0 + 1, box.y1 - box.y0 + 1);
+    } else if (definite) {
+      const padX = Math.max(2, Math.round((definite.x1 - definite.x0) * 0.12));
+      const padTop = Math.max(2, Math.round((definite.y1 - definite.y0) * 0.22));
+      const padBot = Math.max(2, Math.round((definite.y1 - definite.y0) * 0.08));
+      const box = clampBox(
+        definite.x0 - padX,
+        definite.y0 - padTop,
+        definite.x1 + padX,
+        definite.y1 + padBot,
+        src.width,
+        src.height,
+      );
+      cropped = cropRect(src, box.x0, box.y0, box.x1 - box.x0 + 1, box.y1 - box.y0 + 1);
+    } else if (face) {
+      const box = characterBoxFromFace(src, face);
+      cropped = cropRect(src, box.x0, box.y0, box.x1 - box.x0 + 1, box.y1 - box.y0 + 1);
+    } else {
+      cropped = src;
+    }
+  }
+
+  const extracted = maybeSplitHat(cropped);
+  extracted.sprite = realignSprite(extracted.sprite);
+  return extracted;
 }
 
 function paintHatOverlay(out: RgbaImage, hat: RgbaImage): void {

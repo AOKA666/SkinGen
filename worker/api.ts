@@ -293,7 +293,7 @@ async function generate(request: Request, env: Env): Promise<Response> {
       }
       const saved = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>();
       const ent = await loadEntitlementForSubject(env, guest);
-      return withCookies(json({ ok: true, backend: "live", job: jobToDto(saved || {}, "live"), entitlement: ent }), guest.setCookie);
+      return withCookies(json({ ok: true, backend: "live", job: jobToDto(saved || {}, "live"), entitlement: ent, image_model: live.model_id }), guest.setCookie);
     } catch (err) {
       const failedAt = nowIso();
       const message = userFacingGenerateError(err);

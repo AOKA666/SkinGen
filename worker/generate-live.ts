@@ -17,6 +17,9 @@ import { type Env, hasWorkersAi } from "./types";
 /** Current official Cloudflare Workers AI FLUX.2 [klein] image model (docs, 2026-11-25). */
 export const WORKERS_AI_IMAGE_MODEL = "@cf/black-forest-labs/flux-2-klein-4b";
 
+/** Stronger official Klein sibling on the same Workers AI binding. Evaluated at repair time; only used if it runs without new billing. */
+export const WORKERS_AI_IMAGE_MODEL_9B = "@cf/black-forest-labs/flux-2-klein-9b";
+
 /** Model input images must be smaller than 512×512. Stay safely under that cap. */
 const REF_MAX = 448;
 const TEMPLATE_SIZE = 256;
@@ -34,7 +37,7 @@ export interface LiveGenerateInput {
 export interface LiveGenerateResult {
   png: Uint8Array;
   method: PackMethod;
-  model_id: typeof WORKERS_AI_IMAGE_MODEL;
+  model_id: typeof WORKERS_AI_IMAGE_MODEL | typeof WORKERS_AI_IMAGE_MODEL_9B;
   uv_score: number;
 }
 
@@ -50,7 +53,8 @@ Official island positions in 64x64 texture space:
 /** Text path: ask for a front-view character preview, then pack it deterministically. Do not ask Flux to invent a UV atlas. */
 const FRONT_VIEW_INSTRUCTIONS = `Create one all-ages Minecraft-style pixel-art character, front view only.
 The character stands straight, full figure from the top of any hat down to the feet, arms relaxed at the sides, centered in the square, filling most of the height.
-Plain flat background, no scenery, no extra people, no text, no watermark, no close-up portrait that cuts off the feet, no unfolded chart or texture map.
+Plain light background (white, light gray, or beige), never black or dark gray. Keep dark hats and dark clothes clearly visible against that light background.
+No scenery, no extra people, no text, no watermark, no close-up portrait that cuts off the hat or feet, no unfolded chart or texture map.
 Sharp pixel art, limited palette.`;
 
 function armNote(model: SkinModel): string {
@@ -249,7 +253,17 @@ function encodeMultipart(
   return { body, contentType: `multipart/form-data; boundary=${boundary}` };
 }
 
-async function runModel(env: Env, prompt: string, images: Array<{ bytes: Uint8Array; type: string; name: string }>): Promise<Uint8Array> {
+type WorkersAiImageModel = typeof WORKERS_AI_IMAGE_MODEL | typeof WORKERS_AI_IMAGE_MODEL_9B;
+
+/** Isolate-local: after 9B is billing/permission blocked, skip it for later requests in this isolate. */
+let klein9bState: "untried" | "ok" | "blocked" = "untried";
+
+async function runModel(
+  env: Env,
+  prompt: string,
+  images: Array<{ bytes: Uint8Array; type: string; name: string }>,
+  modelId: WorkersAiImageModel,
+): Promise<Uint8Array> {
   if (!hasWorkersAi(env) || !env.AI) throw new Error("model_unavailable");
   if (!prompt.trim()) throw new Error("Describe a character you have the right to request, or choose a file.");
   const fields: Array<{ name: string; value: string | Uint8Array; filename?: string; type?: string }> = [
@@ -266,7 +280,7 @@ async function runModel(env: Env, prompt: string, images: Array<{ bytes: Uint8Ar
   if (!stream) throw new Error("The image model could not finish this request. Try again in a moment.");
   let resp: unknown;
   try {
-    resp = await env.AI.run(WORKERS_AI_IMAGE_MODEL, {
+    resp = await env.AI.run(modelId, {
       multipart: { body: stream, contentType: encoded.contentType },
     });
   } catch (err) {
@@ -277,6 +291,42 @@ async function runModel(env: Env, prompt: string, images: Array<{ bytes: Uint8Ar
   } catch (err) {
     throw publicModelError(err);
   }
+}
+
+function isModelAccessError(err: unknown): boolean {
+  return err instanceof Error && (err.message === "model_unavailable_billing" || err.message === "model_unavailable");
+}
+
+/** Text path may use the 9B Klein sibling when the same binding can run it without new billing. Image/remix stay on 4B. */
+async function runPreferredModel(
+  env: Env,
+  prompt: string,
+  images: Array<{ bytes: Uint8Array; type: string; name: string }>,
+  prefer9b: boolean,
+): Promise<{ raw: Uint8Array; model_id: WorkersAiImageModel }> {
+  if (prefer9b && klein9bState !== "blocked") {
+    try {
+      const raw = await runModel(env, prompt, images, WORKERS_AI_IMAGE_MODEL_9B);
+      klein9bState = "ok";
+      return { raw, model_id: WORKERS_AI_IMAGE_MODEL_9B };
+    } catch (err) {
+      if (isModelAccessError(err)) {
+        klein9bState = "blocked";
+      } else {
+        const msg = err instanceof Error ? err.message : "";
+        // Schema/size/unknown-model failures mean 9B cannot be used at 512×512 on this account.
+        if (/unknown model|not found|unsupported|invalid.+size|must be|1024/i.test(msg)) {
+          klein9bState = "blocked";
+        } else {
+          // 9B ran far enough to reject a prompt or return a bad body; it is available.
+          klein9bState = "ok";
+          throw err;
+        }
+      }
+    }
+  }
+  const raw = await runModel(env, prompt, images, WORKERS_AI_IMAGE_MODEL);
+  return { raw, model_id: WORKERS_AI_IMAGE_MODEL };
 }
 
 function decodeGenerated(bytes: Uint8Array): RgbaImage {
@@ -317,15 +367,15 @@ export async function generateLiveSkin(env: Env, input: LiveGenerateInput): Prom
   }
   // source=text sends prompt/width/height only. The blank template is not a model input on this path; the front-view result is packed onto official islands after the model returns.
 
-  const raw = await runModel(env, buildPrompt(input), refs);
-  const generated = decodeGenerated(raw);
+  const ran = await runPreferredModel(env, buildPrompt(input), refs, input.source === "text");
+  const generated = decodeGenerated(ran.raw);
   // Text path asks for a front-view character and is always packed onto official islands.
   // Image/remix still prefer a real UV atlas when the output actually looks official.
   const converted = imageToSkin(generated, input.model, template64, { preferPack: input.source === "text" });
   return {
     png: converted.png,
     method: converted.method,
-    model_id: WORKERS_AI_IMAGE_MODEL,
+    model_id: ran.model_id,
     uv_score: converted.score,
   };
 }
