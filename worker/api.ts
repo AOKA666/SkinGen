@@ -278,6 +278,7 @@ async function generate(request: Request, env: Env): Promise<Response> {
         upload: image,
         remixSkin,
         template,
+        subjectId: guest.subjectId,
       });
       const assetKey = `skins/${jobId}.png`;
       if (!env.BUCKET) throw new Error("R2 bucket is not bound");
@@ -293,7 +294,16 @@ async function generate(request: Request, env: Env): Promise<Response> {
       }
       const saved = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>();
       const ent = await loadEntitlementForSubject(env, guest);
-      return withCookies(json({ ok: true, backend: "live", job: jobToDto(saved || {}, "live"), entitlement: ent, image_model: live.model_id }), guest.setCookie);
+      const payload: Record<string, unknown> = {
+        ok: true,
+        backend: "live",
+        job: jobToDto(saved || {}, "live"),
+        entitlement: ent,
+        image_model: live.model_id,
+      };
+      if (live.usage) payload.image_usage = live.usage;
+      if (live.fallback) payload.image_fallback = true;
+      return withCookies(json(payload), guest.setCookie);
     } catch (err) {
       const failedAt = nowIso();
       const message = userFacingGenerateError(err);

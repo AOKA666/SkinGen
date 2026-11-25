@@ -58,7 +58,9 @@ migrations_dir = "migrations"
 binding = "BUCKET"
 bucket_name = "skingen-preview"
 
-# Workers AI on the existing preview account. Live generate uses this binding.
-# IMAGE_GEN_API_KEY is not the preview live switch and is not required here.
+# Workers AI remains bound for a transient 5xx/timeout fallback only.
+# When Worker secret OPENAI_API_KEY is present, live generate must use the
+# official OpenAI Image API. Do not put secret values in this file.
+# IMAGE_GEN_API_KEY may alias OPENAI_API_KEY; it is not a different vendor key.
 [ai]
 binding = "AI"

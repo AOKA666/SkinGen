@@ -211,6 +211,7 @@ export type PresetLookId = (typeof PRESET_LOOK_IDS)[number];
 
 /** Env var *names* only. Never put secret values in the contract or repo. */
 export const ENV_VAR_NAMES = [
+  "OPENAI_API_KEY",
   "IMAGE_GEN_API_KEY",
   "R2_BUCKET",
   "D1_DATABASE",

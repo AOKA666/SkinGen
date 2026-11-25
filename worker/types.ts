@@ -13,6 +13,8 @@ export interface Env {
   GOOGLE_CLIENT_SECRET?: string;
   GOOGLE_REDIRECT_URI?: string;
   IMAGE_GEN_API_KEY?: string;
+  /** Preview live OpenAI Image API secret. Never log or commit the value. */
+  OPENAI_API_KEY?: string;
   GA4_MEASUREMENT_ID?: string;
   TURNSTILE_SITE_KEY?: string;
   PAYMENTS_CLOSED?: string;
@@ -64,11 +66,24 @@ export function hasWorkersAi(env: Env): boolean {
 }
 
 /**
- * Live means the Workers AI binding is present and the model path is implemented.
- * IMAGE_GEN_API_KEY is an optional future override and is not the preview live switch.
+ * True when an OpenAI Image API secret is bound. Prefers OPENAI_API_KEY;
+ * IMAGE_GEN_API_KEY may alias it. Does not return the secret value.
+ */
+export function hasOpenAiImage(env: Env): boolean {
+  const primary = typeof env.OPENAI_API_KEY === "string" ? env.OPENAI_API_KEY.trim() : "";
+  if (primary) return true;
+  const alias = typeof env.IMAGE_GEN_API_KEY === "string" ? env.IMAGE_GEN_API_KEY.trim() : "";
+  return Boolean(alias);
+}
+
+/**
+ * Live means an OpenAI Image API secret is present, or the Workers AI binding
+ * is present and callable. When the OpenAI secret is present, generation must
+ * use the OpenAI Image API rather than silently staying on Workers AI Flux.
+ * IMAGE_GEN_API_KEY may alias OPENAI_API_KEY; it is not a separate vendor key.
  */
 export function backendMode(env: Env): "stub" | "live" {
-  return hasWorkersAi(env) ? "live" : "stub";
+  return hasOpenAiImage(env) || hasWorkersAi(env) ? "live" : "stub";
 }
 
 export function isPreview(env: Env): boolean {
