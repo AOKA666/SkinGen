@@ -2,12 +2,32 @@ import { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { getSession } from "../lib/api";
 
+function navUserLabel(displayName: string | null | undefined, emailHint: string | null | undefined): string {
+  const name = (displayName || "").trim();
+  if (name) return name;
+  const hint = (emailHint || "").trim();
+  if (hint) return hint;
+  return "Signed in";
+}
+
 export function Nav({ current }: { current?: string }) {
   const [signedIn, setSignedIn] = useState(false);
+  const [userLabel, setUserLabel] = useState("");
   useEffect(() => {
     getSession()
-      .then((session) => setSignedIn(session.subject.subject_type === "user"))
-      .catch(() => setSignedIn(false));
+      .then((session) => {
+        if (session.subject.subject_type === "user") {
+          setSignedIn(true);
+          setUserLabel(navUserLabel(session.subject.display_name, session.subject.email_hint));
+        } else {
+          setSignedIn(false);
+          setUserLabel("");
+        }
+      })
+      .catch(() => {
+        setSignedIn(false);
+        setUserLabel("");
+      });
   }, []);
   void current;
   return (
@@ -22,8 +42,8 @@ export function Nav({ current }: { current?: string }) {
           <NavLink to="/faq">FAQ</NavLink>
           <NavLink to="/contact">Contact</NavLink>
           {signedIn ? (
-            <NavLink to="/account" className="login">
-              Account
+            <NavLink to="/account" className="login nav-user" title={userLabel} aria-label={`Account, ${userLabel}`}>
+              {userLabel}
             </NavLink>
           ) : (
             <NavLink to="/login" className="login">

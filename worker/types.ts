@@ -29,6 +29,12 @@ export interface Env {
   EXPORT_JOBS_PER_DAY_LIMIT?: string;
   MAX_CONCURRENT_JOBS?: string;
   CONTACT_PER_HOUR_LIMIT?: string;
+  /**
+   * Preview-only secret/env. Comma-separated full emails granted unlimited
+   * successful generation on this Worker. Default empty (nobody unlimited).
+   * Do not put a value in wrangler defaults or frontend JS.
+   */
+  PREVIEW_UNLIMITED_GEN_EMAILS?: string;
 }
 
 export function num(env: Env, key: keyof Env, fallback: number): number {

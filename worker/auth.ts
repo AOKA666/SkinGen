@@ -135,6 +135,8 @@ export interface AuthUser {
   userId: string;
   displayName: string | null;
   emailHint: string | null;
+  /** Full email from D1 users.email. Server-only; never put in session payloads. */
+  email: string | null;
 }
 
 export async function readSignedInUser(env: Env, request: Request): Promise<AuthUser | null> {
@@ -164,6 +166,7 @@ export async function readSignedInUser(env: Env, request: Request): Promise<Auth
     userId: sessionRow.user_id,
     displayName: sessionRow.display_name,
     emailHint: emailHint(sessionRow.email),
+    email: sessionRow.email,
   };
 }
 
@@ -177,6 +180,7 @@ export async function resolveSubject(env: Env, request: Request): Promise<Subjec
       setCookie: null,
       displayName: user.displayName,
       emailHint: user.emailHint,
+      email: user.email,
       authProvider: "google",
     };
   }
@@ -328,6 +332,7 @@ export async function googleAuthCallback(request: Request, env: Env, url: URL): 
     setCookie: null,
     displayName: name,
     emailHint: emailHint(email),
+    email,
     authProvider: "google",
   };
   const ip = await ipHash(env, request);

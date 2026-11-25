@@ -42,6 +42,9 @@ CONTACT_PER_HOUR_LIMIT = "5"
 # Public Google OAuth client (not a secret). Redirect URI must match the console exactly.
 GOOGLE_CLIENT_ID = "672390959639-bj0g0u3qddn3oe3f0c3lcuhoche2dl0n.apps.googleusercontent.com"
 GOOGLE_REDIRECT_URI = "https://skingen-preview.yanweijie2781.workers.dev/api/auth/google/callback"
+# Preview-only Worker secret PREVIEW_UNLIMITED_GEN_EMAILS may be set on this
+# Worker (default empty: nobody is unlimited). Do not put an address here or
+# copy a filled value to production.
 
 # Preview D1 — IDs filled after the preview database is created. Never use Writey D1 IDs.
 [[d1_databases]]

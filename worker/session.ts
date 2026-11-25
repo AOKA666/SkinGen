@@ -1,5 +1,6 @@
 import type { Entitlement, SessionResponse, SubjectType } from "../contracts/types";
 import { STUB_LABEL } from "../contracts/types";
+import { emailMatchesPreviewUnlimitedAllowlist, sessionGenRemaining } from "./preview-unlimited";
 import { backendMode, cookieName, flag, num, type Env } from "./types";
 
 export { STUB_LABEL };
@@ -54,7 +55,13 @@ export interface SubjectCtx {
   setCookie: string | string[] | null;
   displayName?: string | null;
   emailHint?: string | null;
+  /** Full email from D1 users.email. Server-only; never put in session payloads. */
+  email?: string | null;
   authProvider?: "google" | null;
+}
+
+export function isUnlimitedGenSubject(env: Env, subject: SubjectCtx): boolean {
+  return subject.subjectType === "user" && emailMatchesPreviewUnlimitedAllowlist(env.PREVIEW_UNLIMITED_GEN_EMAILS, subject.email);
 }
 
 export function readGuest(env: Env, request: Request): SubjectCtx {
@@ -115,7 +122,15 @@ export async function ensureSubject(env: Env, ctx: SubjectCtx, ip: string, nowIs
   }
 }
 
-export async function loadEntitlement(env: Env, subjectId: string): Promise<Entitlement> {
+export async function loadEntitlementForSubject(env: Env, subject: SubjectCtx): Promise<Entitlement> {
+  return loadEntitlement(env, subject.subjectId, { unlimitedGen: isUnlimitedGenSubject(env, subject) });
+}
+
+export async function loadEntitlement(
+  env: Env,
+  subjectId: string,
+  opts?: { unlimitedGen?: boolean },
+): Promise<Entitlement> {
   const row = await env.DB.prepare(
     `SELECT plan_code, plan_status, period_start, period_end, gen_success_limit,
             gen_success_used, export_jobs_today_used, export_day, watermark_on_skin_file
@@ -138,6 +153,7 @@ export async function loadEntitlement(env: Env, subjectId: string): Promise<Enti
   const used = row?.gen_success_used ?? 0;
   const today = new Date().toISOString().slice(0, 10);
   const exportUsed = row && row.export_day === today ? row.export_jobs_today_used : 0;
+  const unlimitedGen = Boolean(opts?.unlimitedGen);
 
   // Payments closed: never report an active Pro plan.
   const planStatus = "none" as const;
@@ -151,7 +167,8 @@ export async function loadEntitlement(env: Env, subjectId: string): Promise<Enti
     gen_success_limit: limit,
     gen_success_limit_pending: true,
     gen_success_used: used,
-    gen_remaining: Math.max(0, limit - used),
+    gen_remaining: sessionGenRemaining(limit, used, unlimitedGen),
+    gen_unlimited: unlimitedGen,
     max_concurrent_jobs: num(env, "MAX_CONCURRENT_JOBS", 1),
     max_upload_bytes: num(env, "MAX_UPLOAD_BYTES", 8388608),
     max_upload_bytes_pending: true,

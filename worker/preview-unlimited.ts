@@ -1,0 +1,35 @@
+/**
+ * Preview-only successful-generation allowlist.
+ * The allowlisted address(es) must come from the Worker secret/env
+ * PREVIEW_UNLIMITED_GEN_EMAILS (default empty). Never bake an address
+ * into this file or the frontend bundle.
+ */
+export const PREVIEW_UNLIMITED_GEN_EMAILS_ENV = "PREVIEW_UNLIMITED_GEN_EMAILS";
+
+export function previewUnlimitedEmailList(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(/[,;\s]+/)
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => s.includes("@"));
+}
+
+/**
+ * Match a full email from D1 users.email, case-insensitively.
+ * Never match a public email_hint.
+ */
+export function emailMatchesPreviewUnlimitedAllowlist(
+  raw: string | null | undefined,
+  email: string | null | undefined,
+): boolean {
+  if (!email || !email.includes("@")) return false;
+  const needle = email.trim().toLowerCase();
+  if (!needle) return false;
+  return previewUnlimitedEmailList(raw).includes(needle);
+}
+
+/** Successful-generation remaining shown in session / UI. */
+export function sessionGenRemaining(limit: number, used: number, unlimitedGen: boolean): number {
+  if (unlimitedGen) return Math.max(limit, 1);
+  return Math.max(0, limit - used);
+}

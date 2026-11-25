@@ -16,8 +16,9 @@ import {
   ensureSubject,
   ipHash,
   ipUsedThisPeriod,
+  isUnlimitedGenSubject,
   json,
-  loadEntitlement,
+  loadEntitlementForSubject,
   recordRate,
   sessionPayload,
   withCookies,
@@ -121,7 +122,7 @@ async function session(request: Request, env: Env): Promise<Response> {
   const ip = await ipHash(env, request);
   const now = nowIso();
   await ensureSubject(env, guest, ip, now);
-  const entitlement = await loadEntitlement(env, guest.subjectId);
+  const entitlement = await loadEntitlementForSubject(env, guest);
   return withCookies(json(sessionPayload(env, guest, entitlement)), guest.setCookie);
 }
 
@@ -130,7 +131,8 @@ async function generate(request: Request, env: Env): Promise<Response> {
   const ip = await ipHash(env, request);
   const now = nowIso();
   await ensureSubject(env, guest, ip, now);
-  const entitlement = await loadEntitlement(env, guest.subjectId);
+  const unlimitedGen = isUnlimitedGenSubject(env, guest);
+  const entitlement = await loadEntitlementForSubject(env, guest);
 
   const ct = request.headers.get("content-type") || "";
   let prompt = "";
@@ -202,7 +204,8 @@ async function generate(request: Request, env: Env): Promise<Response> {
   }
 
   const consumes = source !== "remix" || entitlement.remix_consumes_quota;
-  if (consumes && entitlement.gen_remaining <= 0) {
+  const chargeQuota = consumes && !unlimitedGen;
+  if (chargeQuota && entitlement.gen_remaining <= 0) {
     return withCookies(
       apiError(429, "quota_exceeded", "You’ve used this month’s free generations. Paid plans are not available yet.", {
         gen_success_used: entitlement.gen_success_used,
@@ -213,7 +216,7 @@ async function generate(request: Request, env: Env): Promise<Response> {
     );
   }
   const ipUsed = await ipUsedThisPeriod(env, ip, entitlement.period_start);
-  if (consumes && ipUsed >= entitlement.gen_success_limit) {
+  if (chargeQuota && ipUsed >= entitlement.gen_success_limit) {
     return withCookies(
       apiError(429, "quota_exceeded", "You’ve used this month’s free generations. Paid plans are not available yet.", {
         reason: "ip_period_limit",
@@ -236,7 +239,7 @@ async function generate(request: Request, env: Env): Promise<Response> {
   }
 
   const hourCount = await countRecent(env, ip, "generate", hoursAgoIso(1));
-  if (hourCount >= entitlement.gen_jobs_per_hour_limit) {
+  if (!unlimitedGen && hourCount >= entitlement.gen_jobs_per_hour_limit) {
     return withCookies(
       apiError(429, "rate_limited", "Too many generation attempts this hour. Try again later."),
       guest.setCookie,
@@ -283,13 +286,13 @@ async function generate(request: Request, env: Env): Promise<Response> {
       await env.DB.prepare(
         `UPDATE jobs SET job_status = 'succeeded', entitlement_charged = ?, output_asset_key = ?, updated_at = ? WHERE job_id = ?`,
       )
-        .bind(consumes ? 1 : 0, assetKey, done, jobId)
+        .bind(chargeQuota ? 1 : 0, assetKey, done, jobId)
         .run();
-      if (consumes) {
+      if (chargeQuota) {
         await chargeSuccess(env, guest.subjectId, ip, entitlement.period_start, done);
       }
       const saved = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>();
-      const ent = await loadEntitlement(env, guest.subjectId);
+      const ent = await loadEntitlementForSubject(env, guest);
       return withCookies(json({ ok: true, backend: "live", job: jobToDto(saved || {}, "live"), entitlement: ent }), guest.setCookie);
     } catch (err) {
       const failedAt = nowIso();
@@ -300,7 +303,7 @@ async function generate(request: Request, env: Env): Promise<Response> {
         .bind(message, failedAt, jobId)
         .run();
       const failed = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>();
-      const ent = await loadEntitlement(env, guest.subjectId);
+      const ent = await loadEntitlementForSubject(env, guest);
       return withCookies(json({ ok: true, backend: "live", job: jobToDto(failed || {}, "live"), entitlement: ent }), guest.setCookie);
     }
   }
@@ -341,7 +344,7 @@ async function generate(request: Request, env: Env): Promise<Response> {
       model,
       prompt || null,
       source === "remix" ? lookId : chosen,
-      consumes ? 1 : 0,
+      chargeQuota ? 1 : 0,
       assetKey,
       uploadKey,
       now,
@@ -350,12 +353,12 @@ async function generate(request: Request, env: Env): Promise<Response> {
     )
     .run();
 
-  if (consumes) {
+  if (chargeQuota) {
     await chargeSuccess(env, guest.subjectId, ip, entitlement.period_start, now);
   }
 
   const saved = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>();
-  const ent = await loadEntitlement(env, guest.subjectId);
+  const ent = await loadEntitlementForSubject(env, guest);
   return withCookies(json({ ok: true, backend: "stub", job: jobToDto(saved || {}, "stub"), entitlement: ent }), guest.setCookie);
 }
 
@@ -411,7 +414,7 @@ async function exportJob(request: Request, env: Env): Promise<Response> {
   const ip = await ipHash(env, request);
   const now = nowIso();
   await ensureSubject(env, guest, ip, now);
-  const entitlement = await loadEntitlement(env, guest.subjectId);
+  const entitlement = await loadEntitlementForSubject(env, guest);
 
   if (entitlement.export_jobs_today_used >= entitlement.export_jobs_per_day_limit) {
     return withCookies(apiError(429, "rate_limited", "You have reached today’s export limit."), guest.setCookie);

@@ -84,6 +84,12 @@ export interface Entitlement {
   gen_success_limit_pending: true;
   gen_success_used: number;
   gen_remaining: number;
+  /**
+   * Preview-only: true when this signed-in subject matches the Worker
+   * PREVIEW_UNLIMITED_GEN_EMAILS allowlist. Never implies an active Pro plan.
+   * When true, gen_remaining is not exhausted. Default false.
+   */
+  gen_unlimited: boolean;
   max_concurrent_jobs: number;
   /** Default 8388608 (8 MB). [待确认] */
   max_upload_bytes: number;
@@ -217,6 +223,7 @@ export const ENV_VAR_NAMES = [
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",
   "GOOGLE_REDIRECT_URI",
+  "PREVIEW_UNLIMITED_GEN_EMAILS",
 ] as const;
 
 /**

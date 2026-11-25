@@ -12,6 +12,7 @@
     "gen_success_limit_pending",
     "gen_success_used",
     "gen_remaining",
+    "gen_unlimited",
     "max_concurrent_jobs",
     "max_upload_bytes",
     "max_upload_bytes_pending",
@@ -64,6 +65,10 @@
     "gen_remaining": {
       "type": "integer",
       "minimum": 0
+    },
+    "gen_unlimited": {
+      "type": "boolean",
+      "description": "True only for a preview allowlisted signed-in user. Does not imply an active Pro plan. When true, generation is not exhausted."
     },
     "max_concurrent_jobs": {
       "type": "integer",

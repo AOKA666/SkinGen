@@ -37,6 +37,14 @@ body {
 }
 .nav-links a:hover, .nav-links a[aria-current="page"] { color: var(--text); }
 .nav-links a.login { font-weight: 600; color: var(--text); }
+.nav-links a.login.nav-user {
+  display: inline-block;
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
 
 .disclaimer {
   background: var(--signal);
@@ -822,6 +830,7 @@ textarea { min-height: 140px; resize: vertical; }
   .nav { padding: 8px 0; gap: 8px; }
   .nav-links { gap: 8px; flex-wrap: nowrap; justify-content: flex-end; }
   .nav-links a { white-space: nowrap; font-size: 12px; }
+  .nav-links a.login.nav-user { max-width: 7rem; }
   .brand-name { font-size: 16px; overflow: visible; text-overflow: unset; max-width: none; }
   .hero { padding: 6px 0 6px; }
   .hero h1 { margin-bottom: 6px; }

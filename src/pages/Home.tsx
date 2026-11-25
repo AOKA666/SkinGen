@@ -48,7 +48,7 @@ export default function Home() {
     getSession()
       .then((s) => {
         setSession(s);
-        if (s.entitlement.gen_remaining <= 0) {
+        if (!s.entitlement.gen_unlimited && s.entitlement.gen_remaining <= 0) {
           setPhase("quota");
         }
       })
@@ -58,7 +58,7 @@ export default function Home() {
   }, []);
 
   const entitlement: Entitlement | undefined = session?.entitlement;
-  const quotaExhausted = phase === "quota" || (entitlement !== undefined && entitlement.gen_remaining <= 0);
+  const quotaExhausted = phase === "quota" || (entitlement !== undefined && !entitlement.gen_unlimited && entitlement.gen_remaining <= 0);
   const hasSkin = Boolean(skinUrl);
   const showViewer = hasSkin && phase !== "generating";
   const busy = phase === "generating";
