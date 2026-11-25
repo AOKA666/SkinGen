@@ -2,6 +2,8 @@ export interface Env {
   ASSETS: Fetcher;
   DB: D1Database;
   BUCKET?: R2Bucket;
+  /** Workers AI binding. Live generate requires this binding and a callable run(). */
+  AI?: Ai;
   SITE_URL?: string;
   APP_GUEST_COOKIE?: string;
   APP_SESSION_COOKIE?: string;
@@ -51,8 +53,16 @@ export function cookieName(env: Env, which: "guest" | "session"): string {
   return env.APP_SESSION_COOKIE || "skingen_session";
 }
 
+export function hasWorkersAi(env: Env): boolean {
+  return Boolean(env.AI && typeof env.AI.run === "function");
+}
+
+/**
+ * Live means the Workers AI binding is present and the model path is implemented.
+ * IMAGE_GEN_API_KEY is an optional future override and is not the preview live switch.
+ */
 export function backendMode(env: Env): "stub" | "live" {
-  return env.IMAGE_GEN_API_KEY && env.IMAGE_GEN_API_KEY.trim() ? "live" : "stub";
+  return hasWorkersAi(env) ? "live" : "stub";
 }
 
 export function isPreview(env: Env): boolean {

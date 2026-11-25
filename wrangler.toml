@@ -54,3 +54,8 @@ migrations_dir = "migrations"
 [[r2_buckets]]
 binding = "BUCKET"
 bucket_name = "skingen-preview"
+
+# Workers AI on the existing preview account. Live generate uses this binding.
+# IMAGE_GEN_API_KEY is not the preview live switch and is not required here.
+[ai]
+binding = "AI"

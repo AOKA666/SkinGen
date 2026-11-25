@@ -1,5 +1,6 @@
 import { PRESET_LOOK_IDS, STUB_LABEL, type GenerateSource, type Job, type SkinModel } from "../contracts/types";
 import { buildMcpack } from "./mcpack";
+import { generateLiveSkin, userFacingGenerateError } from "./generate-live";
 import { fromBase64, isPng, readPngSize, sniffImage } from "./png";
 import {
   googleAuthCallback,
@@ -61,15 +62,24 @@ function pickLook(seed: string): string {
   return PRESET_LOOK_IDS[h % PRESET_LOOK_IDS.length];
 }
 
+async function loadAsset(env: Env, request: Request, path: string): Promise<Uint8Array> {
+  const res = await env.ASSETS.fetch(new URL(path, request.url));
+  if (!res.ok) throw new Error(`missing asset ${path}`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
 async function loadBundledSkin(env: Env, request: Request, lookId: string): Promise<Uint8Array> {
   const path = `/assets/skins/remix/remix-${lookId}-64.png`;
-  const res = await env.ASSETS.fetch(new URL(path, request.url));
-  if (!res.ok) {
-    const fallback = await env.ASSETS.fetch(new URL("/assets/skins/blank-classic-64.png", request.url));
-    if (!fallback.ok) throw new Error("missing bundled skin assets");
-    return new Uint8Array(await fallback.arrayBuffer());
+  try {
+    return await loadAsset(env, request, path);
+  } catch {
+    return await loadAsset(env, request, "/assets/skins/blank-classic-64.png");
   }
-  return new Uint8Array(await res.arrayBuffer());
+}
+
+async function loadBlankTemplate(env: Env, request: Request, model: SkinModel): Promise<Uint8Array> {
+  const path = model === "slim" ? "/assets/skins/blank-slim-64.png" : "/assets/skins/blank-classic-64.png";
+  return loadAsset(env, request, path);
 }
 
 async function putObject(env: Env, key: string, data: Uint8Array, contentType: string): Promise<void> {
@@ -240,30 +250,59 @@ async function generate(request: Request, env: Env): Promise<Response> {
   const expires = new Date(Date.now() + ttl * 1000).toISOString();
 
   if (backend === "live") {
-    // IMAGE_GEN_API_KEY is present, but a live vendor path is not wired in this preview.
-    // Fail clearly rather than invent a successful model skin.
+    let uploadKey: string | null = null;
+    if (image && env.BUCKET) {
+      uploadKey = `uploads/${guest.subjectId}/${jobId}`;
+      await putObject(env, uploadKey, image, "application/octet-stream");
+    }
+
     await env.DB.prepare(
       `INSERT INTO jobs (
          job_id, subject_id, job_type, job_status, source, model, prompt, look_id,
-         entitlement_charged, backend, error_code, error_message, created_at, updated_at, expires_at
-       ) VALUES (?, ?, 'generate', 'failed', ?, ?, ?, ?, 0, 'live', 'job_failed', ?, ?, ?, ?)`,
+         entitlement_charged, backend, upload_asset_key, created_at, updated_at, expires_at
+       ) VALUES (?, ?, 'generate', 'running', ?, ?, ?, ?, 0, 'live', ?, ?, ?, ?)`,
     )
-      .bind(
-        jobId,
-        guest.subjectId,
-        source,
-        model,
-        prompt || null,
-        lookId,
-        "A live generation vendor is not wired in this preview. The key is present, but no model call is implemented yet.",
-        now,
-        now,
-        expires,
-      )
+      .bind(jobId, guest.subjectId, source, model, prompt || null, lookId, uploadKey, now, now, expires)
       .run();
-    const failed = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>();
-    const ent = await loadEntitlement(env, guest.subjectId);
-    return withCookies(json({ ok: true, backend, job: jobToDto(failed || {}, backend), entitlement: ent }), guest.setCookie);
+
+    try {
+      const template = await loadBlankTemplate(env, request, model);
+      const remixSkin = source === "remix" && lookId ? await loadBundledSkin(env, request, lookId) : null;
+      const live = await generateLiveSkin(env, {
+        source,
+        prompt,
+        model,
+        upload: image,
+        remixSkin,
+        template,
+      });
+      const assetKey = `skins/${jobId}.png`;
+      if (!env.BUCKET) throw new Error("R2 bucket is not bound");
+      await putObject(env, assetKey, live.png, "image/png");
+      const done = nowIso();
+      await env.DB.prepare(
+        `UPDATE jobs SET job_status = 'succeeded', entitlement_charged = ?, output_asset_key = ?, updated_at = ? WHERE job_id = ?`,
+      )
+        .bind(consumes ? 1 : 0, assetKey, done, jobId)
+        .run();
+      if (consumes) {
+        await chargeSuccess(env, guest.subjectId, ip, entitlement.period_start, done);
+      }
+      const saved = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>();
+      const ent = await loadEntitlement(env, guest.subjectId);
+      return withCookies(json({ ok: true, backend: "live", job: jobToDto(saved || {}, "live"), entitlement: ent }), guest.setCookie);
+    } catch (err) {
+      const failedAt = nowIso();
+      const message = userFacingGenerateError(err);
+      await env.DB.prepare(
+        `UPDATE jobs SET job_status = 'failed', error_code = 'job_failed', error_message = ?, updated_at = ? WHERE job_id = ?`,
+      )
+        .bind(message, failedAt, jobId)
+        .run();
+      const failed = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>();
+      const ent = await loadEntitlement(env, guest.subjectId);
+      return withCookies(json({ ok: true, backend: "live", job: jobToDto(failed || {}, "live"), entitlement: ent }), guest.setCookie);
+    }
   }
 
   // Stub path: return a clearly labeled workshop skin. Do not claim a model ran.
@@ -334,10 +373,10 @@ async function jobStatus(request: Request, env: Env, jobId: string): Promise<Res
 async function jobAssetGet(request: Request, env: Env, jobId: string): Promise<Response> {
   const guest = await resolveSubject(env, request);
   const row = await env.DB.prepare(
-    `SELECT output_asset_key, look_id, job_status, expires_at FROM jobs WHERE job_id = ? AND subject_id = ?`,
+    `SELECT output_asset_key, look_id, job_status, expires_at, backend FROM jobs WHERE job_id = ? AND subject_id = ?`,
   )
     .bind(jobId, guest.subjectId)
-    .first<{ output_asset_key: string | null; look_id: string | null; job_status: string; expires_at: string | null }>();
+    .first<{ output_asset_key: string | null; look_id: string | null; job_status: string; expires_at: string | null; backend: string | null }>();
   if (!row || row.job_status !== "succeeded") {
     return apiError(404, "not_found", "No skin is available for this job.");
   }
@@ -351,6 +390,10 @@ async function jobAssetGet(request: Request, env: Env, jobId: string): Promise<R
         headers: { "content-type": "image/png", "cache-control": "private, max-age=60", "x-watermark": "false" },
       });
     }
+  }
+  // Live jobs must not fall back to a bundled workshop PNG (that would present a stub skin as live).
+  if (row.backend === "live") {
+    return apiError(404, "not_found", "The skin file is no longer available.");
   }
   const look = row.look_id && LOOKS.has(row.look_id) ? row.look_id : "pit-miner";
   try {

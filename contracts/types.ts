@@ -140,7 +140,7 @@ export interface Job {
   model: SkinModel;
   look_id: string | null;
   backend: BackendMode;
-  /** Present when backend is stub. Must be shown in the UI. */
+  /** Present when backend is stub and the job succeeded. Must be shown in the UI. Null on live jobs. */
   stub_label: string | null;
   asset_url: string | null;
   entitlement_charged: boolean;
