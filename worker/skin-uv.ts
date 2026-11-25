@@ -881,17 +881,62 @@ export function extractFrontSprite(src: RgbaImage): FrontSprite {
   return extracted;
 }
 
+/**
+ * Max overlay-front / side / back rows used as a 3D brim. Stretching the hat
+ * strip into a full 8×8 overlay front paints an opaque mask over the inner
+ * face (eyes, sunglasses, beard) in Minecraft's composite.
+ */
+const HAT_OVERLAY_BRIM_ROWS = 2;
+
+function isSkinTonePixel(r: number, g: number, b: number, a: number): boolean {
+  return a >= 16 && r > 120 && g > 80 && b > 50 && r > g && g > b - 5;
+}
+
+/**
+ * True when the inner head-front pixel must stay visible in the 3D composite.
+ * Row 0–1 may be fedora/brim; skin there is still a feature. Rows 2–7 hold
+ * eyes, glasses, nose, mouth, and beard — including dark pixels.
+ */
+function isInnerFacialFeature(out: RgbaImage, x: number, y: number): boolean {
+  const i = at(out, 8 + x, 8 + y);
+  const r = out.data[i], g = out.data[i + 1], b = out.data[i + 2], a = out.data[i + 3];
+  if (a < 16) return false;
+  if (isSkinTonePixel(r, g, b, a)) return true;
+  return y >= 2;
+}
+
+/**
+ * Clear head-overlay front pixels that would occlude inner facial features.
+ * Does not touch the inner head, overlay top/bottom, or dark clothing islands.
+ */
+export function clearHatOverlayOverInnerFace(out: RgbaImage): void {
+  if (out.width !== 64 || out.height !== 64) return;
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      if (!isInnerFacialFeature(out, x, y)) continue;
+      const oi = at(out, 40 + x, 8 + y);
+      out.data[oi + 3] = 0;
+    }
+  }
+}
+
 function paintHatOverlay(out: RgbaImage, hat: RgbaImage): void {
-  // Middle 8 columns of the hat strip go onto the head overlay front and top.
+  // Crown stays on overlay top/bottom. Only a thin brim may land on the
+  // upper overlay front/sides/back — never a full 8×8 paste over the face.
   const midX = Math.max(0, Math.floor((hat.width - 8) / 2));
-  const front = resizeSprite(cropRect(hat, midX, 0, Math.min(8, hat.width), hat.height), 8, 8);
-  copyRect(front, 40, 8, 0, 0, 8, 8, out);
-  shadeRect(front, out, 56, 8, 0, 0, 8, 8, 0.72, true);
-  edgeColumn(front, out, 32, 8, 0, 0, 8, 8, 0.85);
-  edgeColumn(front, out, 48, 8, 7, 0, 8, 8, 0.85);
-  const [tr, tg, tb] = averageRow(front, 0, 0, 8);
+  const strip = cropRect(hat, midX, 0, Math.min(8, hat.width), hat.height);
+  const brimRows = Math.min(HAT_OVERLAY_BRIM_ROWS, Math.max(1, strip.height));
+  const scaledH = Math.max(brimRows, Math.min(8, strip.height));
+  const scaled = resizeSprite(strip, 8, scaledH);
+  const [tr, tg, tb] = averageRow(scaled, 0, 0, 8);
   fillRectColor(out, 40, 0, 8, 8, tr, tg, tb);
   fillRectColor(out, 48, 0, 8, 8, Math.max(0, tr - 20), Math.max(0, tg - 20), Math.max(0, tb - 20));
+  const srcY = Math.max(0, scaled.height - brimRows);
+  copyRect(scaled, 40, 8, 0, srcY, 8, brimRows, out);
+  shadeRect(scaled, out, 56, 8, 0, srcY, 8, brimRows, 0.72, true);
+  edgeColumn(scaled, out, 32, 8, 0, srcY, 8, brimRows, 0.85);
+  edgeColumn(scaled, out, 48, 8, 7, srcY, 8, brimRows, 0.85);
+  clearHatOverlayOverInnerFace(out);
 }
 
 function templateMae(img: RgbaImage, needle: Rect, hayX: number, hayY: number): number {

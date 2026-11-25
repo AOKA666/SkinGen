@@ -3,6 +3,7 @@ import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import test from "node:test";
 import { decodePng, encodePng, resizeNearest, type RgbaImage } from "../worker/image-codec.ts";
 import {
+  clearHatOverlayOverInnerFace,
   convertModelImageToSkin,
   looksLikeOfficialUv,
   packFrontViewToSkin,
@@ -199,6 +200,60 @@ function assertDarkOutfitPacked(packed: RgbaImage, label: string): void {
   void headTopRows;
 }
 
+
+/** Minecraft-style head-front composite: overlay src-over inner where overlay is present. */
+function compositeHeadFront(img: RgbaImage, scale = 1): RgbaImage {
+  const w = 8 * scale;
+  const data = new Uint8Array(w * w * 4);
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      const ii = ((8 + y) * 64 + (8 + x)) * 4;
+      const oi = ((8 + y) * 64 + (40 + x)) * 4;
+      const oa = img.data[oi + 3] / 255;
+      const r = Math.round(img.data[oi] * oa + img.data[ii] * (1 - oa));
+      const g = Math.round(img.data[oi + 1] * oa + img.data[ii + 1] * (1 - oa));
+      const b = Math.round(img.data[oi + 2] * oa + img.data[ii + 2] * (1 - oa));
+      const a = Math.max(img.data[ii + 3], img.data[oi + 3]);
+      for (let sy = 0; sy < scale; sy++) {
+        for (let sx = 0; sx < scale; sx++) {
+          const di = ((y * scale + sy) * w + (x * scale + sx)) * 4;
+          data[di] = r; data[di + 1] = g; data[di + 2] = b; data[di + 3] = a;
+        }
+      }
+    }
+  }
+  return { width: w, height: w, data };
+}
+
+function cloneSkin(img: RgbaImage): RgbaImage {
+  return { width: img.width, height: img.height, data: new Uint8Array(img.data) };
+}
+
+function overlayFrontOpaqueOverFeatures(img: RgbaImage): number {
+  let n = 0;
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      const ii = ((8 + y) * 64 + (8 + x)) * 4;
+      const r = img.data[ii], g = img.data[ii + 1], b = img.data[ii + 2], a = img.data[ii + 3];
+      const isSkin = a >= 16 && r > 120 && g > 80 && b > 50 && r > g && g > b - 5;
+      const isFeature = isSkin || (a >= 16 && y >= 2);
+      if (!isFeature) continue;
+      if (img.data[((8 + y) * 64 + (40 + x)) * 4 + 3] >= 128) n++;
+    }
+  }
+  return n;
+}
+
+function innerUnchanged(before: RgbaImage, after: RgbaImage): boolean {
+  for (let y = 8; y < 16; y++) {
+    for (let x = 8; x < 16; x++) {
+      const i = (y * 64 + x) * 4;
+      for (let k = 0; k < 4; k++) if (before.data[i + k] !== after.data[i + k]) return false;
+    }
+  }
+  return true;
+}
+
 const workshop = [
   "remix/remix-pit-miner-64.png",
   "remix/remix-lantern-clerk-64.png",
@@ -381,4 +436,72 @@ test("a taller fedora still lands on the head (base or overlay) with the face on
     `tall fedora should be on overlay or upper head overlay=${overlay} headTop=${headTop}`,
   );
   save("dark-outfit-tall-fedora-packed-x8.png", resizeNearest(packed, 512, 512));
+});
+
+test("hat overlay front does not cover inner face features on a fedora pack", () => {
+  const character = resizeNearest(makeDarkOutfitCharacter(6), 160, 384);
+  const canvas = pasteOnCanvas(character, 512, [248, 244, 234, 255]);
+  const packed = packFrontViewToSkin(canvas, "classic");
+  assertDarkOutfitPacked(packed, "fedora-overlay-face");
+  const overlayTop = meanRect(packed, 40, 0, 8, 8);
+  assert.ok(overlayTop[3] >= 32 && overlayTop[0] < 80, `overlay top should keep a dark hat crown ${overlayTop}`);
+  assert.equal(overlayFrontOpaqueOverFeatures(packed), 0, "overlay front must not occlude inner face features");
+  const comp = compositeHeadFront(packed);
+  const face = countSkinTone(comp, 0, 0, 8, 8);
+  const glasses = countDarkOpaque(comp, 0, 2, 8, 3);
+  const beard = countDarkOpaque(comp, 0, 5, 8, 3);
+  assert.ok(face >= 8, `composited face should show skin ${face}`);
+  assert.ok(glasses >= 2, `composited face should show sunglasses ${glasses}`);
+  assert.ok(beard >= 2, `composited face should show beard ${beard}`);
+  save("fedora-overlay-face-composite-x16.png", compositeHeadFront(packed, 16));
+});
+
+test("Lock f7647e09-style overlay paste no longer hides the inner face", () => {
+  const evidence = "/workspace/minecraft-skin-maker/frontend/screenshots/uv-quality-2026-11-25/after-text-compat-f7647e09-2dc5-4735-8f1c-730187812886-64.png";
+  const skin = loadAbs(evidence);
+  const beforeCovered = overlayFrontOpaqueOverFeatures(skin);
+  assert.ok(beforeCovered >= 16, `fixture should still show the original occlusion ${beforeCovered}`);
+  const fixed = cloneSkin(skin);
+  clearHatOverlayOverInnerFace(fixed);
+  assert.equal(innerUnchanged(skin, fixed), true, "inner face must not be erased");
+  assert.equal(overlayFrontOpaqueOverFeatures(fixed), 0, "cleared overlay front must not cover features");
+  const overlayTop = meanRect(fixed, 40, 0, 8, 8);
+  assert.ok(overlayTop[3] >= 32, `hat crown on overlay top remains ${overlayTop}`);
+  const jacket = countDarkOpaque(fixed, 20, 20, 8, 12);
+  const jeans = countDarkOpaque(fixed, 4, 20, 4, 12);
+  assert.ok(jacket >= 32, `dark jacket must stay ${jacket}`);
+  assert.ok(jeans >= 24, `dark jeans must stay ${jeans}`);
+  const comp = compositeHeadFront(fixed);
+  assert.ok(countSkinTone(comp, 0, 0, 8, 8) >= 8, "composited repaired face shows skin");
+  assert.ok(countDarkOpaque(comp, 0, 2, 8, 2) >= 2, "composited repaired face shows sunglasses");
+  assert.ok(countDarkOpaque(comp, 0, 6, 8, 2) >= 2, "composited repaired face shows beard");
+  save("f7647e09-repaired-composite-x16.png", compositeHeadFront(fixed, 16));
+});
+
+test("a red hat still sits on overlay top without masking the face", () => {
+  const character = resizeNearest(makeFrontCharacter(), 160, 320);
+  // Extra hat rows so maybeSplitHat extracts a crown/brim.
+  const tall: RgbaImage = { width: 16, height: 38, data: new Uint8Array(16 * 38 * 4) };
+  fillRect(tall, 4, 0, 8, 6, 200, 32, 32);
+  // copy 16×32 body under the extra hat
+  const body = makeFrontCharacter();
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 16; x++) {
+      const si = (y * 16 + x) * 4;
+      const di = ((y + 6) * 16 + x) * 4;
+      tall.data[di] = body.data[si];
+      tall.data[di + 1] = body.data[si + 1];
+      tall.data[di + 2] = body.data[si + 2];
+      tall.data[di + 3] = body.data[si + 3];
+    }
+  }
+  const canvas = pasteOnCanvas(resizeNearest(tall, 160, 380), 512, [248, 244, 234, 255]);
+  const packed = packFrontViewToSkin(canvas, "classic");
+  assert.equal(skinLooksWearable(packed, "classic"), true);
+  const overlayTop = meanRect(packed, 40, 0, 8, 8);
+  assert.ok(overlayTop[3] >= 32 && overlayTop[0] > 120, `red hat crown on overlay top ${overlayTop}`);
+  assert.equal(overlayFrontOpaqueOverFeatures(packed), 0);
+  const comp = compositeHeadFront(packed);
+  assert.ok(countSkinTone(comp, 0, 0, 8, 8) >= 6, "red-hat composite still shows the tan face");
+  save("red-hat-overlay-face-composite-x16.png", compositeHeadFront(packed, 16));
 });
