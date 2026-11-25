@@ -38,52 +38,43 @@ export interface LiveGenerateResult {
   uv_score: number;
 }
 
-const LAYOUT_INSTRUCTIONS = `You are painting a wearable Minecraft Java Edition player skin texture.
+const LAYOUT_INSTRUCTIONS = `Create a square Minecraft player texture atlas in the official 64x64 UV layout, rendered at 512x512 with the same island positions. Output only the unfolded game texture map, never a posed figure, portrait, scene, logo, or photo.
 
-The output MUST be a square texture-map in the standard 64×64 UV layout (you may draw it at higher resolution, but keep the same island positions). Do NOT draw a portrait, a standing character, a scene, a logo, or a single face stretched across the whole square.
-
-Standard UV islands (coordinates in 64×64 texture space):
-- Head: top (8,0) 8×8, bottom (16,0) 8×8, right (0,8) 8×8, front (8,8) 8×8, left (16,8) 8×8, back (24,8) 8×8.
-- Body (torso): top (20,16) 8×4, bottom (28,16) 8×4, right (16,20) 4×12, front (20,20) 8×12, left (28,20) 4×12, back (32,20) 8×12.
-- Right leg: top (4,16) 4×4, bottom (8,16) 4×4, right (0,20) 4×12, front (4,20) 4×12, left (8,20) 4×12, back (12,20) 4×12.
-- Right arm and left arm/leg follow the same official 64×64 Minecraft layout.
-- Unused gaps stay empty or transparent. No text, watermark, or real-world photograph filling the canvas.
-- Sharp pixel art, limited palette, readable when scaled to 64×64.`;
+Official island positions in 64x64 texture space:
+- Head: top (8,0) 8x8, underside (16,0) 8x8, right (0,8) 8x8, front (8,8) 8x8, left (16,8) 8x8, back (24,8) 8x8.
+- Torso: top (20,16) 8x4, underside (28,16) 8x4, right (16,20) 4x12, front (20,20) 8x12, left (28,20) 4x12, back (32,20) 8x12.
+- Right trouser: top (4,16) 4x4, underside (8,16) 4x4, right (0,20) 4x12, front (4,20) 4x12, left (8,20) 4x12, back (12,20) 4x12.
+- Left trouser and both sleeves follow the same official 64x64 Minecraft texture atlas.
+- Leave unused gaps empty or transparent. Sharp pixel art, limited palette, all-ages, no text or watermark.`;
 
 function armNote(model: SkinModel): string {
   return model === "slim"
-    ? "Use the Slim (3-pixel-wide) arm UV, not 4-pixel Classic arms."
-    : "Use Classic (4-pixel-wide) arms.";
+    ? "Use Slim 3-pixel-wide sleeves, not Classic 4-pixel sleeves."
+    : "Use Classic 4-pixel-wide sleeves.";
 }
 
 function buildPrompt(input: LiveGenerateInput): string {
-  const character = input.prompt.trim()
-    ? `Character to paint onto the UV islands: ${input.prompt.trim()}`
-    : "Paint a distinctive original character onto the UV islands.";
+  const subject = input.prompt.trim()
+    ? `Subject to paint onto those UV islands: ${input.prompt.trim()}`
+    : "Paint a distinctive original all-ages character onto those UV islands.";
   if (input.source === "text") {
-    return [
-      LAYOUT_INSTRUCTIONS,
-      armNote(input.model),
-      "Image 0 is a blank Minecraft skin UV template. Paint the character onto those exact UV islands. Keep the island positions.",
-      character,
-    ].join("\n");
+    return [LAYOUT_INSTRUCTIONS, armNote(input.model), subject].join("\n");
   }
   if (input.source === "image") {
     return [
       LAYOUT_INSTRUCTIONS,
       armNote(input.model),
-      "Image 0 is a blank Minecraft skin UV template. Image 1 is a reference photo or drawing the user has the right to use.",
-      "Map the appearance, colors, and clothing of the subject in image 1 onto the UV islands of image 0.",
-      "Do not paste the photo as a centered portrait. Do not stretch image 1 across the whole square.",
-      character,
+      "Reference image 0 is a blank Minecraft UV template. Reference image 1 is a photo or drawing the user has the right to use.",
+      "Copy the colors, clothing, and appearance from image 1 onto the UV islands of image 0. Do not paste the photo as a centered portrait or stretch it across the square.",
+      subject,
     ].join("\n");
   }
   return [
     LAYOUT_INSTRUCTIONS,
     armNote(input.model),
-    "Image 0 is an existing Minecraft skin in the correct UV layout. Remix it into a fresh variation: keep the UV island positions, change palette and details.",
+    "Reference image 0 is an existing Minecraft texture atlas already in this UV layout. Remix it: keep the island positions, change the palette and details.",
     "Do not turn it into a portrait or a standing figure.",
-    character,
+    subject,
   ].join("\n");
 }
 
