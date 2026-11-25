@@ -47,6 +47,12 @@ Official island positions in 64x64 texture space:
 - Left trouser and both sleeves follow the same official 64x64 Minecraft texture atlas.
 - Leave unused gaps empty or transparent. Sharp pixel art, limited palette, all-ages, no text or watermark.`;
 
+/** Text path: ask for a front-view character preview, then pack it deterministically. Do not ask Flux to invent a UV atlas. */
+const FRONT_VIEW_INSTRUCTIONS = `Create one all-ages Minecraft-style pixel-art character, front view only.
+The character stands straight, full figure from the top of any hat down to the feet, arms relaxed at the sides, centered in the square, filling most of the height.
+Plain flat background, no scenery, no extra people, no text, no watermark, no close-up portrait that cuts off the feet, no unfolded chart or texture map.
+Sharp pixel art, limited palette.`;
+
 function armNote(model: SkinModel): string {
   return model === "slim"
     ? "Use Slim 3-pixel-wide sleeves, not Classic 4-pixel sleeves."
@@ -54,12 +60,15 @@ function armNote(model: SkinModel): string {
 }
 
 function buildPrompt(input: LiveGenerateInput): string {
+  if (input.source === "text") {
+    const subject = input.prompt.trim()
+      ? `The character: ${input.prompt.trim()}`
+      : "The character is a distinctive original all-ages figure.";
+    return [FRONT_VIEW_INSTRUCTIONS, armNote(input.model), subject].join("\n");
+  }
   const subject = input.prompt.trim()
     ? `Subject to paint onto those UV islands: ${input.prompt.trim()}`
     : "Paint a distinctive original all-ages character onto those UV islands.";
-  if (input.source === "text") {
-    return [LAYOUT_INSTRUCTIONS, armNote(input.model), subject].join("\n");
-  }
   if (input.source === "image") {
     return [
       LAYOUT_INSTRUCTIONS,
@@ -306,11 +315,13 @@ export async function generateLiveSkin(env: Env, input: LiveGenerateInput): Prom
     const prepared = prepareReference(input.upload);
     refs.push({ ...prepared, name: "reference.png" });
   }
-  // source=text sends prompt/width/height only (official Workers AI example). The template is still used as the UV mask after the model returns.
+  // source=text sends prompt/width/height only. The blank template is not a model input on this path; the front-view result is packed onto official islands after the model returns.
 
   const raw = await runModel(env, buildPrompt(input), refs);
   const generated = decodeGenerated(raw);
-  const converted = imageToSkin(generated, input.model, template64);
+  // Text path asks for a front-view character and is always packed onto official islands.
+  // Image/remix still prefer a real UV atlas when the output actually looks official.
+  const converted = imageToSkin(generated, input.model, template64, { preferPack: input.source === "text" });
   return {
     png: converted.png,
     method: converted.method,
