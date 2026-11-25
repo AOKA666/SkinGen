@@ -32,7 +32,7 @@ export interface LiveGenerateInput {
   upload?: Uint8Array | null;
   remixSkin?: Uint8Array | null;
   template?: Uint8Array | null;
-  /** Guest or user subject id; hashed into safety_identifier, never sent raw. */
+  /** Guest or user subject id. Not sent to the compatible image API. */
   subjectId?: string;
 }
 
@@ -56,60 +56,82 @@ export interface LiveGenerateResult {
 }
 
 /** Official Image API models for this preview pass. Do not use shutdown ids. */
-export const OPENAI_TEXT_MODEL = "gpt-image-2.5-flare";
-export const OPENAI_TEXT_MODEL_SIBLING = "gpt-image-2.6-flare";
-export const OPENAI_EDIT_MODEL = "gpt-image-2.5-sunburst";
-export const OPENAI_EDIT_MODEL_SIBLING = "gpt-image-2.6-sunburst";
-export const OPENAI_IMAGE_SIZE = "1024x1024";
-export const OPENAI_IMAGE_QUALITY = "medium";
-export const OPENAI_OUTPUT_FORMAT = "png";
-export const OPENAI_GENERATIONS_URL = "https://api.openai.com/v1/images/generations";
-export const OPENAI_EDITS_URL = "https://api.openai.com/v1/images/edits";
-/** 3 minutes: GPT Image can be slower than Flux; this is I/O wait, not CPU. */
-export const OPENAI_REQUEST_TIMEOUT_MS = 180_000;
+/** Defaults match Lock’s OpenAI-compatible reference. Plain wrangler vars, not secrets. */
+export const DEFAULT_IMAGE_BASE_URL = "https://zapi.deuo.top/v1";
+export const DEFAULT_IMAGE_MODEL = "gpt-image-2";
+export const COMPAT_IMAGE_SIZE = "auto";
+export const COMPAT_IMAGE_QUALITY = "auto";
+export const COMPAT_OUTPUT_FORMAT = "png";
+/**
+ * The Python reference uses a 600s timeout. This Worker cannot honor that:
+ * the isolate should not sit on a hung outbound forever, and 600s exceeds a
+ * practical preview request. 180_000ms is I/O wait (not CPU), long enough for
+ * a slow image generation, and matches the previous preview wait.
+ */
+export const COMPAT_REQUEST_TIMEOUT_MS = 180_000;
+/** Same default as MAX_UPLOAD_BYTES. */
+export const COMPAT_IMAGE_URL_MAX_BYTES = 8_388_608;
+export const COMPAT_IMAGE_URL_MAX_REDIRECTS = 3;
 
-export const SHUTDOWN_OPENAI_IMAGE_MODELS = [
-  "gpt-image-1",
-  "gpt-image-1.5",
-  "gpt-image-1-mini",
-  "chatgpt-image-latest",
-] as const;
+export const IMAGE_REMIX_UNAVAILABLE =
+  "This preview cannot generate a skin from a photo or a workshop look yet.";
 
-export type ImageProvider = "openai" | "workers_ai" | "none";
+export type ImageProvider = "compatible" | "workers_ai" | "none";
 
 export function selectImageProvider(env: Env): ImageProvider {
-  if (hasOpenAiImage(env)) return "openai";
+  if (hasOpenAiImage(env)) return "compatible";
   if (hasWorkersAi(env)) return "workers_ai";
   return "none";
 }
 
-export function preferredOpenAiModels(source: GenerateSource): { primary: string; sibling: string } {
-  if (source === "text") {
-    return { primary: OPENAI_TEXT_MODEL, sibling: OPENAI_TEXT_MODEL_SIBLING };
+export function imageBaseUrl(env?: Pick<Env, "IMAGE_BASE_URL"> | Env): string {
+  const raw = env && typeof env.IMAGE_BASE_URL === "string" ? env.IMAGE_BASE_URL.trim() : "";
+  const trimmed = (raw || DEFAULT_IMAGE_BASE_URL).replace(/\/+$/, "");
+  return trimmed || DEFAULT_IMAGE_BASE_URL;
+}
+
+export function imageModel(env?: Pick<Env, "IMAGE_MODEL"> | Env): string {
+  const raw = env && typeof env.IMAGE_MODEL === "string" ? env.IMAGE_MODEL.trim() : "";
+  return raw || DEFAULT_IMAGE_MODEL;
+}
+
+export function generationsUrl(baseUrl?: string): string {
+  const base = (baseUrl || DEFAULT_IMAGE_BASE_URL).trim().replace(/\/+$/, "") || DEFAULT_IMAGE_BASE_URL;
+  return `${base}/images/generations`;
+}
+
+export function buildCompatibleGenerationsBody(model: string, prompt: string): {
+  model: string;
+  prompt: string;
+  size: typeof COMPAT_IMAGE_SIZE;
+  quality: typeof COMPAT_IMAGE_QUALITY;
+  output_format: typeof COMPAT_OUTPUT_FORMAT;
+} {
+  return {
+    model,
+    prompt,
+    size: COMPAT_IMAGE_SIZE,
+    quality: COMPAT_IMAGE_QUALITY,
+    output_format: COMPAT_OUTPUT_FORMAT,
+  };
+}
+
+/** Strip a leading "Bearer " and reject empty / whitespace / non-ASCII keys. Does not log the value. */
+export function normalizeCompatibleApiKey(raw: string): string {
+  let key = raw.trim();
+  if (key.toLowerCase().startsWith("bearer ")) key = key.slice(7).trim();
+  if (!key || [...key].some((c) => {
+    const code = c.charCodeAt(0);
+    return code < 33 || code > 126;
+  })) {
+    throw new CompatibleImageError("invalid_api_key", 401);
   }
-  return { primary: OPENAI_EDIT_MODEL, sibling: OPENAI_EDIT_MODEL_SIBLING };
-}
-
-export function isShutdownOpenAiModel(modelId: string): boolean {
-  return (SHUTDOWN_OPENAI_IMAGE_MODELS as readonly string[]).includes(modelId);
-}
-
-export async function safetyIdentifierForSubject(subjectId: string): Promise<string> {
-  const data = new TextEncoder().encode(`skingen-preview:${subjectId || "anonymous"}`);
-  const digest = await crypto.subtle.digest("SHA-256", data);
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-export function isOpenAiUnknownModel(status: number | undefined, message: string): boolean {
-  if (status === 404) return true;
-  return /model[_ ]not[_ ]found|unknown model|invalid model|does not exist|model_not_found|not found/i.test(
-    message,
-  );
+  return key;
 }
 
 export function isOpenAiVerificationOrAuth(status: number | undefined, message: string): boolean {
   if (status === 401 || status === 403) return true;
-  return /organization verification|verify your organization|invalid api key|incorrect api key|unauthorized|authentication/i.test(
+  return /organization verification|verify your organization|invalid api key|incorrect api key|unauthorized|authentication|unsupported_country|region_territory|request_forbidden|country, region, or territory not supported/i.test(
     message,
   );
 }
@@ -134,11 +156,10 @@ export function isTransientOpenAiFailure(status: number | undefined, message: st
   return /timeout|timed out|aborted|network|fetch failed|econnreset|524|522|503|502|504/i.test(message);
 }
 
-function openaiApiKey(env: Env): string {
-  const primary = typeof env.OPENAI_API_KEY === "string" ? env.OPENAI_API_KEY.trim() : "";
-  if (primary) return primary;
-  const alias = typeof env.IMAGE_GEN_API_KEY === "string" ? env.IMAGE_GEN_API_KEY.trim() : "";
-  return alias;
+function compatibleApiKey(env: Env): string {
+  const primary = typeof env.OPENAI_API_KEY === "string" ? env.OPENAI_API_KEY : "";
+  const alias = typeof env.IMAGE_GEN_API_KEY === "string" ? env.IMAGE_GEN_API_KEY : "";
+  return normalizeCompatibleApiKey(primary || alias || "");
 }
 
 const LAYOUT_INSTRUCTIONS = `Create a square Minecraft player texture atlas in the official 64x64 UV layout, rendered at 512x512 with the same island positions. Output only the unfolded game texture map, never a posed figure, portrait, scene, logo, or photo.
@@ -242,15 +263,6 @@ function sanitizeDebug(text: string): string {
     .slice(0, 240);
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
-  let bin = "";
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(bin);
-}
-
 function pickNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
@@ -292,16 +304,16 @@ export function extractImageUsage(payload: unknown): ImageUsage | undefined {
   return Object.keys(result).length ? result : undefined;
 }
 
-class OpenAiImageError extends Error {
+export class CompatibleImageError extends Error {
   status?: number;
   constructor(message: string, status?: number) {
     super(message);
-    this.name = "OpenAiImageError";
+    this.name = "CompatibleImageError";
     this.status = status;
   }
 }
 
-function openAiPublicError(err: OpenAiImageError): Error {
+function compatiblePublicError(err: CompatibleImageError): Error {
   const raw = err.message || "";
   if (isOpenAiBillingError(err.status, raw)) return new Error("model_unavailable_billing");
   if (isOpenAiVerificationOrAuth(err.status, raw)) return new Error("model_unavailable");
@@ -315,13 +327,16 @@ function openAiPublicError(err: OpenAiImageError): Error {
   return new Error("The image model could not finish this request. Try again in a moment.");
 }
 
-function parseOpenAiErrorMessage(body: string, status: number): string {
+function parseCompatibleErrorMessage(body: string, status: number): string {
   try {
     const parsed = JSON.parse(body) as Record<string, unknown>;
     const err = parsed.error;
     if (err && typeof err === "object") {
       const rec = err as Record<string, unknown>;
-      if (typeof rec.message === "string" && rec.message.trim()) return rec.message;
+      const bits = [typeof rec.message === "string" ? rec.message : "", typeof rec.code === "string" ? rec.code : ""]
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (bits.length) return bits.join(" ");
     }
     if (typeof parsed.message === "string" && parsed.message.trim()) return parsed.message;
   } catch {
@@ -331,26 +346,171 @@ function parseOpenAiErrorMessage(body: string, status: number): string {
   return trimmed ? `http_${status}:${sanitizeDebug(trimmed)}` : `http_${status}`;
 }
 
-function b64FromOpenAiPayload(payload: unknown): string {
-  if (!payload || typeof payload !== "object") {
-    throw new OpenAiImageError(`unexpected_model_result:${describeShape(payload)}`);
-  }
-  const rec = payload as Record<string, unknown>;
-  const data = rec.data;
-  if (Array.isArray(data) && data[0] && typeof data[0] === "object") {
-    const first = data[0] as Record<string, unknown>;
-    if (typeof first.b64_json === "string" && first.b64_json.trim()) return first.b64_json.trim();
-  }
-  throw new OpenAiImageError(`unexpected_model_result:${describeShape(payload)}`);
+function parseIpv4(host: string): number[] | null {
+  if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return null;
+  const parts = host.split(".").map((p) => Number(p));
+  if (parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+  return parts;
 }
 
-async function fetchOpenAiJson(
-  url: string,
-  apiKey: string,
-  body: Record<string, unknown>,
-): Promise<{ payload: unknown; model_id: string }> {
+function isBlockedIpv4(parts: number[]): boolean {
+  const [a, b] = parts;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  if (a === 192 && b === 0) return true;
+  if (a === 198 && (b === 18 || b === 19)) return true;
+  if (a >= 224) return true;
+  return false;
+}
+
+function isBlockedIpv6(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, "");
+  if (h === "::" || h === "::1") return true;
+  if (h.startsWith("fe80:") || h.startsWith("fec0:") || h.startsWith("fc") || h.startsWith("fd")) return true;
+  const mapped = h.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i);
+  if (mapped) {
+    const parts = parseIpv4(mapped[1]);
+    return !parts || isBlockedIpv4(parts);
+  }
+  return false;
+}
+
+const BLOCKED_HOST_EXACT = new Set([
+  "localhost",
+  "localhost.localdomain",
+  "metadata",
+  "metadata.internal",
+  "metadata.google.internal",
+  "metadata.goog",
+  "kubernetes.default",
+  "kubernetes.default.svc",
+]);
+
+function isBlockedHostname(host: string): boolean {
+  const h = host.toLowerCase().replace(/\.$/, "");
+  if (!h) return true;
+  if (BLOCKED_HOST_EXACT.has(h)) return true;
+  if (h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal") || h.endsWith(".intranet") || h.endsWith(".corp")) {
+    return true;
+  }
+  const ipv4 = parseIpv4(h);
+  if (ipv4) return isBlockedIpv4(ipv4);
+  if (h.includes(":")) return isBlockedIpv6(h);
+  return false;
+}
+
+/**
+ * SSRF guard for gateway `data[].url` follow-ups.
+ * Enforced: HTTPS only; no userinfo; no private/link-local/metadata/loopback
+ * hostnames or IP literals; no credentials forwarded; caller must re-validate
+ * each redirect and cap size. DNS rebinding to a private address after a
+ * public hostname lookup is not independently resolved in this Worker.
+ */
+export function assertSafeHttpsImageUrl(urlString: string): URL {
+  let url: URL;
+  try {
+    url = new URL(urlString);
+  } catch {
+    throw new CompatibleImageError("Only HTTPS image URLs from public hosts are supported.");
+  }
+  if (url.protocol !== "https:") {
+    throw new CompatibleImageError("Only HTTPS image URLs from public hosts are supported.");
+  }
+  if (url.username || url.password) {
+    throw new CompatibleImageError("Only HTTPS image URLs from public hosts are supported.");
+  }
+  if (isBlockedHostname(url.hostname)) {
+    throw new CompatibleImageError("Only HTTPS image URLs from public hosts are supported.");
+  }
+  return url;
+}
+
+export function firstCompatibleImageRef(payload: unknown): { kind: "b64" | "url"; value: string } {
+  if (!payload || typeof payload !== "object") {
+    throw new CompatibleImageError(`unexpected_model_result:${describeShape(payload)}`);
+  }
+  const data = (payload as Record<string, unknown>).data;
+  if (!Array.isArray(data) || !data[0] || typeof data[0] !== "object") {
+    throw new CompatibleImageError(`unexpected_model_result:${describeShape(payload)}`);
+  }
+  const first = data[0] as Record<string, unknown>;
+  if (typeof first.b64_json === "string" && first.b64_json.trim()) {
+    return { kind: "b64", value: first.b64_json.trim() };
+  }
+  if (typeof first.url === "string" && first.url.trim()) {
+    return { kind: "url", value: first.url.trim() };
+  }
+  throw new CompatibleImageError(`unexpected_model_result:${describeShape(payload)}`);
+}
+
+async function fetchSafeHttpsImage(urlString: string): Promise<Uint8Array> {
+  let current = assertSafeHttpsImageUrl(urlString);
+  for (let hop = 0; hop <= COMPAT_IMAGE_URL_MAX_REDIRECTS; hop++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), COMPAT_REQUEST_TIMEOUT_MS);
+    let resp: Response;
+    try {
+      resp = await fetch(current.toString(), {
+        method: "GET",
+        redirect: "manual",
+        signal: controller.signal,
+        headers: { Accept: "image/*,*/*;q=0.8" },
+      });
+    } catch (err) {
+      clearTimeout(timer);
+      const raw = rawErrorText(err);
+      if (/abort/i.test(raw)) throw new CompatibleImageError("timeout");
+      throw new CompatibleImageError(raw);
+    }
+    clearTimeout(timer);
+    if (resp.status >= 300 && resp.status < 400) {
+      const loc = resp.headers.get("Location");
+      if (!loc) throw new CompatibleImageError("Only HTTPS image URLs from public hosts are supported.");
+      let next: URL;
+      try {
+        next = new URL(loc, current);
+      } catch {
+        throw new CompatibleImageError("Only HTTPS image URLs from public hosts are supported.");
+      }
+      current = assertSafeHttpsImageUrl(next.toString());
+      continue;
+    }
+    if (!resp.ok) {
+      throw new CompatibleImageError(`http_${resp.status}`, resp.status);
+    }
+    const declared = resp.headers.get("content-length");
+    if (declared && Number(declared) > COMPAT_IMAGE_URL_MAX_BYTES) {
+      throw new CompatibleImageError("The image model returned an image that is larger than this preview allows.");
+    }
+    const buf = new Uint8Array(await resp.arrayBuffer());
+    if (buf.byteLength > COMPAT_IMAGE_URL_MAX_BYTES) {
+      throw new CompatibleImageError("The image model returned an image that is larger than this preview allows.");
+    }
+    return buf;
+  }
+  throw new CompatibleImageError("Only HTTPS image URLs from public hosts are supported.");
+}
+
+async function bytesFromCompatiblePayload(payload: unknown): Promise<Uint8Array> {
+  const ref = firstCompatibleImageRef(payload);
+  if (ref.kind === "b64") return fromBase64(ref.value);
+  return fetchSafeHttpsImage(ref.value);
+}
+
+async function runCompatibleGenerate(
+  env: Env,
+  prompt: string,
+): Promise<{ raw: Uint8Array; model_id: string; usage?: ImageUsage }> {
+  const apiKey = compatibleApiKey(env);
+  if (!prompt.trim()) throw new Error("Describe a character you have the right to request, or choose a file.");
+  const model = imageModel(env);
+  const url = generationsUrl(imageBaseUrl(env));
+  const body = buildCompatibleGenerationsBody(model, prompt);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), OPENAI_REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), COMPAT_REQUEST_TIMEOUT_MS);
   let resp: Response;
   try {
     resp = await fetch(url, {
@@ -365,174 +525,26 @@ async function fetchOpenAiJson(
   } catch (err) {
     clearTimeout(timer);
     const raw = rawErrorText(err);
-    if (/abort/i.test(raw)) throw new OpenAiImageError("timeout");
-    throw new OpenAiImageError(raw);
+    if (/abort/i.test(raw)) throw new CompatibleImageError("timeout");
+    throw new CompatibleImageError(raw);
   }
   const text = await resp.text();
   clearTimeout(timer);
   if (!resp.ok) {
-    throw new OpenAiImageError(parseOpenAiErrorMessage(text, resp.status), resp.status);
+    throw new CompatibleImageError(parseCompatibleErrorMessage(text, resp.status), resp.status);
   }
   let payload: unknown;
   try {
     payload = JSON.parse(text);
   } catch {
-    throw new OpenAiImageError("unexpected_model_result:non_json", resp.status);
+    throw new CompatibleImageError("unexpected_model_result:non_json", resp.status);
   }
   const modelFromResp =
     payload && typeof payload === "object" && typeof (payload as Record<string, unknown>).model === "string"
       ? String((payload as Record<string, unknown>).model)
-      : String(body.model);
-  return { payload, model_id: modelFromResp };
-}
-
-async function fetchOpenAiEditsMultipart(
-  apiKey: string,
-  fields: Array<{ name: string; value: string | Uint8Array; filename?: string; type?: string }>,
-  requestedModel: string,
-): Promise<{ payload: unknown; model_id: string }> {
-  const encoded = encodeMultipart(fields);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), OPENAI_REQUEST_TIMEOUT_MS);
-  let resp: Response;
-  try {
-    resp = await fetch(OPENAI_EDITS_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": encoded.contentType,
-      },
-      body: new Blob([encoded.body]),
-      signal: controller.signal,
-    });
-  } catch (err) {
-    clearTimeout(timer);
-    const raw = rawErrorText(err);
-    if (/abort/i.test(raw)) throw new OpenAiImageError("timeout");
-    throw new OpenAiImageError(raw);
-  }
-  const text = await resp.text();
-  clearTimeout(timer);
-  if (!resp.ok) {
-    throw new OpenAiImageError(parseOpenAiErrorMessage(text, resp.status), resp.status);
-  }
-  let payload: unknown;
-  try {
-    payload = JSON.parse(text);
-  } catch {
-    throw new OpenAiImageError("unexpected_model_result:non_json", resp.status);
-  }
-  const modelFromResp =
-    payload && typeof payload === "object" && typeof (payload as Record<string, unknown>).model === "string"
-      ? String((payload as Record<string, unknown>).model)
-      : requestedModel;
-  return { payload, model_id: modelFromResp };
-}
-
-async function runOpenAiModel(
-  env: Env,
-  input: LiveGenerateInput,
-  prompt: string,
-  images: Array<{ bytes: Uint8Array; type: string; name: string }>,
-  modelId: string,
-): Promise<{ raw: Uint8Array; model_id: string; usage?: ImageUsage }> {
-  const apiKey = openaiApiKey(env);
-  if (!apiKey) throw new Error("model_unavailable");
-  if (isShutdownOpenAiModel(modelId)) throw new Error("model_unavailable");
-  if (!prompt.trim()) throw new Error("Describe a character you have the right to request, or choose a file.");
-  const safetyIdentifier = await safetyIdentifierForSubject(input.subjectId || "anonymous");
-  const common = {
-    model: modelId,
-    prompt,
-    n: 1,
-    size: OPENAI_IMAGE_SIZE,
-    quality: OPENAI_IMAGE_QUALITY,
-    output_format: OPENAI_OUTPUT_FORMAT,
-    safety_identifier: safetyIdentifier,
-  };
-  let fetched: { payload: unknown; model_id: string };
-  if (input.source === "text") {
-    fetched = await fetchOpenAiJson(OPENAI_GENERATIONS_URL, apiKey, common);
-  } else {
-    try {
-      fetched = await fetchOpenAiJson(OPENAI_EDITS_URL, apiKey, {
-        ...common,
-        images: images.map((img) => ({
-          image_url: `data:${img.type || "image/png"};base64,${bytesToBase64(img.bytes)}`,
-        })),
-      });
-    } catch (err) {
-      if (
-        err instanceof OpenAiImageError &&
-        err.status === 400 &&
-        /image|multipart|form-data|files|invalid/i.test(err.message)
-      ) {
-        const fields: Array<{ name: string; value: string | Uint8Array; filename?: string; type?: string }> = [
-          { name: "model", value: modelId },
-          { name: "prompt", value: prompt },
-          { name: "n", value: "1" },
-          { name: "size", value: OPENAI_IMAGE_SIZE },
-          { name: "quality", value: OPENAI_IMAGE_QUALITY },
-          { name: "output_format", value: OPENAI_OUTPUT_FORMAT },
-          { name: "safety_identifier", value: safetyIdentifier },
-        ];
-        const imageField = images.length > 1 ? "image[]" : "image";
-        for (const img of images) {
-          fields.push({
-            name: imageField,
-            value: img.bytes,
-            filename: img.name,
-            type: img.type || "image/png",
-          });
-        }
-        fetched = await fetchOpenAiEditsMultipart(apiKey, fields, modelId);
-      } else {
-        throw err;
-      }
-    }
-  }
-  const raw = fromBase64(b64FromOpenAiPayload(fetched.payload));
-  return { raw, model_id: fetched.model_id, usage: extractImageUsage(fetched.payload) };
-}
-
-async function runOpenAiPreferred(
-  env: Env,
-  input: LiveGenerateInput,
-  prompt: string,
-  images: Array<{ bytes: Uint8Array; type: string; name: string }>,
-): Promise<{ raw: Uint8Array; model_id: string; usage?: ImageUsage }> {
-  const { primary, sibling } = preferredOpenAiModels(input.source);
-  try {
-    return await runOpenAiModel(env, input, prompt, images, primary);
-  } catch (err) {
-    if (err instanceof OpenAiImageError && isOpenAiUnknownModel(err.status, err.message)) {
-      return await runOpenAiModel(env, input, prompt, images, sibling);
-    }
-    throw err;
-  }
-}
-
-function buildOpenAiPrompt(input: LiveGenerateInput): string {
-  if (input.source === "text") return buildPrompt(input);
-  const subject = input.prompt.trim()
-    ? `The character: ${input.prompt.trim()}`
-    : "The character is a distinctive original all-ages figure.";
-  if (input.source === "image") {
-    return [
-      FRONT_VIEW_INSTRUCTIONS,
-      armNote(input.model),
-      "Match the colors, clothing, and appearance from the reference image.",
-      "Do not return an unfolded chart or texture map.",
-      subject,
-    ].join("\n");
-  }
-  return [
-    FRONT_VIEW_INSTRUCTIONS,
-    armNote(input.model),
-    "The reference is an existing all-ages character (it may be a texture atlas or a figure). Recreate that same character as one front-view figure, with a fresh color and detail variation if the user asked for one.",
-    "Do not return an unfolded chart or texture map.",
-    subject,
-  ].join("\n");
+      : model;
+  const raw = await bytesFromCompatiblePayload(payload);
+  return { raw, model_id: modelFromResp, usage: extractImageUsage(payload) };
 }
 
 function publicModelError(err: unknown): Error {
@@ -737,6 +749,13 @@ function decodeGenerated(bytes: Uint8Array): RgbaImage {
 export async function generateLiveSkin(env: Env, input: LiveGenerateInput): Promise<LiveGenerateResult> {
   const provider = selectImageProvider(env);
   if (provider === "none") throw new Error("model_unavailable");
+
+  // The compatible reference only documents POST /images/generations (text).
+  // Do not invent an edits URL, and do not silently send image/remix to Flux while the secret is present.
+  if (provider === "compatible" && input.source !== "text") {
+    throw new Error(IMAGE_REMIX_UNAVAILABLE);
+  }
+
   const refs: Array<{ bytes: Uint8Array; type: string; name: string }> = [];
   let template64: RgbaImage | null = null;
 
@@ -745,7 +764,6 @@ export async function generateLiveSkin(env: Env, input: LiveGenerateInput): Prom
   }
   if (input.source === "remix") {
     if (!input.remixSkin) throw new Error("A workshop look is required to remix.");
-    // Flux path keeps the two-image UV layout. OpenAI edits send only the workshop look (see openAiRefs).
     if (input.template) {
       refs.push({ bytes: await loadTemplateImage(input.template, TEMPLATE_SIZE), type: "image/png", name: "uv-template.png" });
     }
@@ -760,9 +778,7 @@ export async function generateLiveSkin(env: Env, input: LiveGenerateInput): Prom
     const prepared = prepareReference(input.upload);
     refs.push({ ...prepared, name: "reference.png" });
   }
-  // OpenAI edits: send the user/workshop image only. A blank UV template confuses a front-view request.
-  const openAiRefs = refs.filter((r) => r.name !== "uv-template.png");
-  // source=text sends prompt only to OpenAI generations, or prompt/width/height to Flux. The front-view result is packed onto official islands after the model returns.
+  // source=text sends prompt only to the compatible generations API, or prompt/width/height to Flux. The front-view result is packed onto official islands after the model returns.
 
   let raw: Uint8Array;
   let modelId: string;
@@ -770,24 +786,22 @@ export async function generateLiveSkin(env: Env, input: LiveGenerateInput): Prom
   let fallback = false;
   let preferPack = input.source === "text";
 
-  if (provider === "openai") {
-    const openAiPrompt = buildOpenAiPrompt(input);
+  if (provider === "compatible") {
     try {
-      const ran = await runOpenAiPreferred(env, input, openAiPrompt, openAiRefs);
+      const ran = await runCompatibleGenerate(env, buildPrompt(input));
       raw = ran.raw;
       modelId = ran.model_id;
       usage = ran.usage;
-      // OpenAI paths request a front-view character, then pack like the accepted text path.
       preferPack = true;
     } catch (err) {
-      if (err instanceof OpenAiImageError && isTransientOpenAiFailure(err.status, err.message) && hasWorkersAi(env)) {
-        const ran = await runPreferredModel(env, buildPrompt(input), refs, input.source === "text");
+      if (err instanceof CompatibleImageError && isTransientOpenAiFailure(err.status, err.message) && hasWorkersAi(env)) {
+        const ran = await runPreferredModel(env, buildPrompt(input), refs, true);
         raw = ran.raw;
         modelId = ran.model_id;
         fallback = true;
-        preferPack = input.source === "text";
-      } else if (err instanceof OpenAiImageError) {
-        throw openAiPublicError(err);
+        preferPack = true;
+      } else if (err instanceof CompatibleImageError) {
+        throw compatiblePublicError(err);
       } else {
         throw err;
       }
@@ -799,7 +813,7 @@ export async function generateLiveSkin(env: Env, input: LiveGenerateInput): Prom
   }
 
   const generated = decodeGenerated(raw);
-  // Text path, and OpenAI front-view image/remix, are packed onto official islands.
+  // Text path (compatible or Flux) is packed onto official islands.
   // Flux image/remix still prefer a real UV atlas when the output actually looks official.
   const converted = imageToSkin(generated, input.model, template64, { preferPack });
   return {

@@ -213,6 +213,8 @@ export type PresetLookId = (typeof PRESET_LOOK_IDS)[number];
 export const ENV_VAR_NAMES = [
   "OPENAI_API_KEY",
   "IMAGE_GEN_API_KEY",
+  "IMAGE_BASE_URL",
+  "IMAGE_MODEL",
   "R2_BUCKET",
   "D1_DATABASE",
   "GA4_MEASUREMENT_ID",

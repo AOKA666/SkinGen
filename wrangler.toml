@@ -42,6 +42,9 @@ CONTACT_PER_HOUR_LIMIT = "5"
 # Public Google OAuth client (not a secret). Redirect URI must match the console exactly.
 GOOGLE_CLIENT_ID = "672390959639-bj0g0u3qddn3oe3f0c3lcuhoche2dl0n.apps.googleusercontent.com"
 GOOGLE_REDIRECT_URI = "https://skingen-preview.yanweijie2781.workers.dev/api/auth/google/callback"
+# OpenAI-compatible image gateway (plain vars, not secrets). Do not put the API key here.
+IMAGE_BASE_URL = "https://zapi.deuo.top/v1"
+IMAGE_MODEL = "gpt-image-2"
 # Preview-only Worker secret PREVIEW_UNLIMITED_GEN_EMAILS may be set on this
 # Worker (default empty: nobody is unlimited). Do not put an address here or
 # copy a filled value to production.
@@ -60,7 +63,8 @@ bucket_name = "skingen-preview"
 
 # Workers AI remains bound for a transient 5xx/timeout fallback only.
 # When Worker secret OPENAI_API_KEY is present, live generate must use the
-# official OpenAI Image API. Do not put secret values in this file.
+# OpenAI-compatible gateway at IMAGE_BASE_URL (not official api.openai.com).
+# Do not put secret values in this file.
 # IMAGE_GEN_API_KEY may alias OPENAI_API_KEY; it is not a different vendor key.
 [ai]
 binding = "AI"

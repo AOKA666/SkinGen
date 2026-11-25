@@ -53,17 +53,20 @@ paths:
         Remix consumes quota when remix_consumes_quota is true [待确认].
         backend is "live" when Worker secret OPENAI_API_KEY is present, or when
         the Workers AI binding is present and callable. When OPENAI_API_KEY is
-        present, generation uses the official OpenAI Image API; IMAGE_GEN_API_KEY
-        may alias that secret and is not a different vendor. Successful live
-        jobs must not include stub_label, and the UI must not show
-        "Preview wiring only" on a live success. The generate response may
-        include image_model (the model id that actually ran). If neither the
-        OpenAI secret nor the Workers AI binding is present, backend is "stub"
-        and the job may return a workshop preset or blank template. The UI must
-        display stub_label and must not tell the user a live model generated
-        the skin. A failed model call returns a failed job with a
-        human-readable error and must not silently substitute a stub PNG as a
-        live result. Failed jobs do not consume quota.
+        present, text generation uses the OpenAI-compatible gateway at
+        IMAGE_BASE_URL (default https://zapi.deuo.top/v1) with IMAGE_MODEL
+        (default gpt-image-2); IMAGE_GEN_API_KEY may alias that secret.
+        Image and remix are not documented on this gateway and fail clearly
+        rather than silently falling back to Flux. Successful live jobs must
+        not include stub_label, and the UI must not show "Preview wiring only"
+        on a live success. The generate response may include image_model (the
+        model id that actually ran). If neither the secret nor the Workers AI
+        binding is present, backend is "stub" and the job may return a
+        workshop preset or blank template. The UI must display stub_label and
+        must not tell the user a live model generated the skin. A failed model
+        call returns a failed job with a human-readable error and must not
+        silently substitute a stub PNG as a live result. Failed jobs do not
+        consume quota.
       requestBody:
         required: true
         content:

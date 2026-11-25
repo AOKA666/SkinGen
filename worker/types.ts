@@ -13,8 +13,12 @@ export interface Env {
   GOOGLE_CLIENT_SECRET?: string;
   GOOGLE_REDIRECT_URI?: string;
   IMAGE_GEN_API_KEY?: string;
-  /** Preview live OpenAI Image API secret. Never log or commit the value. */
+  /** Preview live compatible Image API secret. Never log or commit the value. */
   OPENAI_API_KEY?: string;
+  /** OpenAI-compatible gateway base, default https://zapi.deuo.top/v1. Plain var, not a secret. */
+  IMAGE_BASE_URL?: string;
+  /** Compatible image model id, default gpt-image-2. Plain var, not a secret. */
+  IMAGE_MODEL?: string;
   GA4_MEASUREMENT_ID?: string;
   TURNSTILE_SITE_KEY?: string;
   PAYMENTS_CLOSED?: string;
@@ -66,7 +70,7 @@ export function hasWorkersAi(env: Env): boolean {
 }
 
 /**
- * True when an OpenAI Image API secret is bound. Prefers OPENAI_API_KEY;
+ * True when a compatible Image API secret is bound. Prefers OPENAI_API_KEY;
  * IMAGE_GEN_API_KEY may alias it. Does not return the secret value.
  */
 export function hasOpenAiImage(env: Env): boolean {
@@ -77,10 +81,10 @@ export function hasOpenAiImage(env: Env): boolean {
 }
 
 /**
- * Live means an OpenAI Image API secret is present, or the Workers AI binding
- * is present and callable. When the OpenAI secret is present, generation must
- * use the OpenAI Image API rather than silently staying on Workers AI Flux.
- * IMAGE_GEN_API_KEY may alias OPENAI_API_KEY; it is not a separate vendor key.
+ * Live means a compatible Image API secret is present, or the Workers AI
+ * binding is present and callable. When OPENAI_API_KEY is present, generation
+ * must use the configured OpenAI-compatible gateway rather than silently
+ * staying on Workers AI Flux. IMAGE_GEN_API_KEY may alias OPENAI_API_KEY.
  */
 export function backendMode(env: Env): "stub" | "live" {
   return hasOpenAiImage(env) || hasWorkersAi(env) ? "live" : "stub";
