@@ -72,8 +72,7 @@ function buildPrompt(input: LiveGenerateInput): string {
   return [
     LAYOUT_INSTRUCTIONS,
     armNote(input.model),
-    "Reference image 0 is an existing Minecraft texture atlas already in this UV layout. Remix it: keep the island positions, change the palette and details.",
-    "Do not turn it into a portrait or a standing figure.",
+    "Reference image 0 is an existing official-layout Minecraft texture atlas. Make a fresh all-ages color and detail variation. Keep every UV island in the same place. Do not output a posed figure or a photo.",
     subject,
   ].join("\n");
 }
@@ -292,8 +291,10 @@ export async function generateLiveSkin(env: Env, input: LiveGenerateInput): Prom
   }
   if (input.source === "remix") {
     if (!input.remixSkin) throw new Error("A workshop look is required to remix.");
-    const prepared = prepareReference(input.remixSkin);
-    refs.push({ ...prepared, name: "remix-source.png" });
+    // Send a 256x256 nearest-neighbor atlas so the model sees a clear UV map, not a tiny 64px thumbnail.
+    const decoded = decodePng(input.remixSkin);
+    const upscaled = resizeNearest(decoded, TEMPLATE_SIZE, TEMPLATE_SIZE);
+    refs.push({ bytes: encodePng(upscaled), type: "image/png", name: "remix-source.png" });
   } else if (input.source === "image") {
     if (!input.upload) throw new Error("Choose a supported image before you generate.");
     if (input.template) {
