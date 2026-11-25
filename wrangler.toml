@@ -39,6 +39,9 @@ GEN_JOBS_PER_HOUR_LIMIT = "2"
 EXPORT_JOBS_PER_DAY_LIMIT = "20"
 MAX_CONCURRENT_JOBS = "1"
 CONTACT_PER_HOUR_LIMIT = "5"
+# Public Google OAuth client (not a secret). Redirect URI must match the console exactly.
+GOOGLE_CLIENT_ID = "672390959639-bj0g0u3qddn3oe3f0c3lcuhoche2dl0n.apps.googleusercontent.com"
+GOOGLE_REDIRECT_URI = "https://skingen-preview.yanweijie2781.workers.dev/api/auth/google/callback"
 
 # Preview D1 — IDs filled after the preview database is created. Never use Writey D1 IDs.
 [[d1_databases]]

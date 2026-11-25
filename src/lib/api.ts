@@ -5,6 +5,7 @@ import type {
   ExportSuccess,
   GenerateSuccess,
   JobStatusSuccess,
+  LogoutSuccess,
   SessionResponse,
   SkinModel,
 } from "@contracts/types";
@@ -33,6 +34,12 @@ async function parse<T>(res: Response): Promise<T> {
 
 export async function getSession(): Promise<SessionResponse> {
   return parse<SessionResponse>(await fetch("/api/session", { credentials: "same-origin" }));
+}
+
+export async function logoutSession(): Promise<LogoutSuccess> {
+  return parse<LogoutSuccess>(
+    await fetch("/api/logout", { method: "POST", credentials: "same-origin" }),
+  );
 }
 
 export async function generateSkin(opts: {

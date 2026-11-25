@@ -220,13 +220,64 @@ paths:
           description: Stored
         "429":
           description: rate_limited
-  /api/login:
-    post:
-      summary: Optional account sign-in (not live)
-      operationId: postLogin
-      description: Returns auth_not_available. Must not imply login is required to generate or download.
+  /api/auth/google:
+    get:
+      summary: Start optional Google OAuth authorization-code flow (PKCE + state)
+      operationId: startGoogleAuth
+      description: |
+        302 to accounts.google.com with client_id, redirect_uri, scope (openid email profile),
+        state, and PKCE. Login is optional; guests can still generate and download without this.
+        redirect_uri is exactly the console-registered callback and must not be changed.
+        If GOOGLE_CLIENT_SECRET or SESSION_SECRET is unset, returns 503 auth_not_configured.
+      parameters:
+        - name: next
+          in: query
+          required: false
+          schema: { type: string }
+          description: Same-origin relative return path after callback. Unsafe values fall back to /account.
       responses:
-        "501":
-          description: auth_not_available
+        "302":
+          description: Redirect to Google authorization
+        "503":
+          description: auth_not_configured
+  /api/auth/google/callback:
+    get:
+      summary: Google OAuth callback
+      operationId: googleAuthCallback
+      description: |
+        Exchanges the authorization code, creates a first-party session, sets the
+        APP_SESSION_COOKIE (skingen_session) cookie, and 303s to the safe return path.
+        Missing or unknown state does not 500 and does not leak secrets or codes.
+        Does not claim cloud saving is live.
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema: { type: string }
+        - name: state
+          in: query
+          required: false
+          schema: { type: string }
+        - name: error
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        "303":
+          description: Redirect to /account or /login?error=...
+  /api/logout:
+    post:
+      summary: End the optional signed-in session
+      operationId: postLogout
+      description: Clears the session cookie and deletes the server session. Guest cookie is kept. Guest generate/download remains available.
+      responses:
+        "200":
+          description: signed_out
+    get:
+      summary: End the optional signed-in session and return home
+      operationId: getLogout
+      responses:
+        "303":
+          description: Redirect to / after clearing the session cookie
 components:
   schemas: {}

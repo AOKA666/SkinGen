@@ -135,6 +135,7 @@ h3, .h3 { font-size: 18px; margin: 0 0 8px; font-weight: 600; }
 .btn-primary:disabled, .btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
 .btn-ghost { background: transparent; }
 .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.auth-actions { margin: 8px 0 16px; }
 
 .hero {
   padding: 12px 0 8px;

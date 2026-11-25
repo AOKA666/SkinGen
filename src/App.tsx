@@ -3,6 +3,7 @@ import Home from "./pages/Home";
 import StaticPage from "./pages/StaticPage";
 import ContactPage from "./pages/ContactPage";
 import LoginPage from "./pages/LoginPage";
+import AccountPage from "./pages/AccountPage";
 import EditorPage from "./pages/EditorPage";
 import privacy from "./content/privacy.html?raw";
 import terms from "./content/terms.html?raw";
@@ -13,7 +14,6 @@ import faq from "./content/faq.html?raw";
 import howToApply from "./content/how-to-apply.html?raw";
 import about from "./content/about.html?raw";
 import pricing from "./content/pricing.html?raw";
-import account from "./content/account.html?raw";
 import notFound from "./content/not-found.html?raw";
 
 export default function App() {
@@ -31,7 +31,7 @@ export default function App() {
       <Route path="/pricing" element={<StaticPage body={pricing} />} />
       <Route path="/refund" element={<StaticPage body={refund} />} />
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/account" element={<StaticPage body={account} />} />
+      <Route path="/account" element={<AccountPage />} />
       <Route path="/editor" element={<EditorPage />} />
       <Route path="*" element={<StaticPage body={notFound} />} />
     </Routes>

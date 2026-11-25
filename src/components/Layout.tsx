@@ -1,6 +1,15 @@
+import { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
+import { getSession } from "../lib/api";
 
 export function Nav({ current }: { current?: string }) {
+  const [signedIn, setSignedIn] = useState(false);
+  useEffect(() => {
+    getSession()
+      .then((session) => setSignedIn(session.subject.subject_type === "user"))
+      .catch(() => setSignedIn(false));
+  }, []);
+  void current;
   return (
     <header className="wrap">
       <nav className="nav" aria-label="Primary">
@@ -12,9 +21,15 @@ export function Nav({ current }: { current?: string }) {
           <NavLink to="/how-to-apply">How to apply</NavLink>
           <NavLink to="/faq">FAQ</NavLink>
           <NavLink to="/contact">Contact</NavLink>
-          <NavLink to="/login" className="login">
-            Log in
-          </NavLink>
+          {signedIn ? (
+            <NavLink to="/account" className="login">
+              Account
+            </NavLink>
+          ) : (
+            <NavLink to="/login" className="login">
+              Log in
+            </NavLink>
+          )}
         </div>
       </nav>
     </header>

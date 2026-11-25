@@ -7,6 +7,9 @@ export interface Env {
   APP_SESSION_COOKIE?: string;
   APP_IP_HASH_SALT?: string;
   SESSION_SECRET?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  GOOGLE_REDIRECT_URI?: string;
   IMAGE_GEN_API_KEY?: string;
   GA4_MEASUREMENT_ID?: string;
   TURNSTILE_SITE_KEY?: string;
@@ -55,4 +58,16 @@ export function backendMode(env: Env): "stub" | "live" {
 export function isPreview(env: Env): boolean {
   const site = (env.SITE_URL || "").trim();
   return site === "";
+}
+
+export const GOOGLE_AUTH_SCOPES = "openid email profile";
+export const GOOGLE_REDIRECT_URI_DEFAULT =
+  "https://skingen-preview.yanweijie2781.workers.dev/api/auth/google/callback";
+
+export function googleClientId(env: Env): string {
+  return (env.GOOGLE_CLIENT_ID || "").trim();
+}
+
+export function googleRedirectUri(env: Env): string {
+  return (env.GOOGLE_REDIRECT_URI || GOOGLE_REDIRECT_URI_DEFAULT).trim();
 }

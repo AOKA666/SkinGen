@@ -1,9 +1,42 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { InnerChrome } from "../components/Layout";
+import { getSession } from "../lib/api";
+import type { SessionResponse } from "@contracts/types";
+
+const ERROR_COPY: Record<string, string> = {
+  invalid_state: "That sign-in link expired or was not valid. You can try again, or continue as a guest.",
+  access_denied: "Google sign-in was cancelled. You can try again, or continue as a guest.",
+  auth_failed: "Google sign-in did not complete. You can try again, or continue as a guest.",
+  auth_not_configured: "Optional Google sign-in is temporarily unavailable. You can still generate and download as a guest.",
+};
+
+function safeNext(raw: string | null): string | null {
+  if (!raw) return null;
+  if (!raw.startsWith("/")) return null;
+  if (raw.startsWith("//") || raw.includes("://") || raw.startsWith("/api/")) return null;
+  return raw;
+}
 
 export default function LoginPage() {
-  const [notice, setNotice] = useState("");
+  const [params] = useSearchParams();
+  const errorKey = params.get("error") || "";
+  const notice = ERROR_COPY[errorKey] || "";
+  const next = safeNext(params.get("next"));
+  const googleHref = next ? `/api/auth/google?next=${encodeURIComponent(next)}` : "/api/auth/google";
+  const guestHref = next || "/";
+  const [session, setSession] = useState<SessionResponse | null>(null);
+
+  useEffect(() => {
+    getSession()
+      .then(setSession)
+      .catch(() => {
+        /* optional */
+      });
+  }, []);
+
+  const signedIn = session?.subject.subject_type === "user";
+
   return (
     <InnerChrome>
       <main id="main" className="wrap-narrow">
@@ -17,30 +50,23 @@ export default function LoginPage() {
             core path.
           </p>
           <p>Logging in is optional. You can generate and download without an account.</p>
-          <form
-            className="form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setNotice(
-                "Optional account sign-in is not live. You can generate, preview, edit, and download a clean PNG as a guest.",
-              );
-            }}
-          >
-            <label>
-              Email <input type="email" autoComplete="username" />
-            </label>
-            <label>
-              Password <input type="password" autoComplete="current-password" />
-            </label>
-            <div className="btn-row">
-              <button type="submit" className="btn btn-primary">
-                Log in
-              </button>
-              <Link className="btn" to="/">
+          {signedIn ? (
+            <p className="callout callout-ok">
+              You are already signed in with Google
+              {session?.subject.display_name ? ` as ${session.subject.display_name}` : ""}
+              {session?.subject.email_hint ? ` (${session.subject.email_hint})` : ""}.{" "}
+              <Link to="/account">Open your account</Link>, or <Link to="/">continue to the generator</Link>.
+            </p>
+          ) : (
+            <div className="btn-row auth-actions">
+              <a className="btn btn-primary" href={googleHref}>
+                Continue with Google
+              </a>
+              <Link className="btn" to={guestHref}>
                 Continue as guest
               </Link>
             </div>
-          </form>
+          )}
           {notice && <p className="callout">{notice}</p>}
         </div>
       </main>

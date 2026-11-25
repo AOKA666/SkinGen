@@ -31,6 +31,9 @@
             "job_failed",
             "job_not_ready",
             "auth_not_available",
+            "auth_not_configured",
+            "auth_failed",
+            "invalid_oauth_state",
             "internal_error"
           ]
         },

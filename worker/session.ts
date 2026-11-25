@@ -30,7 +30,7 @@ export async function ipHash(env: Env, request: Request): Promise<string> {
   return sha256Hex(`${salt}:${ip}`);
 }
 
-function cookieValue(request: Request, name: string): string | null {
+export function cookieValue(request: Request, name: string): string | null {
   const raw = request.headers.get("cookie") || "";
   const parts = raw.split(/;\s*/);
   for (const p of parts) {
@@ -51,7 +51,10 @@ export interface SubjectCtx {
   subjectId: string;
   subjectType: SubjectType;
   isNew: boolean;
-  setCookie: string | null;
+  setCookie: string | string[] | null;
+  displayName?: string | null;
+  emailHint?: string | null;
+  authProvider?: "google" | null;
 }
 
 export function readGuest(env: Env, request: Request): SubjectCtx {
@@ -67,10 +70,11 @@ export function readGuest(env: Env, request: Request): SubjectCtx {
   return { subjectId, subjectType: "guest", isNew: true, setCookie: cookie };
 }
 
-export function withCookies(res: Response, setCookie: string | null): Response {
-  if (!setCookie) return res;
+export function withCookies(res: Response, setCookie: string | string[] | null): Response {
+  const cookies = !setCookie ? [] : Array.isArray(setCookie) ? setCookie : [setCookie];
+  if (!cookies.length) return res;
   const headers = new Headers(res.headers);
-  headers.append("set-cookie", setCookie);
+  for (const cookie of cookies) headers.append("set-cookie", cookie);
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 
@@ -164,11 +168,18 @@ export async function loadEntitlement(env: Env, subjectId: string): Promise<Enti
 }
 
 export function sessionPayload(env: Env, subject: SubjectCtx, entitlement: Entitlement): SessionResponse {
+  const signedIn = subject.subjectType === "user";
   return {
     ok: true,
     backend: backendMode(env),
     payments: { status: "closed" },
-    subject: { subject_type: subject.subjectType, subject_id: subject.subjectId },
+    subject: {
+      subject_type: subject.subjectType,
+      subject_id: subject.subjectId,
+      auth_provider: signedIn ? subject.authProvider || "google" : null,
+      display_name: signedIn ? subject.displayName || null : null,
+      email_hint: signedIn ? subject.emailHint || null : null,
+    },
     entitlement,
     analytics: { ga4_configured: Boolean(env.GA4_MEASUREMENT_ID && env.GA4_MEASUREMENT_ID.trim()) },
     turnstile: { configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SITE_KEY.trim()) },

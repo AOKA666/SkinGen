@@ -2,6 +2,12 @@ import { PRESET_LOOK_IDS, STUB_LABEL, type GenerateSource, type Job, type SkinMo
 import { buildMcpack } from "./mcpack";
 import { fromBase64, isPng, readPngSize, sniffImage } from "./png";
 import {
+  googleAuthCallback,
+  logout,
+  resolveSubject,
+  startGoogleAuth,
+} from "./auth";
+import {
   apiError,
   bumpExportCount,
   chargeSuccess,
@@ -11,7 +17,6 @@ import {
   ipUsedThisPeriod,
   json,
   loadEntitlement,
-  readGuest,
   recordRate,
   sessionPayload,
   withCookies,
@@ -84,16 +89,12 @@ export async function handleApi(request: Request, env: Env, url: URL): Promise<R
   const path = url.pathname.replace(/\/+$/, "") || "/";
 
   if (path === "/api/session" && method === "GET") return session(request, env);
+  if (path === "/api/auth/google" && method === "GET") return startGoogleAuth(request, env, url);
+  if (path === "/api/auth/google/callback" && method === "GET") return googleAuthCallback(request, env, url);
+  if (path === "/api/logout" && (method === "POST" || method === "GET")) return logout(request, env);
   if (path === "/api/generate" && method === "POST") return generate(request, env);
   if (path === "/api/export" && method === "POST") return exportJob(request, env);
   if (path === "/api/contact" && method === "POST") return contact(request, env);
-  if (path === "/api/login" && method === "POST") {
-    return apiError(
-      501,
-      "auth_not_available",
-      "Optional account sign-in is not live. You can generate, preview, edit, and download a clean PNG as a guest.",
-    );
-  }
 
   const jobAsset = path.match(/^\/api\/jobs\/([^/]+)\/asset$/);
   if (jobAsset && method === "GET") return jobAssetGet(request, env, jobAsset[1]);
@@ -106,7 +107,7 @@ export async function handleApi(request: Request, env: Env, url: URL): Promise<R
 }
 
 async function session(request: Request, env: Env): Promise<Response> {
-  const guest = readGuest(env, request);
+  const guest = await resolveSubject(env, request);
   const ip = await ipHash(env, request);
   const now = nowIso();
   await ensureSubject(env, guest, ip, now);
@@ -115,7 +116,7 @@ async function session(request: Request, env: Env): Promise<Response> {
 }
 
 async function generate(request: Request, env: Env): Promise<Response> {
-  const guest = readGuest(env, request);
+  const guest = await resolveSubject(env, request);
   const ip = await ipHash(env, request);
   const now = nowIso();
   await ensureSubject(env, guest, ip, now);
@@ -320,7 +321,7 @@ async function generate(request: Request, env: Env): Promise<Response> {
 }
 
 async function jobStatus(request: Request, env: Env, jobId: string): Promise<Response> {
-  const guest = readGuest(env, request);
+  const guest = await resolveSubject(env, request);
   const ip = await ipHash(env, request);
   await ensureSubject(env, guest, ip, nowIso());
   const row = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ? AND subject_id = ?`)
@@ -331,7 +332,7 @@ async function jobStatus(request: Request, env: Env, jobId: string): Promise<Res
 }
 
 async function jobAssetGet(request: Request, env: Env, jobId: string): Promise<Response> {
-  const guest = readGuest(env, request);
+  const guest = await resolveSubject(env, request);
   const row = await env.DB.prepare(
     `SELECT output_asset_key, look_id, job_status, expires_at FROM jobs WHERE job_id = ? AND subject_id = ?`,
   )
@@ -363,7 +364,7 @@ async function jobAssetGet(request: Request, env: Env, jobId: string): Promise<R
 }
 
 async function exportJob(request: Request, env: Env): Promise<Response> {
-  const guest = readGuest(env, request);
+  const guest = await resolveSubject(env, request);
   const ip = await ipHash(env, request);
   const now = nowIso();
   await ensureSubject(env, guest, ip, now);
@@ -455,7 +456,7 @@ async function exportJob(request: Request, env: Env): Promise<Response> {
 }
 
 async function exportFileGet(request: Request, env: Env, exportId: string): Promise<Response> {
-  const guest = readGuest(env, request);
+  const guest = await resolveSubject(env, request);
   const row = await env.DB.prepare(
     `SELECT format, asset_key, expires_at, subject_id FROM exports WHERE export_id = ?`,
   )
@@ -482,7 +483,7 @@ async function exportFileGet(request: Request, env: Env, exportId: string): Prom
 }
 
 async function contact(request: Request, env: Env): Promise<Response> {
-  const guest = readGuest(env, request);
+  const guest = await resolveSubject(env, request);
   const ip = await ipHash(env, request);
   const now = nowIso();
   const limit = num(env, "CONTACT_PER_HOUR_LIMIT", 5);

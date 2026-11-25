@@ -37,7 +37,10 @@
       "type": "object",
       "required": [
         "subject_type",
-        "subject_id"
+        "subject_id",
+        "auth_provider",
+        "display_name",
+        "email_hint"
       ],
       "properties": {
         "subject_type": {
@@ -48,6 +51,29 @@
         },
         "subject_id": {
           "type": "string"
+        },
+        "auth_provider": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "google",
+            null
+          ]
+        },
+        "display_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "email_hint": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Masked email ending only; never the full address."
         }
       }
     },

@@ -54,6 +54,9 @@ export const ERROR_CODES = [
   "job_failed",
   "job_not_ready",
   "auth_not_available",
+  "auth_not_configured",
+  "auth_failed",
+  "invalid_oauth_state",
   "internal_error",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -110,6 +113,11 @@ export interface SessionResponse {
   subject: {
     subject_type: SubjectType;
     subject_id: string;
+    /** Present when subject_type is user; otherwise null. */
+    auth_provider: "google" | null;
+    display_name: string | null;
+    /** Masked email ending, e.g. j***@example.com. Never the full address. */
+    email_hint: string | null;
   };
   entitlement: Entitlement;
   /**
@@ -175,6 +183,11 @@ export interface ContactSuccess {
   mailboxes_pending: true;
 }
 
+export interface LogoutSuccess {
+  ok: true;
+  signed_out: true;
+}
+
 export const STUB_LABEL =
   "Non-production stub. This is a workshop starting skin used to wire the tool, not a result from a live generation model.";
 
@@ -201,6 +214,9 @@ export const ENV_VAR_NAMES = [
   "APP_SESSION_COOKIE",
   "APP_IP_HASH_SALT",
   "SESSION_SECRET",
+  "GOOGLE_CLIENT_ID",
+  "GOOGLE_CLIENT_SECRET",
+  "GOOGLE_REDIRECT_URI",
 ] as const;
 
 /**
