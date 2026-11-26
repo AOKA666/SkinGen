@@ -1,9 +1,12 @@
 import { isKnownPage, LEGAL_ALIASES_308, normalizePath } from "../shared/routes";
 import { handleApi } from "./api";
 import { isPreview, type Env } from "./types";
+import { bindJpegDecWasm } from "./jpeg-decode";
 import { bindWebpDecWasm } from "./webp-decode";
+import jpegDecWasm from "./vendor/mozjpeg_dec.wasm";
 import webpDecWasm from "./vendor/webp_dec.wasm";
 
+bindJpegDecWasm(jpegDecWasm);
 bindWebpDecWasm(webpDecWasm);
 
 const SECURITY_HEADERS: Record<string, string> = {

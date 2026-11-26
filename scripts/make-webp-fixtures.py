@@ -29,6 +29,9 @@ small.save(os.path.join(d, "small-still.webp"), "WEBP", quality=80)
 # Match the live still-lossy dimensions that previously failed on the Worker isolate.
 phone = rgb(1192, 1323)
 phone.save(os.path.join(d, "phone-still.webp"), "WEBP", quality=80, lossless=False)
+# Tall still JPEG in the class that exceeded isolate resources with jpeg-js (SOF0 ~1440×2677).
+tall = rgb(1440, 2677)
+tall.save(os.path.join(d, "tall-still.jpeg"), "JPEG", quality=80)
 f1 = Image.new("RGB", (320, 240), (200, 20, 20))
 f2 = Image.new("RGB", (320, 240), (20, 200, 20))
 f1.save(os.path.join(d, "animated.webp"), "WEBP", save_all=True, append_images=[f2], duration=80, loop=0)

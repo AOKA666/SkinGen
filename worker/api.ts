@@ -24,6 +24,7 @@ import {
   sessionPayload,
   withCookies,
 } from "./session";
+import { recoverStaleRunningGenerateJobs } from "./jobs-stale";
 import { backendMode, isPreview, num, type Env } from "./types";
 
 const LOOKS = new Set<string>(PRESET_LOOK_IDS);
@@ -142,6 +143,13 @@ async function previewPrepareReference(request: Request, env: Env): Promise<Resp
 }
 
 export async function handleApi(request: Request, env: Env, url: URL): Promise<Response> {
+  try {
+    await recoverStaleRunningGenerateJobs(env);
+  } catch (err) {
+    const detail = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    console.error("stale generate recovery failed", detail);
+  }
+
   const method = request.method.toUpperCase();
   const path = url.pathname.replace(/\/+$/, "") || "/";
 

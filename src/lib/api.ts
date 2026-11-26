@@ -22,8 +22,16 @@ export class ApiError extends Error {
   }
 }
 
-async function parse<T>(res: Response): Promise<T> {
-  const data = (await res.json()) as unknown;
+export const SERVICE_INTERRUPTED_MESSAGE = "The service was interrupted. Please try again in a moment.";
+
+export async function parse<T>(res: Response): Promise<T> {
+  const text = await res.text();
+  let data: unknown;
+  try {
+    data = JSON.parse(text) as unknown;
+  } catch {
+    throw new ApiError(res.status || 502, "service_interrupted", SERVICE_INTERRUPTED_MESSAGE);
+  }
   const failed = !res.ok || (typeof data === "object" && data !== null && "ok" in data && (data as { ok: boolean }).ok === false);
   if (failed) {
     const err = data as ApiErrorBody;

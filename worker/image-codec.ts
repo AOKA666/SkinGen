@@ -279,6 +279,10 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
   return out;
 }
 
+/**
+ * jpeg-js fallback. Not used on the live Worker upload path (`prepareReference`)
+ * or for model-output JPEG in `decodeGenerated`. Kept for Node tests only.
+ */
 export function decodeJpegToRgba(buf: Uint8Array): RgbaImage {
   const decoded = decodeJpeg(buf, { useTArray: true });
   return { width: decoded.width, height: decoded.height, data: new Uint8Array(decoded.data) };
@@ -323,7 +327,8 @@ export function isAnimatedWebp(buf: Uint8Array): boolean {
 export function decodeImage(buf: Uint8Array): RgbaImage {
   const kind = sniffImage(buf);
   if (kind === "png") return decodePng(buf);
-  if (kind === "jpeg") return decodeJpegToRgba(buf);
+  // User-upload and model JPEGs must use the wasm decoder (`decodeJpegToRgbaWasm`).
+  if (kind === "jpeg") throw new Error("jpeg_use_wasm");
   if (kind === "webp") {
     throw new Error("webp_needs_resize");
   }

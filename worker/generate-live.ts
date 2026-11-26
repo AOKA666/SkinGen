@@ -1,7 +1,6 @@
 import type { GenerateSource, SkinModel } from "../contracts/types";
 import {
   type RgbaImage,
-  decodeImage,
   decodePng,
   encodePng,
   fitInside,
@@ -9,6 +8,7 @@ import {
   resizeNearest,
   tryDecodeImage,
 } from "./image-codec";
+import { JPEG_UNREADABLE_MESSAGE, decodeJpegToRgbaWasm } from "./jpeg-decode";
 import { WEBP_ANIMATED_MESSAGE, WEBP_UNREADABLE_MESSAGE, decodeWebpToRgba } from "./webp-decode";
 import { fromBase64 } from "./png";
 import { imageToSkin, type PackMethod } from "./skin-uv";
@@ -708,6 +708,18 @@ export const WEBP_OLD_INPUT_CAP_MESSAGE =
 
 export async function prepareReference(buf: Uint8Array): Promise<{ bytes: Uint8Array; type: string }> {
   const kind = sniffImage(buf);
+  if (kind === "jpeg") {
+    let rgba: RgbaImage;
+    try {
+      rgba = await decodeJpegToRgbaWasm(buf);
+    } catch (err) {
+      const detail = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+      console.error("jpeg decode failed", detail);
+      throw new Error(JPEG_UNREADABLE_MESSAGE);
+    }
+    const fitted = fitInside(rgba, REF_MAX, REF_MAX, false);
+    return { bytes: encodePng(fitted), type: "image/png" };
+  }
   const decoded = tryDecodeImage(buf);
   if (decoded) {
     const fitted = fitInside(decoded, REF_MAX, REF_MAX, false);
@@ -847,14 +859,15 @@ async function runPreferredModel(
   return { raw, model_id: WORKERS_AI_IMAGE_MODEL };
 }
 
-function decodeGenerated(bytes: Uint8Array): RgbaImage {
+async function decodeGenerated(bytes: Uint8Array): Promise<RgbaImage> {
   const kind = sniffImage(bytes);
-  if (kind === "png" || kind === "jpeg") return decodeImage(bytes);
-  // Some model bindings return raw PNG without a sniffed prefix issue; try PNG then JPEG.
+  if (kind === "png") return decodePng(bytes);
+  if (kind === "jpeg") return decodeJpegToRgbaWasm(bytes);
+  // Some model bindings return raw PNG without a sniffed prefix issue; try PNG then JPEG wasm.
   try {
     return decodePng(bytes);
   } catch {
-    return decodeImage(bytes);
+    return decodeJpegToRgbaWasm(bytes);
   }
 }
 
@@ -937,7 +950,7 @@ export async function generateLiveSkin(env: Env, input: LiveGenerateInput): Prom
     modelId = ran.model_id;
   }
 
-  const generated = decodeGenerated(raw);
+  const generated = await decodeGenerated(raw);
   // Compatible text/image (and Flux text, or Flux fallback from compatible) pack onto official islands.
   // Flux-only image/remix may still accept a real UV atlas when the output looks official.
   const converted = imageToSkin(generated, input.model, template64, { preferPack });

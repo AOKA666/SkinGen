@@ -343,6 +343,7 @@ function buildWebpFixtures(): {
   smallWebp: Uint8Array;
   largePng: Uint8Array;
   largeJpeg: Uint8Array;
+  tallJpeg: Uint8Array;
   animatedWebp: Uint8Array;
   garbageWebp: Uint8Array;
 } {
@@ -363,6 +364,7 @@ function buildWebpFixtures(): {
     smallWebp: new Uint8Array(readFileSync(join(WEB_P_FIXTURE_DIR, "small-still.webp"))),
     largePng: new Uint8Array(readFileSync(join(WEB_P_FIXTURE_DIR, "large.png"))),
     largeJpeg: new Uint8Array(readFileSync(join(WEB_P_FIXTURE_DIR, "large.jpeg"))),
+    tallJpeg: new Uint8Array(readFileSync(join(WEB_P_FIXTURE_DIR, "tall-still.jpeg"))),
     animatedWebp: new Uint8Array(readFileSync(join(WEB_P_FIXTURE_DIR, "animated.webp"))),
     garbageWebp: garbage,
   };
@@ -463,9 +465,34 @@ test("Worker webp init source does not construct WebAssembly.Module or Instance"
   const { dirname, join } = await import("node:path");
   const { fileURLToPath } = await import("node:url");
   const workerDir = join(dirname(fileURLToPath(import.meta.url)), "../worker");
-  for (const name of ["webp-decode.ts", "index.ts", "generate-live.ts"]) {
+  for (const name of ["webp-decode.ts", "jpeg-decode.ts", "index.ts", "generate-live.ts"]) {
     const src = readFileSync(join(workerDir, name), "utf8");
     assert.doesNotMatch(src, /new\s+WebAssembly\.Module\s*\(/);
     assert.doesNotMatch(src, /new\s+WebAssembly\.Instance\s*\(/);
   }
+});
+
+
+test("1440x2677-class JPEG is decoded with wasm, fitted to REF_MAX, and re-encoded as PNG", async () => {
+  const fixtures = buildWebpFixtures();
+  assert.equal(sniffImage(fixtures.tallJpeg), "jpeg");
+  assert.ok(fixtures.tallJpeg.byteLength < 8_388_608);
+  assert.ok(fixtures.tallJpeg.byteLength > 100_000);
+  const out = await prepareReference(fixtures.tallJpeg);
+  assert.equal(out.type, "image/png");
+  const png = decodePng(out.bytes);
+  const expected = fittedSize(1440, 2677);
+  assert.equal(expected.height, REF_MAX);
+  assert.equal(png.width, expected.width);
+  assert.equal(png.height, expected.height);
+  assert.ok(png.width <= REF_MAX && png.height <= REF_MAX);
+  const i = (8 * png.width + 8) * 4;
+  assert.ok(png.data[i] > 180 && png.data[i + 1] < 80 && png.data[i + 2] < 80, `tall jpeg marker was ${[png.data[i], png.data[i + 1], png.data[i + 2]]}`);
+});
+
+test("tryDecodeImage does not use jpeg-js for JPEG uploads", async () => {
+  const { tryDecodeImage } = await import("../worker/image-codec.ts");
+  const fixtures = buildWebpFixtures();
+  assert.equal(tryDecodeImage(fixtures.tallJpeg), null);
+  assert.equal(tryDecodeImage(fixtures.largeJpeg), null);
 });
