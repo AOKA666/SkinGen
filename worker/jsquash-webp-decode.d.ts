@@ -1,6 +1,6 @@
 declare module "@jsquash/webp/decode" {
   export function init(
-    module?: WebAssembly.Module,
+    module?: WebAssembly.Module | Record<string, unknown>,
     moduleOptionOverrides?: Record<string, unknown>,
   ): Promise<void>;
   export default function decode(buffer: ArrayBuffer): Promise<{

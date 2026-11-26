@@ -1,6 +1,7 @@
 import { PRESET_LOOK_IDS, STUB_LABEL, type GenerateSource, type Job, type SkinModel } from "../contracts/types";
 import { buildMcpack } from "./mcpack";
-import { generateLiveSkin, userFacingGenerateError } from "./generate-live";
+import { generateLiveSkin, prepareReference, userFacingGenerateError } from "./generate-live";
+import { decodePng } from "./image-codec";
 import { fromBase64, isPng, readPngSize, sniffImage } from "./png";
 import {
   googleAuthCallback,
@@ -23,7 +24,7 @@ import {
   sessionPayload,
   withCookies,
 } from "./session";
-import { backendMode, num, type Env } from "./types";
+import { backendMode, isPreview, num, type Env } from "./types";
 
 const LOOKS = new Set<string>(PRESET_LOOK_IDS);
 
@@ -95,6 +96,51 @@ async function getObject(env: Env, key: string): Promise<Uint8Array | null> {
   return new Uint8Array(await obj.arrayBuffer());
 }
 
+/** Preview-only hook: run prepareReference without creating a generate job or incrementing the hour cap. */
+async function previewPrepareReference(request: Request, env: Env): Promise<Response> {
+  if (!isPreview(env)) return apiError(404, "not_found", "Unknown API route.");
+  const max = num(env, "MAX_UPLOAD_BYTES", 8388608);
+  const contentType = (request.headers.get("content-type") || "").toLowerCase();
+  let bytes: Uint8Array;
+  if (contentType.includes("multipart/form-data")) {
+    const form = await request.formData();
+    const file = form.get("image") ?? form.get("file");
+    if (!(file instanceof Blob)) {
+      return apiError(400, "invalid_input", "Attach a still image as the image field.");
+    }
+    if (file.size > max) {
+      return apiError(400, "payload_too_large", "This file is larger than the current upload cap.", {
+        max_upload_bytes: max,
+      });
+    }
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } else {
+    const raw = new Uint8Array(await request.arrayBuffer());
+    if (raw.byteLength > max) {
+      return apiError(400, "payload_too_large", "This file is larger than the current upload cap.", {
+        max_upload_bytes: max,
+      });
+    }
+    bytes = raw;
+  }
+  if (bytes.byteLength < 12) return apiError(400, "invalid_input", "The image body is empty.");
+  try {
+    const prepared = await prepareReference(bytes);
+    const png = decodePng(prepared.bytes);
+    return json({
+      ok: true,
+      type: prepared.type,
+      width: png.width,
+      height: png.height,
+      byte_length: prepared.bytes.byteLength,
+      charged: false,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "The image could not be prepared.";
+    return apiError(400, "invalid_input", message);
+  }
+}
+
 export async function handleApi(request: Request, env: Env, url: URL): Promise<Response> {
   const method = request.method.toUpperCase();
   const path = url.pathname.replace(/\/+$/, "") || "/";
@@ -103,6 +149,10 @@ export async function handleApi(request: Request, env: Env, url: URL): Promise<R
   if (path === "/api/auth/google" && method === "GET") return startGoogleAuth(request, env, url);
   if (path === "/api/auth/google/callback" && method === "GET") return googleAuthCallback(request, env, url);
   if (path === "/api/logout" && (method === "POST" || method === "GET")) return logout(request, env);
+  // Preview-only, uncharged decode/resize probe. No session, no recordRate, no job, no R2 write.
+  if (path === "/api/preview/prepare-reference" && method === "POST") {
+    return previewPrepareReference(request, env);
+  }
   if (path === "/api/generate" && method === "POST") return generate(request, env);
   if (path === "/api/export" && method === "POST") return exportJob(request, env);
   if (path === "/api/contact" && method === "POST") return contact(request, env);

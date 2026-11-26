@@ -720,7 +720,9 @@ export async function prepareReference(buf: Uint8Array): Promise<{ bytes: Uint8A
     let rgba: RgbaImage;
     try {
       rgba = await decodeWebpToRgba(buf);
-    } catch {
+    } catch (err) {
+      const detail = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+      console.error("webp decode failed", detail);
       throw new Error(WEBP_UNREADABLE_MESSAGE);
     }
     const fitted = fitInside(rgba, REF_MAX, REF_MAX, false);

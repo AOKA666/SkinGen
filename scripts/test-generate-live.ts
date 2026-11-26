@@ -339,6 +339,7 @@ const WEB_P_FIXTURE_DIR = join(tmpdir(), "skingen-webp-fixtures-2026-11-26");
 
 function buildWebpFixtures(): {
   largeWebp: Uint8Array;
+  phoneWebp: Uint8Array;
   smallWebp: Uint8Array;
   largePng: Uint8Array;
   largeJpeg: Uint8Array;
@@ -358,6 +359,7 @@ function buildWebpFixtures(): {
   garbage.set(new TextEncoder().encode("WEBPVP8 "), 8);
   return {
     largeWebp: new Uint8Array(readFileSync(join(WEB_P_FIXTURE_DIR, "large-still.webp"))),
+    phoneWebp: new Uint8Array(readFileSync(join(WEB_P_FIXTURE_DIR, "phone-still.webp"))),
     smallWebp: new Uint8Array(readFileSync(join(WEB_P_FIXTURE_DIR, "small-still.webp"))),
     largePng: new Uint8Array(readFileSync(join(WEB_P_FIXTURE_DIR, "large.png"))),
     largeJpeg: new Uint8Array(readFileSync(join(WEB_P_FIXTURE_DIR, "large.jpeg"))),
@@ -434,4 +436,36 @@ test("animated and undecodable WebP fail with an honest message, not the old cap
     assert.notEqual(err.message, WEBP_OLD_INPUT_CAP_MESSAGE);
     return true;
   });
+});
+
+
+test("synthetic still VP8 at 1192x1323 shrinks to REF_MAX on the long side and encodes PNG", async () => {
+  const fixtures = buildWebpFixtures();
+  assert.equal(sniffImage(fixtures.phoneWebp), "webp");
+  const fourcc = String.fromCharCode(...fixtures.phoneWebp.subarray(12, 16));
+  assert.equal(fourcc, "VP8 ");
+  assert.equal(isAnimatedWebp(fixtures.phoneWebp), false);
+  assert.ok(fixtures.phoneWebp.byteLength < 8_388_608);
+  const out = await prepareReference(fixtures.phoneWebp);
+  assert.equal(out.type, "image/png");
+  const png = decodePng(out.bytes);
+  const expected = fittedSize(1192, 1323);
+  assert.equal(expected.height, REF_MAX);
+  assert.equal(png.width, expected.width);
+  assert.equal(png.height, expected.height);
+  assert.ok(png.width <= REF_MAX && png.height <= REF_MAX);
+  const i = (8 * png.width + 8) * 4;
+  assert.ok(png.data[i] > 180 && png.data[i + 1] < 80 && png.data[i + 2] < 80, `phone marker was ${[png.data[i], png.data[i + 1], png.data[i + 2]]}`);
+});
+
+test("Worker webp init source does not construct WebAssembly.Module or Instance", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { dirname, join } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const workerDir = join(dirname(fileURLToPath(import.meta.url)), "../worker");
+  for (const name of ["webp-decode.ts", "index.ts", "generate-live.ts"]) {
+    const src = readFileSync(join(workerDir, name), "utf8");
+    assert.doesNotMatch(src, /new\s+WebAssembly\.Module\s*\(/);
+    assert.doesNotMatch(src, /new\s+WebAssembly\.Instance\s*\(/);
+  }
 });

@@ -1,32 +1,83 @@
 import decodeWebp, { init as initWebpDecode } from "@jsquash/webp/decode";
 import type { RgbaImage } from "./image-codec";
-import { WEBP_DEC_WASM_BASE64 } from "./vendor/webp_dec_wasm";
 
 export const WEBP_ANIMATED_MESSAGE = "This WebP is animated. Upload a still PNG, JPEG, or WebP.";
 export const WEBP_UNREADABLE_MESSAGE = "This WebP image could not be read. Try a still PNG, JPEG, or WebP.";
 
-let initPromise: Promise<void> | null = null;
+/** Wrangler binds `worker/vendor/webp_dec.wasm` as a CompiledWasm module. Set from the Worker entry. */
+let boundWasmModule: WebAssembly.Module | undefined;
 
-function base64ToBytes(b64: string): Uint8Array {
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
+export function bindWebpDecWasm(mod: WebAssembly.Module): void {
+  boundWasmModule = mod;
 }
+
+let initPromise: Promise<void> | null = null;
 
 function asArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
 
-/** Compile the embedded @jsquash/webp 1.5.0 decoder wasm and init its glue. Safe in Workers and in Node tests. */
+async function resolveWasmSource(): Promise<WebAssembly.Module | ArrayBuffer> {
+  if (boundWasmModule) return boundWasmModule;
+  // Node tests only. The live Worker binds a wrangler CompiledWasm module from index.ts
+  // and never takes this branch. Typed `node:fs` imports are unavailable in the Worker tsconfig.
+  const dynamicImport = new Function("spec", "return import(spec)") as (spec: string) => Promise<{
+    readFileSync?: (path: string) => Uint8Array;
+    fileURLToPath?: (url: URL | string) => string;
+  }>;
+  const metaUrl = (import.meta as { url?: string }).url;
+  if (!metaUrl) throw new Error("WebP decoder wasm module is not bound");
+  const fs = await dynamicImport("node:fs");
+  const urlMod = await dynamicImport("node:url");
+  if (!fs.readFileSync || !urlMod.fileURLToPath) {
+    throw new Error("WebP decoder wasm module is not bound");
+  }
+  const path = urlMod.fileURLToPath(new URL("./vendor/webp_dec.wasm", metaUrl));
+  return asArrayBuffer(new Uint8Array(fs.readFileSync(path)));
+}
+
+async function instantiateDecoder(
+  source: WebAssembly.Module | ArrayBuffer,
+  imports: WebAssembly.Imports,
+): Promise<WebAssembly.Instance> {
+  const instantiate = WebAssembly.instantiate as unknown as (
+    src: WebAssembly.Module | BufferSource,
+    importObject?: WebAssembly.Imports,
+  ) => Promise<WebAssembly.Instance | { instance: WebAssembly.Instance }>;
+  const result = await instantiate(source, imports);
+  if (result instanceof WebAssembly.Instance) return result;
+  if (result && typeof result === "object" && "instance" in result) {
+    return (result as { instance: WebAssembly.Instance }).instance;
+  }
+  throw new Error("WebAssembly.instantiate did not return an instance");
+}
+
+/**
+ * Init via jsquash `init(options)` with a custom `instantiateWasm` that only calls
+ * `WebAssembly.instantiate` (async). This avoids jsquash's default
+ * default Instance constructor path, which is not safe on the Worker isolate.
+ * Do not compile wasm from embedded base64 with the Module constructor at request time.
+ */
 export async function initWebpDecoder(): Promise<void> {
   if (!initPromise) {
     initPromise = (async () => {
-      // Workers typings expose Module as abstract (no constructor / compile).
-      // The runtime still accepts a compiled module from the standard constructor.
-      const WasmModule = WebAssembly.Module as unknown as new (bytes: BufferSource) => WebAssembly.Module;
-      const wasmModule = new WasmModule(asArrayBuffer(base64ToBytes(WEBP_DEC_WASM_BASE64)));
-      await initWebpDecode(wasmModule);
+      let instantiated: Promise<void> | undefined;
+      await initWebpDecode({
+        instantiateWasm(
+          imports: WebAssembly.Imports,
+          onSuccess: (instance: WebAssembly.Instance) => void,
+        ) {
+          instantiated = (async () => {
+            const instance = await instantiateDecoder(await resolveWasmSource(), imports);
+            onSuccess(instance);
+          })();
+          return {};
+        },
+      } as Record<string, unknown>);
+      if (!instantiated) {
+        throw new Error("WebP decoder wasm instantiateWasm was not invoked");
+      }
+      await instantiated;
     })();
   }
   try {
