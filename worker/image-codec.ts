@@ -311,6 +311,15 @@ export function readWebpSize(buf: Uint8Array): { width: number; height: number }
   return null;
 }
 
+/** VP8X feature byte: Animation is bit 1 (0x02) of the first flags byte at offset 20. */
+export function isAnimatedWebp(buf: Uint8Array): boolean {
+  if (sniffImage(buf) !== "webp" || buf.length < 21) return false;
+  const four = (o: number) => String.fromCharCode(buf[o], buf[o + 1], buf[o + 2], buf[o + 3]);
+  if (four(0) !== "RIFF" || four(8) !== "WEBP") return false;
+  if (four(12) !== "VP8X") return false;
+  return (buf[20] & 0x02) !== 0;
+}
+
 export function decodeImage(buf: Uint8Array): RgbaImage {
   const kind = sniffImage(buf);
   if (kind === "png") return decodePng(buf);

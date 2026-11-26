@@ -5,10 +5,11 @@ import {
   decodePng,
   encodePng,
   fitInside,
-  readWebpSize,
+  isAnimatedWebp,
   resizeNearest,
   tryDecodeImage,
 } from "./image-codec";
+import { WEBP_ANIMATED_MESSAGE, WEBP_UNREADABLE_MESSAGE, decodeWebpToRgba } from "./webp-decode";
 import { fromBase64 } from "./png";
 import { imageToSkin, type PackMethod } from "./skin-uv";
 import { sniffImage } from "./png";
@@ -21,7 +22,7 @@ export const WORKERS_AI_IMAGE_MODEL = "@cf/black-forest-labs/flux-2-klein-4b";
 export const WORKERS_AI_IMAGE_MODEL_9B = "@cf/black-forest-labs/flux-2-klein-9b";
 
 /** Model input images must be smaller than 512×512. Stay safely under that cap. */
-const REF_MAX = 448;
+export const REF_MAX = 448;
 const TEMPLATE_SIZE = 256;
 const OUT_SIZE = 512;
 
@@ -702,7 +703,10 @@ async function loadTemplateImage(bytes: Uint8Array, size: number): Promise<Uint8
   return encodePng(scaled);
 }
 
-function prepareReference(buf: Uint8Array): { bytes: Uint8Array; type: string } {
+export const WEBP_OLD_INPUT_CAP_MESSAGE =
+  "This WebP image is larger than the model input cap. Try a PNG or JPEG, or a smaller WebP.";
+
+export async function prepareReference(buf: Uint8Array): Promise<{ bytes: Uint8Array; type: string }> {
   const kind = sniffImage(buf);
   const decoded = tryDecodeImage(buf);
   if (decoded) {
@@ -710,11 +714,17 @@ function prepareReference(buf: Uint8Array): { bytes: Uint8Array; type: string } 
     return { bytes: encodePng(fitted), type: "image/png" };
   }
   if (kind === "webp") {
-    const size = readWebpSize(buf);
-    if (size && size.width < 512 && size.height < 512) {
-      return { bytes: buf, type: "image/webp" };
+    if (isAnimatedWebp(buf)) {
+      throw new Error(WEBP_ANIMATED_MESSAGE);
     }
-    throw new Error("This WebP image is larger than the model input cap. Try a PNG or JPEG, or a smaller WebP.");
+    let rgba: RgbaImage;
+    try {
+      rgba = await decodeWebpToRgba(buf);
+    } catch {
+      throw new Error(WEBP_UNREADABLE_MESSAGE);
+    }
+    const fitted = fitInside(rgba, REF_MAX, REF_MAX, false);
+    return { bytes: encodePng(fitted), type: "image/png" };
   }
   throw new Error("Choose a PNG, JPEG, or WebP image that can be read.");
 }
@@ -866,7 +876,7 @@ export async function generateLiveSkin(env: Env, input: LiveGenerateInput): Prom
   }
   if (input.source === "image") {
     if (!input.upload) throw new Error("Choose a supported image before you generate.");
-    preparedImage = prepareReference(input.upload);
+    preparedImage = await prepareReference(input.upload);
   }
   // Flux-only image/remix still send a UV template plus the user/workshop image.
   if (provider !== "compatible") {

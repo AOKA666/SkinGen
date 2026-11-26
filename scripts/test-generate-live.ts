@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Env } from "../worker/types.ts";
 import { backendMode, hasOpenAiImage, hasWorkersAi } from "../worker/types.ts";
-import { encodePng, type RgbaImage } from "../worker/image-codec.ts";
+import { decodePng, encodePng, isAnimatedWebp, type RgbaImage } from "../worker/image-codec.ts";
+import { sniffImage } from "../worker/png.ts";
+import { WEBP_ANIMATED_MESSAGE, WEBP_UNREADABLE_MESSAGE } from "../worker/webp-decode.ts";
 import {
   COMPAT_IMAGE_QUALITY,
   COMPAT_IMAGE_SIZE,
@@ -10,6 +12,9 @@ import {
   DEFAULT_IMAGE_BASE_URL,
   DEFAULT_IMAGE_MODEL,
   IMAGE_REMIX_UNAVAILABLE,
+  REF_MAX,
+  WEBP_OLD_INPUT_CAP_MESSAGE,
+  prepareReference,
   assertSafeHttpsImageUrl,
   buildCompatibleEditsFields,
   buildCompatibleGenerationsBody,
@@ -321,4 +326,112 @@ test("compatible remix stays unavailable; text still uses /images/generations", 
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+import { mkdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const WEB_P_FIXTURE_DIR = join(tmpdir(), "skingen-webp-fixtures-2026-11-26");
+
+function buildWebpFixtures(): {
+  largeWebp: Uint8Array;
+  smallWebp: Uint8Array;
+  largePng: Uint8Array;
+  largeJpeg: Uint8Array;
+  animatedWebp: Uint8Array;
+  garbageWebp: Uint8Array;
+} {
+  mkdirSync(WEB_P_FIXTURE_DIR, { recursive: true });
+  const script = join(dirname(fileURLToPath(import.meta.url)), "make-webp-fixtures.py");
+  const run = spawnSync("python3", [script, WEB_P_FIXTURE_DIR], { encoding: "utf8" });
+  if (run.status !== 0) {
+    throw new Error(`fixture script failed: ${run.stderr || run.stdout}`);
+  }
+  // RIFF/WEBP sniffable but not a decodable still image.
+  const garbage = new Uint8Array(64);
+  garbage.set(new TextEncoder().encode("RIFF"), 0);
+  garbage[4] = 56;
+  garbage.set(new TextEncoder().encode("WEBPVP8 "), 8);
+  return {
+    largeWebp: new Uint8Array(readFileSync(join(WEB_P_FIXTURE_DIR, "large-still.webp"))),
+    smallWebp: new Uint8Array(readFileSync(join(WEB_P_FIXTURE_DIR, "small-still.webp"))),
+    largePng: new Uint8Array(readFileSync(join(WEB_P_FIXTURE_DIR, "large.png"))),
+    largeJpeg: new Uint8Array(readFileSync(join(WEB_P_FIXTURE_DIR, "large.jpeg"))),
+    animatedWebp: new Uint8Array(readFileSync(join(WEB_P_FIXTURE_DIR, "animated.webp"))),
+    garbageWebp: garbage,
+  };
+}
+
+function fittedSize(width: number, height: number): { width: number; height: number } {
+  const scale = Math.min(1, REF_MAX / width, REF_MAX / height);
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+test("WebP wider than 512px is decoded, fitted to REF_MAX, and re-encoded as PNG", async () => {
+  const fixtures = buildWebpFixtures();
+  assert.equal(sniffImage(fixtures.largeWebp), "webp");
+  assert.ok(fixtures.largeWebp.byteLength < 8_388_608, "fixture stays under the 8MB upload cap");
+  assert.ok(fixtures.largeWebp.byteLength > 20_000);
+  const out = await prepareReference(fixtures.largeWebp);
+  assert.equal(out.type, "image/png");
+  const png = decodePng(out.bytes);
+  const expected = fittedSize(1024, 768);
+  assert.equal(png.width, expected.width);
+  assert.equal(png.height, expected.height);
+  assert.ok(png.width <= REF_MAX && png.height <= REF_MAX);
+  assert.ok(png.width < 512 && png.height < 512);
+  const at = (img: typeof png, x: number, y: number) => img.data.subarray((y * img.width + x) * 4, (y * img.width + x) * 4 + 3);
+  const marker = at(png, 8, 8);
+  assert.ok(marker[0] > 180 && marker[1] < 80 && marker[2] < 80, `marker was ${[...marker]}`);
+});
+
+test("already-small WebP is still decoded and re-encoded as PNG without the old cap error", async () => {
+  const fixtures = buildWebpFixtures();
+  const out = await prepareReference(fixtures.smallWebp);
+  assert.equal(out.type, "image/png");
+  const png = decodePng(out.bytes);
+  assert.equal(png.width, 200);
+  assert.equal(png.height, 180);
+  const i = (8 * png.width + 8) * 4;
+  assert.ok(png.data[i] > 180 && png.data[i + 1] < 80 && png.data[i + 2] < 80, `small marker was ${[png.data[i], png.data[i + 1], png.data[i + 2]]}`);
+});
+
+test("PNG and JPEG still fit to REF_MAX and re-encode as PNG", async () => {
+  const fixtures = buildWebpFixtures();
+  const expected = fittedSize(1024, 768);
+  const pngOut = await prepareReference(fixtures.largePng);
+  assert.equal(pngOut.type, "image/png");
+  const fromPng = decodePng(pngOut.bytes);
+  assert.equal(fromPng.width, expected.width);
+  assert.equal(fromPng.height, expected.height);
+  const jpegOut = await prepareReference(fixtures.largeJpeg);
+  assert.equal(jpegOut.type, "image/png");
+  const fromJpeg = decodePng(jpegOut.bytes);
+  assert.equal(fromJpeg.width, expected.width);
+  assert.equal(fromJpeg.height, expected.height);
+});
+
+test("animated and undecodable WebP fail with an honest message, not the old cap wording", async () => {
+  const fixtures = buildWebpFixtures();
+  assert.equal(isAnimatedWebp(fixtures.animatedWebp), true);
+  assert.equal(isAnimatedWebp(fixtures.largeWebp), false);
+  assert.equal(isAnimatedWebp(fixtures.smallWebp), false);
+  await assert.rejects(() => prepareReference(fixtures.animatedWebp), (err: unknown) => {
+    assert.ok(err instanceof Error);
+    assert.equal(err.message, WEBP_ANIMATED_MESSAGE);
+    assert.ok(!err.message.includes("model input cap"));
+    assert.notEqual(err.message, WEBP_OLD_INPUT_CAP_MESSAGE);
+    return true;
+  });
+  await assert.rejects(() => prepareReference(fixtures.garbageWebp), (err: unknown) => {
+    assert.ok(err instanceof Error);
+    assert.equal(err.message, WEBP_UNREADABLE_MESSAGE);
+    assert.ok(!err.message.includes("model input cap"));
+    assert.notEqual(err.message, WEBP_OLD_INPUT_CAP_MESSAGE);
+    return true;
+  });
 });
