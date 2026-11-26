@@ -3,6 +3,7 @@ import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import test from "node:test";
 import { decodePng, encodePng, resizeNearest, type RgbaImage } from "../worker/image-codec.ts";
 import {
+  PackingFailure,
   clearHatOverlayOverInnerFace,
   convertModelImageToSkin,
   looksLikeOfficialUv,
@@ -322,17 +323,15 @@ test("front-view character on a 512 canvas packs to a wearable UV, not a sliced 
   void body;
 });
 
-test("preferPack skips official-UV acceptance", () => {
+test("preferPack still accepts a real official UV atlas", () => {
   const miner = load("remix/remix-pit-miner-64.png");
   const up = resizeNearest(miner, 512, 512);
+  assert.equal(looksLikeOfficialUv(up, "classic"), true);
   assert.equal(convertModelImageToSkin(up, "classic").method, "uv");
-  let method = "threw";
-  try {
-    method = convertModelImageToSkin(up, "classic", null, { preferPack: true }).method;
-  } catch (err) {
-    assert.ok(err instanceof Error && /wearable 64/.test(err.message));
-  }
-  assert.notEqual(method, "uv");
+  const accepted = convertModelImageToSkin(up, "classic", null, { preferPack: true });
+  assert.equal(accepted.method, "uv");
+  assert.equal(skinLooksWearable(accepted.skin, "classic"), true);
+  assert.equal(secondFaceOnTorso(accepted.skin), false);
 });
 
 test("a copied face on the torso is rejected as an official UV", () => {
@@ -504,4 +503,59 @@ test("a red hat still sits on overlay top without masking the face", () => {
   const comp = compositeHeadFront(packed);
   assert.ok(countSkinTone(comp, 0, 0, 8, 8) >= 6, "red-hat composite still shows the tan face");
   save("red-hat-overlay-face-composite-x16.png", compositeHeadFront(packed, 16));
+});
+
+test("a close-up bust on a light canvas packs onto the head island instead of throwing", () => {
+  const character = makeFrontCharacter();
+  const bust: RgbaImage = { width: 16, height: 16, data: new Uint8Array(16 * 16 * 4) };
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const si = (y * 16 + x) * 4;
+      const di = (y * 16 + x) * 4;
+      bust.data.set(character.data.subarray(si, si + 4), di);
+    }
+  }
+  const canvas = pasteOnCanvas(resizeNearest(bust, 160, 160), 512);
+  assert.equal(looksLikeOfficialUv(canvas, "classic"), false, "bust must not look like an official UV");
+  const converted = convertModelImageToSkin(canvas, "classic", null, { preferPack: true });
+  assert.equal(converted.method, "packed");
+  assert.equal(skinLooksWearable(converted.skin, "classic"), true);
+  assert.equal(secondFaceOnTorso(converted.skin), false);
+  const headTone = countSkinTone(converted.skin, 8, 8, 8, 8);
+  assert.ok(headTone >= 6, `face should land on the head island, got ${headTone} skin-tone pixels`);
+  // Eyes belong on the head, not the shirt.
+  let shirtDark = 0;
+  for (let y = 24; y < 32; y++) {
+    for (let x = 20; x < 28; x++) {
+      const i = (y * 64 + x) * 4;
+      if (converted.skin.data[i + 3] > 16 && converted.skin.data[i] < 50 && converted.skin.data[i + 1] < 40) shirtDark++;
+    }
+  }
+  assert.ok(shirtDark < 8, `unexpected dark eye-like pixels on the shirt: ${shirtDark}`);
+  save("bust-on-light-packed.png", converted.skin);
+});
+
+test("a flat color square is still not a wearable skin", () => {
+  const flat: RgbaImage = { width: 128, height: 128, data: new Uint8Array(128 * 128 * 4) };
+  for (let i = 0; i < 128 * 128; i++) {
+    flat.data[i * 4] = 180;
+    flat.data[i * 4 + 1] = 180;
+    flat.data[i * 4 + 2] = 180;
+    flat.data[i * 4 + 3] = 255;
+  }
+  assert.equal(looksLikeOfficialUv(flat, "classic"), false);
+  try {
+    convertModelImageToSkin(flat, "classic", null, { preferPack: true });
+    assert.fail("expected PackingFailure");
+  } catch (err) {
+    assert.ok(err instanceof PackingFailure);
+    assert.match(err.message, /wearable 64/);
+    assert.equal(err.diagnostics.preferPack, true);
+    assert.equal(err.diagnostics.looksLikeOfficialUv, false);
+    assert.equal(err.diagnostics.generated_width, 128);
+    assert.equal(err.diagnostics.generated_height, 128);
+    assert.equal(err.diagnostics.packed_wearable.wearable, false);
+    assert.ok(err.generatedPng.byteLength > 0);
+    assert.ok(err.packedPng.byteLength > 0);
+  }
 });

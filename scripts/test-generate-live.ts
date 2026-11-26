@@ -30,9 +30,11 @@ import {
   isOpenAiVerificationOrAuth,
   isTransientOpenAiFailure,
   normalizeCompatibleApiKey,
+  persistFailedModelOutput,
   referenceFilename,
   selectImageProvider,
 } from "../worker/generate-live.ts";
+import { PackingFailure, convertModelImageToSkin } from "../worker/skin-uv.ts";
 
 function envOf(partial: Record<string, unknown> = {}): Env {
   return { ASSETS: {}, DB: {}, ...partial } as Env;
@@ -200,6 +202,8 @@ test("edits URL, multipart fields, and image prompt match the documented compati
   assert.doesNotMatch(emptyPrompt, /Reference image 0/);
   assert.doesNotMatch(emptyPrompt, /unfolded game texture map/i);
   assert.match(emptyPrompt, /Classic 4-pixel-wide sleeves/);
+  assert.match(emptyPrompt, /head-and-shoulders|complete body/i);
+  assert.match(emptyPrompt, /selfie|close-up/i);
   const withNote = buildCompatibleImagePrompt({ model: "slim", prompt: "a red scarf" });
   assert.match(withNote, /Character note from the user: a red scarf/);
   assert.match(withNote, /Slim 3-pixel-wide sleeves/);
@@ -495,4 +499,43 @@ test("tryDecodeImage does not use jpeg-js for JPEG uploads", async () => {
   const fixtures = buildWebpFixtures();
   assert.equal(tryDecodeImage(fixtures.tallJpeg), null);
   assert.equal(tryDecodeImage(fixtures.largeJpeg), null);
+});
+
+test("persistFailedModelOutput writes model output under the job id, not an upload key", async () => {
+  const stored = new Map<string, Uint8Array>();
+  const bucket = {
+    put: async (key: string, data: Uint8Array) => {
+      stored.set(key, data instanceof Uint8Array ? data : new Uint8Array(data as ArrayBuffer));
+    },
+  } as unknown as R2Bucket;
+  const jobId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+  const flat: RgbaImage = { width: 64, height: 64, data: new Uint8Array(64 * 64 * 4) };
+  for (let i = 0; i < 64 * 64; i++) {
+    flat.data[i * 4] = 180;
+    flat.data[i * 4 + 1] = 180;
+    flat.data[i * 4 + 2] = 180;
+    flat.data[i * 4 + 3] = 255;
+  }
+  let thrown: unknown;
+  try {
+    convertModelImageToSkin(flat, "classic", null, { preferPack: true });
+  } catch (err) {
+    thrown = err;
+  }
+  assert.ok(thrown instanceof PackingFailure);
+  await persistFailedModelOutput(bucket, jobId, flat, thrown);
+  assert.equal(stored.has(`failed-generated/${jobId}.png`), true);
+  assert.equal(stored.has(`failed-generated/${jobId}-packed.png`), true);
+  assert.equal([...stored.keys()].some((k) => k.startsWith("uploads/")), false);
+  assert.equal([...stored.keys()].every((k) => k.startsWith("failed-generated/")), true);
+
+  const ignored = new Map<string, Uint8Array>();
+  const ignoredBucket = {
+    put: async (key: string, data: Uint8Array) => {
+      ignored.set(key, data);
+    },
+  } as unknown as R2Bucket;
+  await persistFailedModelOutput(ignoredBucket, "not-a-job-id", flat, thrown);
+  await persistFailedModelOutput(ignoredBucket, undefined, flat, thrown);
+  assert.equal(ignored.size, 0);
 });

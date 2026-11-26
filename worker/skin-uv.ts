@@ -608,14 +608,38 @@ function resizeSprite(src: RgbaImage, tw: number, th: number): RgbaImage {
   return resizeArea(src, tw, th);
 }
 
+function placeBustInSprite(src: RgbaImage, boxW: number, boxH: number): RgbaImage {
+  // Fit the bust to the box width and park it at the top so the face lands on
+  // the head island. Extending the last row downward fills the legs; a uniform
+  // stretch would paint the face onto the torso.
+  const scale = boxW / Math.max(1, src.width);
+  const th = Math.max(1, Math.min(boxH, Math.round(src.height * scale)));
+  const fitted = resizeSprite(src, boxW, th);
+  const data = new Uint8Array(boxW * boxH * 4);
+  for (let y = 0; y < th; y++) {
+    data.set(fitted.data.subarray(y * boxW * 4, (y + 1) * boxW * 4), y * boxW * 4);
+  }
+  if (th < boxH) {
+    const last = fitted.data.subarray((th - 1) * boxW * 4, th * boxW * 4);
+    for (let y = th; y < boxH; y++) data.set(last, y * boxW * 4);
+  }
+  return { width: boxW, height: boxH, data };
+}
+
 function placeInBox(src: RgbaImage, boxW: number, boxH: number, alignBottom: boolean): RgbaImage {
   const aspectSrc = src.height / Math.max(1, src.width);
   const aspectBox = boxH / Math.max(1, boxW);
   // Close to 16:32: stretch to fill so empty rows do not shift the head/torso/leg slices.
   // A slightly squat crop (e.g. 16×28 after trimming) must still stretch; 8% was too tight
   // and left a transparent head band, packing the face onto the torso.
-  if (Math.abs(aspectSrc - aspectBox) / aspectBox < 0.25) {
+  const rel = (aspectSrc - aspectBox) / aspectBox;
+  if (Math.abs(rel) < 0.25) {
     return resizeSprite(src, boxW, boxH);
+  }
+  // A bust / close-up (aspect well below 16:32): do not letterbox (empty head)
+  // and do not stretch the face onto the torso.
+  if (rel <= -0.25) {
+    return placeBustInSprite(src, boxW, boxH);
   }
   const scale = Math.min(boxW / src.width, boxH / src.height);
   const tw = Math.max(1, Math.round(src.width * scale));
@@ -795,7 +819,7 @@ function opaqueInRect(img: RgbaImage, x: number, y: number, w: number, h: number
   return n;
 }
 
-/** If packing left a hollow head and a face on the chest, trim empty rows and refill the 16×32 grid. */
+/** If packing left a hollow head and a face on the chest, trim empty rows and stretch into the 16×32 grid. */
 function realignSprite(sprite: RgbaImage): RgbaImage {
   if (sprite.width !== 16 || sprite.height !== 32) return sprite;
   const headOpaque = opaqueInRect(sprite, 4, 0, 8, 8);
@@ -805,7 +829,9 @@ function realignSprite(sprite: RgbaImage): RgbaImage {
   const dens = densityBounds(sprite);
   if (!dens) return sprite;
   const trimmed = cropRect(sprite, dens.x0, dens.y0, dens.x1 - dens.x0 + 1, dens.y1 - dens.y0 + 1);
-  return placeInBox(trimmed, 16, 32, true);
+  // Place the trimmed bust in the top of the 16×32 grid; do not letterbox or
+  // uniformly stretch (both left the face on the torso).
+  return placeBustInSprite(trimmed, 16, 32);
 }
 
 function tightCrop(work: RgbaImage, x0: number, y0: number, x1: number, y1: number): RgbaImage {
@@ -1078,16 +1104,95 @@ function downscaleTo64(img: RgbaImage): RgbaImage {
   return resizeNearest(img, 64, 64);
 }
 
-export function skinLooksWearable(img: RgbaImage, model: SkinModel): boolean {
-  if (img.width !== 64 || img.height !== 64) return false;
+export type WearableComponentScores = {
+  head_opaque: number;
+  head_variance: number;
+  body_opaque: number;
+  body_variance: number;
+  leg_opaque: number;
+  leg_variance: number;
+  arm_opaque: number;
+  arm_variance: number;
+  wearable: boolean;
+};
+
+export function wearableComponentScores(img: RgbaImage, model: SkinModel): WearableComponentScores {
   const head = varianceAndOpaque(img, [[8, 8, 8, 8]], 1);
   const body = varianceAndOpaque(img, [[20, 20, 8, 12]], 1);
   const leg = varianceAndOpaque(img, [[4, 20, 4, 12]], 1);
   const arm = varianceAndOpaque(img, [[44, 20, model === "slim" ? 3 : 4, 12]], 1);
-  if (head.opaque < 8 || body.opaque < 16 || leg.opaque < 8 || arm.opaque < 6) return false;
-  // Need some variation so a flat color square is rejected.
-  if (head.variance + body.variance < 20) return false;
-  return true;
+  const wearable =
+    img.width === 64 &&
+    img.height === 64 &&
+    head.opaque >= 8 &&
+    body.opaque >= 16 &&
+    leg.opaque >= 8 &&
+    arm.opaque >= 6 &&
+    head.variance + body.variance >= 20;
+  return {
+    head_opaque: head.opaque,
+    head_variance: head.variance,
+    body_opaque: body.opaque,
+    body_variance: body.variance,
+    leg_opaque: leg.opaque,
+    leg_variance: leg.variance,
+    arm_opaque: arm.opaque,
+    arm_variance: arm.variance,
+    wearable,
+  };
+}
+
+export function skinLooksWearable(img: RgbaImage, model: SkinModel): boolean {
+  return wearableComponentScores(img, model).wearable;
+}
+
+export type PackingDiagnostics = {
+  generated_width: number;
+  generated_height: number;
+  uv_score: number;
+  looksLikeOfficialUv: boolean;
+  preferPack: boolean;
+  extractFrontSprite: { sprite_width: number; sprite_height: number; has_hat: boolean };
+  packed_wearable: WearableComponentScores;
+};
+
+export const PACKING_FAILURE_MESSAGE = "The model image could not be converted into a wearable 64×64 skin.";
+
+export class PackingFailure extends Error {
+  readonly diagnostics: PackingDiagnostics;
+  readonly generatedPng: Uint8Array;
+  readonly packedPng: Uint8Array;
+  constructor(diagnostics: PackingDiagnostics, generatedPng: Uint8Array, packedPng: Uint8Array) {
+    super(PACKING_FAILURE_MESSAGE);
+    this.name = "PackingFailure";
+    this.diagnostics = diagnostics;
+    this.generatedPng = generatedPng;
+    this.packedPng = packedPng;
+  }
+}
+
+export function collectPackingDiagnostics(
+  generated: RgbaImage,
+  model: SkinModel,
+  options?: ConvertOptions,
+): { diagnostics: PackingDiagnostics; packed: RgbaImage } {
+  const preferPack = !!options?.preferPack;
+  const packed = packFrontViewToSkin(generated, model);
+  const extracted = extractFrontSprite(generated);
+  const diagnostics: PackingDiagnostics = {
+    generated_width: generated.width,
+    generated_height: generated.height,
+    uv_score: uvLayoutScore(generated, model),
+    looksLikeOfficialUv: looksLikeOfficialUv(generated, model),
+    preferPack,
+    extractFrontSprite: {
+      sprite_width: extracted.sprite.width,
+      sprite_height: extracted.sprite.height,
+      has_hat: !!extracted.hat,
+    },
+    packed_wearable: wearableComponentScores(packed, model),
+  };
+  return { diagnostics, packed };
 }
 
 export function convertModelImageToSkin(
@@ -1097,7 +1202,10 @@ export function convertModelImageToSkin(
   options?: ConvertOptions,
 ): { skin: RgbaImage; method: PackMethod; score: number } {
   const score = uvLayoutScore(generated, model);
-  const acceptUv = !options?.preferPack && looksLikeOfficialUv(generated, model);
+  // Accept a real official UV atlas even when preferPack is set (compatible
+  // image jobs pack by default). Still require looksLikeOfficialUv and no
+  // second face on the torso so a portrait or messy chart is not accepted.
+  const acceptUv = looksLikeOfficialUv(generated, model);
   if (acceptUv) {
     const scaled = downscaleTo64(generated);
     const keepOverlay = overlayWorthKeeping(scaled, model);
@@ -1112,7 +1220,32 @@ export function convertModelImageToSkin(
     if (skinLooksWearable(skin, model) && !secondFaceOnTorso(skin)) return { skin, method: "uv", score };
   }
   const packed = packFrontViewToSkin(generated, model);
-  if (skinLooksWearable(packed, model)) return { skin: packed, method: "packed", score };
+  const packedOk = skinLooksWearable(packed, model);
+
+  // Square atlas with empty unused gaps: prefer the masked atlas over packing the
+  // chart as a front-view figure. The same unused-gap and second-face guards as
+  // looksLikeOfficialUv reject a portrait or messy chart. Core-island fill may be
+  // slightly under the strict official gate (underfilled arm).
+  if (generated.width === generated.height && generated.width % 64 === 0 && generated.width >= 64) {
+    const scaled = downscaleTo64(generated);
+    const unused = varianceAndOpaque(scaled, unusedRects(model), 1);
+    const unusedFill = unused.opaque / Math.max(1, unused.pixels);
+    if (unusedFill <= 0.3 && !secondFaceOnTorso(scaled)) {
+      const keepOverlay = overlayWorthKeeping(scaled, model);
+      const skin = applyUvMask(scaled, model, keepOverlay);
+      if (template64) {
+        const same = fractionMatching(skin, template64, model);
+        if (same > 0.55) {
+          throw new Error("The model did not paint a wearable skin layout.");
+        }
+      }
+      if (skinLooksWearable(skin, model) && !secondFaceOnTorso(skin)) {
+        return { skin, method: "uv", score };
+      }
+    }
+  }
+
+  if (packedOk) return { skin: packed, method: "packed", score };
 
   // Image/remix may return a slightly messy but wearable official atlas that failed the
   // strict UV gate. Packing that atlas as a front-view figure is not wearable; fall back
@@ -1129,7 +1262,8 @@ export function convertModelImageToSkin(
     }
     if (skinLooksWearable(skin, model) && !secondFaceOnTorso(skin)) return { skin, method: "uv", score };
   }
-  throw new Error("The model image could not be converted into a wearable 64×64 skin.");
+  const { diagnostics, packed: packedAttempt } = collectPackingDiagnostics(generated, model, options);
+  throw new PackingFailure(diagnostics, encodePng(generated), encodePng(packedAttempt));
 }
 
 export function pngToSkin(

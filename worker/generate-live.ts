@@ -11,7 +11,7 @@ import {
 import { JPEG_UNREADABLE_MESSAGE, decodeJpegToRgbaWasm } from "./jpeg-decode";
 import { WEBP_ANIMATED_MESSAGE, WEBP_UNREADABLE_MESSAGE, decodeWebpToRgba } from "./webp-decode";
 import { fromBase64 } from "./png";
-import { imageToSkin, type PackMethod } from "./skin-uv";
+import { imageToSkin, PackingFailure, type PackMethod } from "./skin-uv";
 import { sniffImage } from "./png";
 import { type Env, hasOpenAiImage, hasWorkersAi } from "./types";
 
@@ -35,6 +35,8 @@ export interface LiveGenerateInput {
   template?: Uint8Array | null;
   /** Guest or user subject id. Not sent to the compatible image API. */
   subjectId?: string;
+  /** Generate job id. Used only to persist a failed model image; not sent to the image API. */
+  jobId?: string;
 }
 
 /** Token usage copied from a successful OpenAI Images response. Numeric fields only. */
@@ -211,7 +213,7 @@ Official island positions in 64x64 texture space:
 const FRONT_VIEW_INSTRUCTIONS = `Create one all-ages Minecraft-style pixel-art character, front view only.
 The character stands straight, full figure from the top of any hat down to the feet, arms relaxed at the sides, centered in the square, filling most of the height.
 Plain light background (white, light gray, or beige), never black or dark gray. Keep dark hats and dark clothes clearly visible against that light background.
-No scenery, no extra people, no text, no watermark, no close-up portrait that cuts off the hat or feet, no unfolded chart or texture map.
+No scenery, no extra people, no text, no watermark, no close-up portrait that cuts off the hat or feet, no head-and-shoulders bust, no unfolded chart or texture map.
 Sharp pixel art, limited palette.`;
 
 function armNote(model: SkinModel): string {
@@ -230,7 +232,8 @@ export function buildCompatibleImagePrompt(input: Pick<LiveGenerateInput, "model
     FRONT_VIEW_INSTRUCTIONS,
     armNote(input.model),
     "Match the appearance, clothing, colors, and distinctive features from the attached image.",
-    "Do not paste the photo onto a texture, do not crop to a close-up that cuts off the hat or feet, and do not draw an unfolded UV chart or texture map.",
+    "Even if the attached image is a close-up, selfie, or shows only the head and shoulders, still draw the complete body from the top of any hat down to the feet, including legs, shoes, and arms. Invent simple matching clothing for any part that is not visible.",
+    "Do not paste the photo onto a texture, do not crop to a close-up that cuts off the hat or feet, do not return a head-and-shoulders bust, and do not draw an unfolded UV chart, texture map, or official skin atlas.",
   ];
   const note = input.prompt.trim();
   if (note) lines.push(`Character note from the user: ${note}`);
@@ -953,15 +956,56 @@ export async function generateLiveSkin(env: Env, input: LiveGenerateInput): Prom
   const generated = await decodeGenerated(raw);
   // Compatible text/image (and Flux text, or Flux fallback from compatible) pack onto official islands.
   // Flux-only image/remix may still accept a real UV atlas when the output looks official.
-  const converted = imageToSkin(generated, input.model, template64, { preferPack });
-  return {
-    png: converted.png,
-    method: converted.method,
-    model_id: modelId,
-    uv_score: converted.score,
-    usage,
-    fallback: fallback || undefined,
-  };
+  try {
+    const converted = imageToSkin(generated, input.model, template64, { preferPack });
+    return {
+      png: converted.png,
+      method: converted.method,
+      model_id: modelId,
+      uv_score: converted.score,
+      usage,
+      fallback: fallback || undefined,
+    };
+  } catch (err) {
+    await persistFailedModelOutput(env.BUCKET, input.jobId, generated, err);
+    throw err;
+  }
+}
+
+export const FAILED_GENERATED_PREFIX = "failed-generated/";
+
+/** Persist a failed *model* image (and packed attempt) under the job id. Never the user upload. */
+export async function persistFailedModelOutput(
+  bucket: R2Bucket | undefined,
+  jobId: string | undefined,
+  generated: RgbaImage,
+  err: unknown,
+): Promise<void> {
+  if (!bucket || !jobId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(jobId)) {
+    return;
+  }
+  try {
+    const generatedPng = err instanceof PackingFailure ? err.generatedPng : encodePng(generated);
+    await bucket.put(`${FAILED_GENERATED_PREFIX}${jobId}.png`, generatedPng, {
+      httpMetadata: { contentType: "image/png" },
+    });
+    if (err instanceof PackingFailure && err.packedPng.byteLength > 0) {
+      await bucket.put(`${FAILED_GENERATED_PREFIX}${jobId}-packed.png`, err.packedPng, {
+        httpMetadata: { contentType: "image/png" },
+      });
+    }
+    const meta = err instanceof PackingFailure
+      ? err.diagnostics
+      : { generated_width: generated.width, generated_height: generated.height };
+    console.error("packing failed", JSON.stringify(meta));
+  } catch (persistErr) {
+    const detail = persistErr instanceof Error ? persistErr.message : "error";
+    if (/secret|api[_-]?key|bearer|token|password|authorization/i.test(detail)) {
+      console.error("failed generated persist failed");
+    } else {
+      console.error("failed generated persist failed", detail);
+    }
+  }
 }
 
 export function isBillingBlock(err: unknown): boolean {

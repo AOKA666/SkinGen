@@ -337,6 +337,7 @@ async function generate(request: Request, env: Env): Promise<Response> {
         remixSkin,
         template,
         subjectId: guest.subjectId,
+        jobId,
       });
       const assetKey = `skins/${jobId}.png`;
       if (!env.BUCKET) throw new Error("R2 bucket is not bound");
