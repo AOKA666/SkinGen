@@ -56,7 +56,9 @@ paths:
         present, text generation uses the OpenAI-compatible gateway at
         IMAGE_BASE_URL (default https://zapi.deuo.top/v1) with IMAGE_MODEL
         (default gpt-image-2); IMAGE_GEN_API_KEY may alias that secret.
-        Image and remix are not documented on this gateway and fail clearly
+        Text jobs POST /images/generations (JSON). Image jobs POST
+        /images/edits (multipart, single `image` file, then preferPack).
+        Remix is not documented as a one-image edits fit and fails clearly
         rather than silently falling back to Flux. Successful live jobs must
         not include stub_label, and the UI must not show "Preview wiring only"
         on a live success. The generate response may include image_model (the

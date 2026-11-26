@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Env } from "../worker/types.ts";
 import { backendMode, hasOpenAiImage, hasWorkersAi } from "../worker/types.ts";
+import { encodePng, type RgbaImage } from "../worker/image-codec.ts";
 import {
   COMPAT_IMAGE_QUALITY,
   COMPAT_IMAGE_SIZE,
@@ -10,7 +11,10 @@ import {
   DEFAULT_IMAGE_MODEL,
   IMAGE_REMIX_UNAVAILABLE,
   assertSafeHttpsImageUrl,
+  buildCompatibleEditsFields,
   buildCompatibleGenerationsBody,
+  buildCompatibleImagePrompt,
+  editsUrl,
   extractImageUsage,
   firstCompatibleImageRef,
   generationsUrl,
@@ -21,6 +25,7 @@ import {
   isOpenAiVerificationOrAuth,
   isTransientOpenAiFailure,
   normalizeCompatibleApiKey,
+  referenceFilename,
   selectImageProvider,
 } from "../worker/generate-live.ts";
 
@@ -156,15 +161,164 @@ test("extractImageUsage copies numeric token fields only", () => {
   assert.equal(extractImageUsage({}), undefined);
 });
 
-test("image/remix are unavailable on the compatible path while the secret is present", async () => {
+test("edits URL, multipart fields, and image prompt match the documented compatible shape", () => {
+  assert.equal(editsUrl(DEFAULT_IMAGE_BASE_URL), "https://zapi.deuo.top/v1/images/edits");
+  assert.equal(editsUrl("https://zapi.deuo.top/v1/"), "https://zapi.deuo.top/v1/images/edits");
+  assert.notEqual(editsUrl(), generationsUrl());
+  assert.equal(referenceFilename("image/jpeg"), "reference.jpg");
+  assert.equal(referenceFilename("image/webp"), "reference.webp");
+  assert.equal(referenceFilename("image/png"), "reference.png");
+  const bytes = new Uint8Array([1, 2, 3, 4]);
+  const fields = buildCompatibleEditsFields(DEFAULT_IMAGE_MODEL, "front-view character", {
+    bytes,
+    type: "image/png",
+  });
+  assert.deepEqual(fields.map((f) => f.name), ["model", "prompt", "size", "quality", "output_format", "image"]);
+  const byName = Object.fromEntries(fields.map((f) => [f.name, f]));
+  assert.equal(byName.model.value, "gpt-image-2");
+  assert.equal(byName.prompt.value, "front-view character");
+  assert.equal(byName.size.value, "auto");
+  assert.equal(byName.quality.value, "auto");
+  assert.equal(byName.output_format.value, "png");
+  assert.equal(byName.image.filename, "reference.png");
+  assert.equal(byName.image.type, "image/png");
+  assert.equal(byName.image.value, bytes);
+  assert.equal(fields.filter((f) => f.filename || f.value instanceof Uint8Array).length, 1);
+  assert.equal(fields.some((f) => f.name === "input_image_0" || f.name === "image[]"), false);
+
+  const emptyPrompt = buildCompatibleImagePrompt({ model: "classic", prompt: "   " });
+  assert.match(emptyPrompt, /front view/i);
+  assert.match(emptyPrompt, /attached image/i);
+  assert.match(emptyPrompt, /UV chart|texture map/i);
+  assert.doesNotMatch(emptyPrompt, /根据图片生成一个MC皮肤效果/);
+  assert.doesNotMatch(emptyPrompt, /official 64x64 UV layout/i);
+  assert.doesNotMatch(emptyPrompt, /Reference image 0/);
+  assert.doesNotMatch(emptyPrompt, /unfolded game texture map/i);
+  assert.match(emptyPrompt, /Classic 4-pixel-wide sleeves/);
+  const withNote = buildCompatibleImagePrompt({ model: "slim", prompt: "a red scarf" });
+  assert.match(withNote, /Character note from the user: a red scarf/);
+  assert.match(withNote, /Slim 3-pixel-wide sleeves/);
+  assert.doesNotMatch(withNote, /根据图片生成一个MC皮肤效果/);
+});
+
+function solidPng(width: number, height: number, r: number, g: number, b: number): Uint8Array {
+  const data = new Uint8Array(width * height * 4);
+  for (let i = 0; i < width * height; i++) {
+    data[i * 4] = r;
+    data[i * 4 + 1] = g;
+    data[i * 4 + 2] = b;
+    data[i * 4 + 3] = 255;
+  }
+  return encodePng({ width, height, data } as RgbaImage);
+}
+
+/** Packable front-view figure on a light square, used as a fake model result. */
+function frontViewPng(size = 128): Uint8Array {
+  const data = new Uint8Array(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    data[i * 4] = 248;
+    data[i * 4 + 1] = 244;
+    data[i * 4 + 2] = 234;
+    data[i * 4 + 3] = 255;
+  }
+  const fill = (x: number, y: number, w: number, h: number, r: number, g: number, b: number) => {
+    for (let yy = 0; yy < h; yy++) {
+      for (let xx = 0; xx < w; xx++) {
+        const i = ((y + yy) * size + (x + xx)) * 4;
+        data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = 255;
+      }
+    }
+  };
+  const cx = Math.floor(size / 2);
+  const charH = Math.floor(size * 0.86);
+  const charW = Math.floor(charH / 2);
+  const x0 = cx - Math.floor(charW / 2);
+  const y0 = Math.floor((size - charH) / 2);
+  const unit = charW / 16;
+  const rct = (sx: number, sy: number, sw: number, sh: number, r: number, g: number, b: number) => {
+    fill(Math.round(x0 + sx * unit), Math.round(y0 + sy * unit), Math.max(1, Math.round(sw * unit)), Math.max(1, Math.round(sh * unit)), r, g, b);
+  };
+  rct(4, 0, 8, 3, 200, 32, 32); // hat
+  rct(4, 3, 8, 5, 220, 176, 128); // face
+  rct(5, 4, 2, 2, 30, 20, 16);
+  rct(9, 4, 2, 2, 30, 20, 16);
+  rct(4, 8, 8, 12, 36, 90, 160); // shirt
+  rct(0, 8, 4, 12, 220, 176, 128); // arms
+  rct(12, 8, 4, 12, 220, 176, 128);
+  rct(4, 20, 4, 12, 50, 50, 70);
+  rct(8, 20, 4, 12, 50, 50, 70);
+  return encodePng({ width: size, height: size, data } as RgbaImage);
+}
+
+function toBase64(bytes: Uint8Array): string {
+  return Buffer.from(bytes).toString("base64");
+}
+
+test("compatible source=image posts one-image multipart to /images/edits, not generations", async () => {
+  const { generateLiveSkin } = await import("../worker/generate-live.ts");
+  const upload = solidPng(32, 48, 200, 160, 120);
+  const modelPng = frontViewPng(128);
+  const seen: Array<{ url: string; contentType: string; body: Uint8Array }> = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const raw = init?.body;
+    let body = new Uint8Array();
+    if (raw instanceof Uint8Array) body = raw;
+    else if (raw instanceof ArrayBuffer) body = new Uint8Array(raw);
+    else if (typeof raw === "string") body = new TextEncoder().encode(raw);
+    const headers = init?.headers as Record<string, string> | undefined;
+    seen.push({ url, contentType: String(headers?.["Content-Type"] || headers?.["content-type"] || ""), body });
+    return new Response(JSON.stringify({ model: "gpt-image-2", data: [{ b64_json: toBase64(modelPng) }] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }) as typeof fetch;
+  try {
+    const env = envOf({ OPENAI_API_KEY: "test-openai-key" });
+    const result = await generateLiveSkin(env, { source: "image", prompt: "", model: "classic", upload });
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].url, "https://zapi.deuo.top/v1/images/edits");
+    assert.match(seen[0].contentType, /^multipart\/form-data; boundary=/);
+    const text = new TextDecoder().decode(seen[0].body);
+    for (const name of ["model", "prompt", "size", "quality", "output_format", "image"]) {
+      assert.match(text, new RegExp(`name="${name}"`));
+    }
+    assert.match(text, /filename="reference.png"/);
+    assert.ok(text.includes("\r\n\r\ngpt-image-2\r\n"), "model field value");
+    assert.ok(text.includes("\r\n\r\nauto\r\n"), "size/quality auto");
+    assert.ok(text.includes("\r\n\r\npng\r\n"), "output_format png");
+    assert.doesNotMatch(text, /input_image_0/);
+    assert.doesNotMatch(text, /uv-template/);
+    assert.match(text, /front view/i);
+    assert.doesNotMatch(text, /根据图片生成一个MC皮肤效果/);
+    assert.doesNotMatch(text, /official 64x64 UV layout/i);
+    assert.equal(result.model_id, "gpt-image-2");
+    assert.equal(result.fallback, undefined);
+    assert.equal(result.method, "packed");
+    assert.ok(result.png.byteLength > 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("compatible remix stays unavailable; text still uses /images/generations", async () => {
   const { generateLiveSkin } = await import("../worker/generate-live.ts");
   const env = envOf({ OPENAI_API_KEY: "test-openai-key", AI: { run: async () => ({}) } });
-  await assert.rejects(
-    generateLiveSkin(env, { source: "image", prompt: "a character", model: "classic", upload: new Uint8Array([1, 2, 3]) }),
-    (err: unknown) => err instanceof Error && err.message === IMAGE_REMIX_UNAVAILABLE,
-  );
   await assert.rejects(
     generateLiveSkin(env, { source: "remix", prompt: "a variation", model: "classic", remixSkin: new Uint8Array([1, 2, 3]) }),
     (err: unknown) => err instanceof Error && err.message === IMAGE_REMIX_UNAVAILABLE,
   );
+  const seen: string[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    seen.push(String(input));
+    return new Response(JSON.stringify({ model: "gpt-image-2", data: [{ b64_json: toBase64(frontViewPng(128)) }] }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    await generateLiveSkin(env, { source: "text", prompt: "a red apple", model: "classic" });
+    assert.deepEqual(seen, ["https://zapi.deuo.top/v1/images/generations"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

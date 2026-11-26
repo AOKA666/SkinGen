@@ -100,6 +100,41 @@ export function generationsUrl(baseUrl?: string): string {
   return `${base}/images/generations`;
 }
 
+export function editsUrl(baseUrl?: string): string {
+  const base = (baseUrl || DEFAULT_IMAGE_BASE_URL).trim().replace(/\/+$/, "") || DEFAULT_IMAGE_BASE_URL;
+  return `${base}/images/edits`;
+}
+
+export function referenceFilename(type: string): string {
+  if (type === "image/jpeg" || type === "image/jpg") return "reference.jpg";
+  if (type === "image/webp") return "reference.webp";
+  return "reference.png";
+}
+
+export type CompatibleMultipartField = {
+  name: string;
+  value: string | Uint8Array;
+  filename?: string;
+  type?: string;
+};
+
+/** Multipart fields for POST {IMAGE_BASE_URL}/images/edits. Single `image` file field, no UV template. */
+export function buildCompatibleEditsFields(
+  model: string,
+  prompt: string,
+  image: { bytes: Uint8Array; type: string; filename?: string },
+): CompatibleMultipartField[] {
+  const type = image.type || "image/png";
+  return [
+    { name: "model", value: model },
+    { name: "prompt", value: prompt },
+    { name: "size", value: COMPAT_IMAGE_SIZE },
+    { name: "quality", value: COMPAT_IMAGE_QUALITY },
+    { name: "output_format", value: COMPAT_OUTPUT_FORMAT },
+    { name: "image", value: image.bytes, filename: image.filename || referenceFilename(type), type },
+  ];
+}
+
 export function buildCompatibleGenerationsBody(model: string, prompt: string): {
   model: string;
   prompt: string;
@@ -182,6 +217,23 @@ function armNote(model: SkinModel): string {
   return model === "slim"
     ? "Use Slim 3-pixel-wide sleeves, not Classic 4-pixel sleeves."
     : "Use Classic 4-pixel-wide sleeves.";
+}
+
+/**
+ * Compatible image-to-skin prompt: front-view character matching the attached
+ * photo/drawing, then packed with preferPack. Not a UV-atlas prompt, and not
+ * the curl placeholder.
+ */
+export function buildCompatibleImagePrompt(input: Pick<LiveGenerateInput, "model" | "prompt">): string {
+  const lines = [
+    FRONT_VIEW_INSTRUCTIONS,
+    armNote(input.model),
+    "Match the appearance, clothing, colors, and distinctive features from the attached image.",
+    "Do not paste the photo onto a texture, do not crop to a close-up that cuts off the hat or feet, and do not draw an unfolded UV chart or texture map.",
+  ];
+  const note = input.prompt.trim();
+  if (note) lines.push(`Character note from the user: ${note}`);
+  return lines.join("\n");
 }
 
 function buildPrompt(input: LiveGenerateInput): string {
@@ -547,6 +599,54 @@ async function runCompatibleGenerate(
   return { raw, model_id: modelFromResp, usage: extractImageUsage(payload) };
 }
 
+async function runCompatibleEdit(
+  env: Env,
+  prompt: string,
+  image: { bytes: Uint8Array; type: string; filename?: string },
+): Promise<{ raw: Uint8Array; model_id: string; usage?: ImageUsage }> {
+  const apiKey = compatibleApiKey(env);
+  if (!prompt.trim()) throw new Error("Describe a character you have the right to request, or choose a file.");
+  const model = imageModel(env);
+  const url = editsUrl(imageBaseUrl(env));
+  const encoded = encodeMultipart(buildCompatibleEditsFields(model, prompt, image));
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), COMPAT_REQUEST_TIMEOUT_MS);
+  let resp: Response;
+  try {
+    resp = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": encoded.contentType,
+      },
+      body: encoded.body,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    clearTimeout(timer);
+    const raw = rawErrorText(err);
+    if (/abort/i.test(raw)) throw new CompatibleImageError("timeout");
+    throw new CompatibleImageError(raw);
+  }
+  const text = await resp.text();
+  clearTimeout(timer);
+  if (!resp.ok) {
+    throw new CompatibleImageError(parseCompatibleErrorMessage(text, resp.status), resp.status);
+  }
+  let payload: unknown;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    throw new CompatibleImageError("unexpected_model_result:non_json", resp.status);
+  }
+  const modelFromResp =
+    payload && typeof payload === "object" && typeof (payload as Record<string, unknown>).model === "string"
+      ? String((payload as Record<string, unknown>).model)
+      : model;
+  const raw = await bytesFromCompatiblePayload(payload);
+  return { raw, model_id: modelFromResp, usage: extractImageUsage(payload) };
+}
+
 function publicModelError(err: unknown): Error {
   const raw = rawErrorText(err);
   const lower = raw.toLowerCase();
@@ -750,52 +850,65 @@ export async function generateLiveSkin(env: Env, input: LiveGenerateInput): Prom
   const provider = selectImageProvider(env);
   if (provider === "none") throw new Error("model_unavailable");
 
-  // The compatible reference only documents POST /images/generations (text).
-  // Do not invent an edits URL, and do not silently send image/remix to Flux while the secret is present.
-  if (provider === "compatible" && input.source !== "text") {
+  // Compatible remix is still blocked: the documented edits API is a single
+  // photo/drawing `image` field, and a workshop UV atlas is a poor fit without
+  // inventing extra fields. Image uses POST /images/edits (multipart).
+  if (provider === "compatible" && input.source === "remix") {
     throw new Error(IMAGE_REMIX_UNAVAILABLE);
   }
 
   const refs: Array<{ bytes: Uint8Array; type: string; name: string }> = [];
   let template64: RgbaImage | null = null;
+  let preparedImage: { bytes: Uint8Array; type: string } | null = null;
 
   if (input.template) {
     template64 = decodePng(input.template);
   }
-  if (input.source === "remix") {
-    if (!input.remixSkin) throw new Error("A workshop look is required to remix.");
-    if (input.template) {
-      refs.push({ bytes: await loadTemplateImage(input.template, TEMPLATE_SIZE), type: "image/png", name: "uv-template.png" });
-    }
-    const decoded = decodePng(input.remixSkin);
-    const upscaled = resizeNearest(decoded, TEMPLATE_SIZE, TEMPLATE_SIZE);
-    refs.push({ bytes: encodePng(upscaled), type: "image/png", name: "remix-source.png" });
-  } else if (input.source === "image") {
+  if (input.source === "image") {
     if (!input.upload) throw new Error("Choose a supported image before you generate.");
-    if (input.template) {
-      refs.push({ bytes: await loadTemplateImage(input.template, TEMPLATE_SIZE), type: "image/png", name: "uv-template.png" });
-    }
-    const prepared = prepareReference(input.upload);
-    refs.push({ ...prepared, name: "reference.png" });
+    preparedImage = prepareReference(input.upload);
   }
-  // source=text sends prompt only to the compatible generations API, or prompt/width/height to Flux. The front-view result is packed onto official islands after the model returns.
+  // Flux-only image/remix still send a UV template plus the user/workshop image.
+  if (provider !== "compatible") {
+    if (input.source === "remix") {
+      if (!input.remixSkin) throw new Error("A workshop look is required to remix.");
+      if (input.template) {
+        refs.push({ bytes: await loadTemplateImage(input.template, TEMPLATE_SIZE), type: "image/png", name: "uv-template.png" });
+      }
+      const decoded = decodePng(input.remixSkin);
+      const upscaled = resizeNearest(decoded, TEMPLATE_SIZE, TEMPLATE_SIZE);
+      refs.push({ bytes: encodePng(upscaled), type: "image/png", name: "remix-source.png" });
+    } else if (input.source === "image") {
+      if (input.template) {
+        refs.push({ bytes: await loadTemplateImage(input.template, TEMPLATE_SIZE), type: "image/png", name: "uv-template.png" });
+      }
+      refs.push({ ...preparedImage!, name: referenceFilename(preparedImage!.type) });
+    }
+  } else if (input.source === "image" && preparedImage) {
+    // Compatible edits: one user image only. Do not attach a UV template.
+    refs.push({ ...preparedImage, name: referenceFilename(preparedImage.type) });
+  }
+  // source=text sends JSON to /images/generations. source=image sends multipart to /images/edits.
 
   let raw: Uint8Array;
   let modelId: string;
   let usage: ImageUsage | undefined;
   let fallback = false;
-  let preferPack = input.source === "text";
+  let preferPack = input.source === "text" || (provider === "compatible" && input.source === "image");
 
   if (provider === "compatible") {
     try {
-      const ran = await runCompatibleGenerate(env, buildPrompt(input));
+      const ran = input.source === "image"
+        ? await runCompatibleEdit(env, buildCompatibleImagePrompt(input), preparedImage!)
+        : await runCompatibleGenerate(env, buildPrompt(input));
       raw = ran.raw;
       modelId = ran.model_id;
       usage = ran.usage;
       preferPack = true;
     } catch (err) {
       if (err instanceof CompatibleImageError && isTransientOpenAiFailure(err.status, err.message) && hasWorkersAi(env)) {
-        const ran = await runPreferredModel(env, buildPrompt(input), refs, true);
+        const prompt = input.source === "image" ? buildCompatibleImagePrompt(input) : buildPrompt(input);
+        const ran = await runPreferredModel(env, prompt, refs, true);
         raw = ran.raw;
         modelId = ran.model_id;
         fallback = true;
@@ -813,8 +926,8 @@ export async function generateLiveSkin(env: Env, input: LiveGenerateInput): Prom
   }
 
   const generated = decodeGenerated(raw);
-  // Text path (compatible or Flux) is packed onto official islands.
-  // Flux image/remix still prefer a real UV atlas when the output actually looks official.
+  // Compatible text/image (and Flux text, or Flux fallback from compatible) pack onto official islands.
+  // Flux-only image/remix may still accept a real UV atlas when the output looks official.
   const converted = imageToSkin(generated, input.model, template64, { preferPack });
   return {
     png: converted.png,
