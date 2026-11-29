@@ -4,6 +4,7 @@ import { Footer, Nav, Skip } from "../components/Layout";
 import { PixelEditor, exportEditorPng, importEditorPng } from "../components/PixelEditor";
 import { SkinPreview3D } from "../components/SkinPreview3D";
 import { ApiError, generateSkin, getSession, isQuota, requestExport, type Entitlement } from "../lib/api";
+import { formatElapsed, generatingCopyForElapsed } from "../lib/generating-progress";
 import { PRESETS, type PresetLook } from "../lib/presets";
 import type { Job, SessionResponse, SkinModel } from "@contracts/types";
 import { HomeLower } from "./HomeLower";
@@ -43,6 +44,26 @@ export default function Home() {
   const importRef = useRef<HTMLInputElement>(null);
   const editorCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const selectedFile = useRef<File | null>(null);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const generatingStartedAt = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (phase !== "generating") {
+      generatingStartedAt.current = null;
+      setElapsedSec(0);
+      return;
+    }
+    generatingStartedAt.current = Date.now();
+    setElapsedSec(0);
+    const tick = () => {
+      const start = generatingStartedAt.current;
+      if (start == null) return;
+      setElapsedSec(Math.floor((Date.now() - start) / 1000));
+    };
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [phase]);
 
   useEffect(() => {
     getSession()
@@ -227,7 +248,11 @@ export default function Home() {
     "stage-frame",
     showViewer ? (phase === "quota" ? "is-quota" : phase === "download-success" ? "is-success" : "is-result") : phase === "generating" ? "is-generating" : "is-empty",
   ].join(" ");
-  const stageLabel = phase === "generating" ? "Generating · 64×64" : hasSkin ? `${skinName ?? "Starting skin"} · 64×64` : "No skin yet · 64×64";
+  const stageLabel = phase === "generating"
+    ? `Generating · 64×64 · ${formatElapsed(elapsedSec)}`
+    : hasSkin
+      ? `${skinName ?? "Starting skin"} · 64×64`
+      : "No skin yet · 64×64";
   const showBanner = phase === "failure" || phase === "invalid" || phase === "quota" || phase === "download-success";
   const showStubBanner = (phase === "result" || phase === "download-success" || phase === "quota") && job?.backend === "stub" && Boolean(job.stub_label);
 
@@ -318,11 +343,16 @@ export default function Home() {
                       onUserPause={() => setSpinning(false)}
                     />
                   ) : (
-                    <p className="stage-hint">
-                      {phase === "generating"
-                        ? "Generating a starting 64×64 skin. Stay on this page."
-                        : "Your skin will appear on this stage after you generate or import one."}
-                    </p>
+                    phase === "generating" ? (
+                      <div className="stage-hint is-generating-hint" role="status" aria-live="polite">
+                        <span className="stage-elapsed">{formatElapsed(elapsedSec)}</span>
+                        <span className="stage-progress-copy">{generatingCopyForElapsed(elapsedSec)}</span>
+                      </div>
+                    ) : (
+                      <p className="stage-hint">
+                        Your skin will appear on this stage after you generate or import one.
+                      </p>
+                    )
                   )}
                 </div>
                 <div className="stage-bar">

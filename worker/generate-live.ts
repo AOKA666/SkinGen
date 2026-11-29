@@ -186,8 +186,30 @@ export function isOpenAiSafetyBlock(message: string): boolean {
   );
 }
 
+/** Stable user-facing copy when the compatible provider flags the *output* (code 3030). Do not append the raw provider text. */
+export const OUTPUT_FLAGGED_USER_MESSAGE =
+  "The image model blocked this result. Try a different photo, or add a short description of the character.";
+
+/**
+ * Provider output-flag / 3030 "choose another prompt / input image" — not Flux
+ * "3030 prompt is required", which has no flagged-output wording.
+ */
+export function isCompatibleOutputFlagged(message: string): boolean {
+  const text = message || "";
+  if (/output has been flagged/i.test(text)) return true;
+  if (/choose another prompt\s*\/\s*input image/i.test(text)) return true;
+  if (/choose another prompt or input image/i.test(text)) return true;
+  if (/\b3030\b/.test(text) && /flagged|choose another prompt|input image combination/i.test(text)) return true;
+  return false;
+}
+
 export function isTransientOpenAiFailure(status: number | undefined, message: string): boolean {
-  if (isOpenAiVerificationOrAuth(status, message) || isOpenAiBillingError(status, message) || isOpenAiSafetyBlock(message)) {
+  if (
+    isOpenAiVerificationOrAuth(status, message) ||
+    isOpenAiBillingError(status, message) ||
+    isOpenAiSafetyBlock(message) ||
+    isCompatibleOutputFlagged(message)
+  ) {
     return false;
   }
   if (status !== undefined && status >= 500 && status < 600) return true;
@@ -373,6 +395,9 @@ function compatiblePublicError(err: CompatibleImageError): Error {
   const raw = err.message || "";
   if (isOpenAiBillingError(err.status, raw)) return new Error("model_unavailable_billing");
   if (isOpenAiVerificationOrAuth(err.status, raw)) return new Error("model_unavailable");
+  if (isCompatibleOutputFlagged(raw)) {
+    return new Error(OUTPUT_FLAGGED_USER_MESSAGE);
+  }
   if (isOpenAiSafetyBlock(raw)) {
     return new Error("This description could not be used. Try a different one.");
   }
@@ -667,6 +692,9 @@ function publicModelError(err: unknown): Error {
     )
   ) {
     return new Error("model_unavailable");
+  }
+  if (isCompatibleOutputFlagged(raw)) {
+    return new Error(OUTPUT_FLAGGED_USER_MESSAGE);
   }
   if (/content.?polic|nsfw|unsafe|blocked prompt|input was rejected/i.test(lower)) {
     return new Error("This description could not be used. Try a different one.");
@@ -1022,5 +1050,6 @@ export function userFacingGenerateError(err: unknown): string {
   if (/secret|api[_-]?key|bearer|token|password|authorization/i.test(msg)) {
     return "The image model could not finish this request. Try again in a moment.";
   }
+  if (isCompatibleOutputFlagged(msg)) return OUTPUT_FLAGGED_USER_MESSAGE;
   return msg;
 }

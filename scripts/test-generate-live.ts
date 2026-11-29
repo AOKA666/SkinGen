@@ -25,6 +25,9 @@ import {
   generationsUrl,
   imageBaseUrl,
   imageModel,
+  CompatibleImageError,
+  OUTPUT_FLAGGED_USER_MESSAGE,
+  isCompatibleOutputFlagged,
   isOpenAiBillingError,
   isOpenAiSafetyBlock,
   isOpenAiVerificationOrAuth,
@@ -33,6 +36,7 @@ import {
   persistFailedModelOutput,
   referenceFilename,
   selectImageProvider,
+  userFacingGenerateError,
 } from "../worker/generate-live.ts";
 import { PackingFailure, convertModelImageToSkin } from "../worker/skin-uv.ts";
 
@@ -538,4 +542,33 @@ test("persistFailedModelOutput writes model output under the job id, not an uplo
   await persistFailedModelOutput(ignoredBucket, "not-a-job-id", flat, thrown);
   await persistFailedModelOutput(ignoredBucket, undefined, flat, thrown);
   assert.equal(ignored.size, 0);
+});
+
+const FLAGGED_3030 = "3030: Your output has been flagged. Please choose another prompt / input image combination";
+
+test("3030 flagged output maps to a stable message without the raw provider text", () => {
+  assert.equal(isCompatibleOutputFlagged(FLAGGED_3030), true);
+  assert.equal(isCompatibleOutputFlagged("Your output has been flagged."), true);
+  assert.equal(isCompatibleOutputFlagged("Please choose another prompt / input image combination"), true);
+  assert.equal(isCompatibleOutputFlagged("Please choose another prompt or input image"), true);
+  assert.equal(isCompatibleOutputFlagged("3030 prompt is required"), false);
+  assert.equal(isCompatibleOutputFlagged("Workers AI error 3030 prompt is required"), false);
+  assert.equal(isCompatibleOutputFlagged("The image model could not finish this request. Try again in a moment."), false);
+  assert.equal(isTransientOpenAiFailure(400, FLAGGED_3030), false);
+  assert.equal(isTransientOpenAiFailure(500, FLAGGED_3030), false);
+
+  const fromRaw = userFacingGenerateError(new CompatibleImageError(FLAGGED_3030, 400));
+  assert.equal(fromRaw, OUTPUT_FLAGGED_USER_MESSAGE);
+  assert.equal(fromRaw.includes("3030"), false);
+  assert.doesNotMatch(fromRaw, /flagged/i);
+  assert.equal(
+    fromRaw,
+    "The image model blocked this result. Try a different photo, or add a short description of the character.",
+  );
+
+  const alreadyAppended = userFacingGenerateError(
+    new Error(`The image model could not finish this request. Try again in a moment. (${FLAGGED_3030})`),
+  );
+  assert.equal(alreadyAppended, OUTPUT_FLAGGED_USER_MESSAGE);
+  assert.equal(alreadyAppended.includes("3030"), false);
 });
