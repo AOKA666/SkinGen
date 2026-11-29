@@ -4,14 +4,17 @@ import test from "node:test";
 import { decodePng, encodePng, resizeNearest, type RgbaImage } from "../worker/image-codec.ts";
 import {
   PackingFailure,
+  analyzeHeadSprite,
   clearHatOverlayOverInnerFace,
   convertModelImageToSkin,
   looksLikeOfficialUv,
   packFrontViewToSkin,
+  paintHatOverlay,
   resizeArea,
   resizeSprite,
   secondFaceOnTorso,
   skinLooksWearable,
+  tightenPalette,
   uvLayoutScore,
 } from "../worker/skin-uv.ts";
 
@@ -790,4 +793,198 @@ test("soft-shaded front shrinks to palette colors, not area-mean mid-tones", () 
     `${OUT}/palette-soft-unique.json`,
     JSON.stringify({ meanUnique, paletteUnique, packedUnique }, null, 2) + "\n",
   );
+});
+
+function countOpaque(img: RgbaImage, x: number, y: number, w: number, h: number): number {
+  let n = 0;
+  for (let yy = y; yy < y + h; yy++) {
+    for (let xx = x; xx < x + w; xx++) {
+      if (img.data[(yy * img.width + xx) * 4 + 3] >= 16) n++;
+    }
+  }
+  return n;
+}
+
+function putPx(img: RgbaImage, x: number, y: number, r: number, g: number, b: number, a = 255): void {
+  if (x < 0 || y < 0 || x >= img.width || y >= img.height) return;
+  const i = (y * img.width + x) * 4;
+  img.data[i] = r;
+  img.data[i + 1] = g;
+  img.data[i + 2] = b;
+  img.data[i + 3] = a;
+}
+
+function copyIsland(src: RgbaImage, sx: number, sy: number, dest: RgbaImage, dx: number, dy: number, w: number, h: number): void {
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const si = ((sy + y) * src.width + (sx + x)) * 4;
+      const di = ((dy + y) * dest.width + (dx + x)) * 4;
+      dest.data[di] = src.data[si];
+      dest.data[di + 1] = src.data[si + 1];
+      dest.data[di + 2] = src.data[si + 2];
+      dest.data[di + 3] = src.data[si + 3];
+    }
+  }
+}
+
+/** 8×8 head: bangs with two skin-tone holes on rows 0–1, then a real face. */
+function makeBangsWithGapsHead(): RgbaImage {
+  const img: RgbaImage = { width: 8, height: 8, data: new Uint8Array(8 * 8 * 4) };
+  const hair: [number, number, number] = [32, 24, 28];
+  const skin: [number, number, number] = [247, 194, 178];
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      const c = y < 2 ? hair : skin;
+      putPx(img, x, y, c[0], c[1], c[2]);
+    }
+  }
+  putPx(img, 2, 0, ...skin);
+  putPx(img, 6, 0, ...skin);
+  putPx(img, 3, 1, ...skin);
+  putPx(img, 5, 1, ...skin);
+  fillRect(img, 1, 3, 2, 2, 40, 90, 200);
+  fillRect(img, 5, 3, 2, 2, 40, 90, 200);
+  fillRect(img, 2, 6, 4, 1, 140, 40, 50);
+  return img;
+}
+
+function makeBangsWithGapsCharacter(): RgbaImage {
+  const img: RgbaImage = { width: 16, height: 32, data: new Uint8Array(16 * 32 * 4) };
+  const head = makeBangsWithGapsHead();
+  copyIsland(head, 0, 0, img, 4, 0, 8, 8);
+  fillRect(img, 4, 8, 8, 12, 40, 70, 140);
+  fillRect(img, 0, 8, 4, 12, 247, 194, 178);
+  fillRect(img, 12, 8, 4, 12, 247, 194, 178);
+  fillRect(img, 4, 20, 4, 12, 40, 40, 70);
+  fillRect(img, 8, 20, 4, 12, 40, 40, 70);
+  return img;
+}
+
+/**
+ * Non-integer-multiple front with sharp eyes and a mouth placed on source
+ * pixels that top-left nearest-neighbor skips when shrinking to 16×32.
+ */
+function makeSharpFeatureFront(): RgbaImage {
+  const W = 20;
+  const H = 40;
+  const img: RgbaImage = { width: W, height: H, data: new Uint8Array(W * H * 4) };
+  // Proportions of a 16×32 character, scaled to 20×40.
+  fillRect(img, 5, 0, 10, 4, 28, 22, 26); // hair / bangs
+  fillRect(img, 5, 4, 10, 6, 247, 194, 178); // face
+  fillRect(img, 5, 10, 10, 15, 48, 80, 150); // body
+  fillRect(img, 0, 10, 5, 15, 247, 194, 178);
+  fillRect(img, 15, 10, 5, 15, 247, 194, 178);
+  fillRect(img, 5, 25, 5, 15, 50, 40, 80);
+  fillRect(img, 10, 25, 5, 15, 50, 40, 80);
+  // 20→16 skips source columns 4,9,14,19; 40→32 skips rows 4,9,14,19,24,29,34,39.
+  // Left/right eyes and mouth sit only on those skipped coordinates.
+  const eye: [number, number, number] = [40, 90, 200];
+  const mouth: [number, number, number] = [150, 40, 48];
+  putPx(img, 9, 5, ...eye);
+  putPx(img, 9, 6, ...eye);
+  putPx(img, 14, 5, ...eye);
+  putPx(img, 14, 6, ...eye);
+  putPx(img, 9, 9, ...mouth);
+  putPx(img, 10, 9, ...mouth);
+  putPx(img, 11, 9, ...mouth);
+  putPx(img, 14, 9, ...mouth);
+  return img;
+}
+
+test("hat overlay bottom stays transparent after paintHatOverlay and a packed hat", () => {
+  const out: RgbaImage = { width: 64, height: 64, data: new Uint8Array(64 * 64 * 4) };
+  const hat: RgbaImage = { width: 12, height: 8, data: new Uint8Array(12 * 8 * 4) };
+  fillRect(hat, 0, 0, 12, 8, 200, 40, 40);
+  paintHatOverlay(out, hat);
+  assert.equal(countOpaque(out, 48, 0, 8, 8), 0, "overlay bottom [48,0,8,8] must have alpha 0");
+  assert.ok(countOpaque(out, 40, 0, 8, 8) >= 60, "overlay top (crown) stays painted");
+  const innerBottom = meanRect(out, 16, 0, 8, 8);
+  assert.equal(innerBottom[3], 0, "paintHatOverlay must not paint the inner head bottom");
+
+  const character = resizeNearest(makeFrontCharacter(), 160, 320);
+  const tall: RgbaImage = { width: 16, height: 38, data: new Uint8Array(16 * 38 * 4) };
+  fillRect(tall, 4, 0, 8, 6, 200, 32, 32);
+  const body = makeFrontCharacter();
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 16; x++) {
+      const si = (y * 16 + x) * 4;
+      const di = ((y + 6) * 16 + x) * 4;
+      tall.data[di] = body.data[si];
+      tall.data[di + 1] = body.data[si + 1];
+      tall.data[di + 2] = body.data[si + 2];
+      tall.data[di + 3] = body.data[si + 3];
+    }
+  }
+  const packed = packFrontViewToSkin(pasteOnCanvas(resizeNearest(tall, 160, 380), 512), "classic");
+  assert.equal(skinLooksWearable(packed, "classic"), true);
+  assert.equal(countOpaque(packed, 48, 0, 8, 8), 0, "packed hat overlay bottom is clear");
+  const overlayTop = meanRect(packed, 40, 0, 8, 8);
+  assert.ok(overlayTop[3] >= 32 && overlayTop[0] > 120, `packed crown stays on overlay top ${overlayTop}`);
+  assert.equal(overlayFrontOpaqueOverFeatures(packed), 0, "fedora/overlay-front-must-not-cover-face still holds");
+  save("hat-overlay-bottom-clear-packed.png", packed);
+});
+
+test("bangs with two skin-tone holes do not start cheek fill at row 0", () => {
+  const head = makeBangsWithGapsHead();
+  const pal = analyzeHeadSprite(head, 0, 0);
+  assert.ok(pal.firstFaceRow >= 2, `firstFaceRow should skip bangs gaps, got ${pal.firstFaceRow}`);
+  assert.ok(pal.hairHatRow[0], "row 0 keeps a hair/hat color");
+  assert.ok(pal.hairHatRow[1], "row 1 keeps a hair/hat color");
+
+  const packed = packFrontViewToSkin(pasteOnCanvas(resizeNearest(makeBangsWithGapsCharacter(), 160, 320), 512), "classic");
+  assert.equal(skinLooksWearable(packed, "classic"), true);
+  // Upper side and back rows must be hair/hat (dark), not a full skin fill from row 0.
+  assert.equal(countSkinTone(packed, 0, 8, 8, 2), 0, "right side upper rows are not skin");
+  assert.equal(countSkinTone(packed, 16, 8, 8, 2), 0, "left side upper rows are not skin");
+  assert.ok(countDarkOpaque(packed, 0, 8, 8, 2) >= 8, "right side upper rows are hair/hat");
+  assert.ok(countDarkOpaque(packed, 16, 8, 8, 2) >= 8, "left side upper rows are hair/hat");
+  assert.ok(countDarkOpaque(packed, 24, 8, 8, 2) >= 8, "back upper rows are hair/hat");
+  assert.ok(countSkinTone(packed, 0, 11, 8, 5) >= 8, "lower right side is still cheek skin");
+  assert.ok(countNearColor(packed, 8, 8, 8, 8, [40, 90, 200], 36) >= 2, "front still has the eyes");
+  save("bangs-gaps-packed.png", packed);
+  save("bangs-gaps-packed-x8.png", resizeNearest(packed, 512, 512));
+});
+
+test("job 2bbb67ab packed front does not fill sides and back with skin from row 0", () => {
+  const jobPath = "/workspace/minecraft-skin-maker/frontend/screenshots/head-overlay-bottom-2026-11-29/packed-64.png";
+  const job = loadAbs(jobPath);
+  const pal = analyzeHeadSprite(job, 8, 8);
+  assert.ok(pal.firstFaceRow >= 2, `job front firstFaceRow should skip bangs gaps, got ${pal.firstFaceRow}`);
+  assert.ok(pal.hairHatRow[0], "job front row 0 is hair/hat, not a null face row");
+
+  const sprite: RgbaImage = { width: 16, height: 32, data: new Uint8Array(16 * 32 * 4) };
+  copyIsland(job, 8, 8, sprite, 4, 0, 8, 8);
+  fillRect(sprite, 4, 8, 8, 12, 40, 70, 140);
+  fillRect(sprite, 0, 8, 4, 12, 247, 194, 178);
+  fillRect(sprite, 12, 8, 4, 12, 247, 194, 178);
+  fillRect(sprite, 4, 20, 4, 12, 40, 40, 70);
+  fillRect(sprite, 8, 20, 4, 12, 40, 40, 70);
+  const packed = packFrontViewToSkin(pasteOnCanvas(resizeNearest(sprite, 160, 320), 512), "classic");
+  assert.equal(countSkinTone(packed, 0, 8, 8, 2), 0, "re-packed job right side upper rows are not skin");
+  assert.equal(countSkinTone(packed, 16, 8, 8, 2), 0, "re-packed job left side upper rows are not skin");
+  assert.ok(countDarkOpaque(packed, 24, 8, 8, 2) >= 8, "re-packed job back upper rows are hair/hat");
+  save("job-2bbb67ab-repack-from-front.png", packed);
+});
+
+test("sharp eyes and mouth survive a non-integer-multiple shrink onto the packed head front", () => {
+  const src = makeSharpFeatureFront();
+  assert.equal(src.width % 16 === 0 && src.height % 32 === 0, false, "fixture must take the non-integer shrink path");
+  const naive = tightenPalette(resizeNearest(src, 16, 32));
+  const improved = resizeSprite(src, 16, 32);
+  const naiveEyes = countNearColor(naive, 4, 0, 8, 8, [40, 90, 200], 36);
+  const improvedEyes = countNearColor(improved, 4, 0, 8, 8, [40, 90, 200], 36);
+  const improvedMouth = countNearColor(improved, 4, 0, 8, 8, [150, 40, 48], 40);
+  assert.ok(improvedEyes >= 2, `resized sprite should keep eye color (got ${improvedEyes}, naive ${naiveEyes})`);
+  assert.ok(improvedMouth >= 1, `resized sprite should keep mouth color (got ${improvedMouth})`);
+  assert.ok(improvedEyes >= naiveEyes, "feature-preserving shrink must not drop more eyes than plain nearest");
+
+  const packed = packFrontViewToSkin(pasteOnCanvas(src, 512), "classic");
+  assert.equal(skinLooksWearable(packed, "classic"), true);
+  assert.ok(countNearColor(packed, 8, 8, 8, 8, [40, 90, 200], 36) >= 2, "packed head front keeps the eye color");
+  assert.ok(countNearColor(packed, 8, 8, 8, 8, [150, 40, 48], 40) >= 1, "packed head front keeps the mouth color");
+  assert.equal(countNearColor(packed, 24, 8, 8, 8, [40, 90, 200], 28), 0, "eyes do not wrap onto the back");
+  save("sharp-features-naive-sprite.png", naive);
+  save("sharp-features-improved-sprite.png", improved);
+  save("sharp-features-packed.png", packed);
+  save("sharp-features-packed-x8.png", resizeNearest(packed, 512, 512));
 });

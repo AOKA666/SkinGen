@@ -662,14 +662,87 @@ export function tightenPalette(img: RgbaImage, maxDist = 22): RgbaImage {
 }
 
 /**
- * Fit a packing sprite. Every dest texel is a source-palette color
- * (nearest-neighbor from the region center), then very similar shades are
- * snapped together. Area-mean / box-filter averaging is not used.
+ * Shrink that keeps high-contrast minorities (eyes, mouth) which plain
+ * top-left nearest-neighbor can skip, without area-mean blending.
+ * A feature is promoted only when it is clearly different from the
+ * default sample and occupies enough of the region that a one- or
+ * two-pixel bangs gap in a large cell is not treated as a feature.
+ */
+const FEATURE_PRESERVE_DIST = 40;
+
+export function resizeNearestPreserveFeatures(src: RgbaImage, tw: number, th: number): RgbaImage {
+  if (tw < 1 || th < 1) return { width: tw, height: th, data: new Uint8Array(Math.max(0, tw * th * 4)) };
+  if (src.width === tw && src.height === th) return src;
+  const data = new Uint8Array(tw * th * 4);
+  for (let y = 0; y < th; y++) {
+    const sy0 = Math.floor((y * src.height) / th);
+    const sy1 = Math.max(sy0 + 1, Math.min(src.height, Math.floor(((y + 1) * src.height) / th)));
+    for (let x = 0; x < tw; x++) {
+      const sx0 = Math.floor((x * src.width) / tw);
+      const sx1 = Math.max(sx0 + 1, Math.min(src.width, Math.floor(((x + 1) * src.width) / tw)));
+      const area = (sx1 - sx0) * (sy1 - sy0);
+      const defSi = (sy0 * src.width + sx0) * 4;
+      const counts = new Map<number, { si: number; n: number; r: number; g: number; b: number }>();
+      let opaque = 0;
+      for (let yy = sy0; yy < sy1; yy++) {
+        for (let xx = sx0; xx < sx1; xx++) {
+          const si = (yy * src.width + xx) * 4;
+          if (src.data[si + 3] < 16) continue;
+          opaque++;
+          const key = rgbaKey(src.data[si], src.data[si + 1], src.data[si + 2]);
+          const prev = counts.get(key);
+          if (prev) prev.n++;
+          else counts.set(key, { si, n: 1, r: src.data[si], g: src.data[si + 1], b: src.data[si + 2] });
+        }
+      }
+      let mode = counts.get(rgbaKey(src.data[defSi], src.data[defSi + 1], src.data[defSi + 2]));
+      if (!mode || src.data[defSi + 3] < 16) {
+        for (const entry of counts.values()) {
+          if (!mode || entry.n > mode.n) mode = entry;
+        }
+      } else {
+        for (const entry of counts.values()) {
+          if (entry.n > mode.n) mode = entry;
+        }
+      }
+      let si = mode ? mode.si : defSi;
+      const modeShare = opaque ? (mode ? mode.n / opaque : 0) : 1;
+      // A clear majority keeps its color so a thin hat sliver cannot stain a face
+      // texel. Contested cells may keep a high-contrast minority (eyes, mouth)
+      // that top-left nearest-neighbor would skip.
+      const minFeat = area >= 16 ? Math.max(2, Math.floor(area * 0.08)) : 1;
+      if (mode && modeShare < 0.8) {
+        let best: { si: number; n: number; d: number } | null = null;
+        let featN = 0;
+        for (const entry of counts.values()) {
+          const d = colorDist3(entry.r, entry.g, entry.b, mode.r, mode.g, mode.b);
+          if (d <= FEATURE_PRESERVE_DIST) continue;
+          featN += entry.n;
+          if (!best || entry.n > best.n || (entry.n === best.n && d > best.d)) {
+            best = { si: entry.si, n: entry.n, d };
+          }
+        }
+        if (best && featN >= minFeat) si = best.si;
+      }
+      const di = (y * tw + x) * 4;
+      data[di] = src.data[si];
+      data[di + 1] = src.data[si + 1];
+      data[di + 2] = src.data[si + 2];
+      data[di + 3] = src.data[si + 3];
+    }
+  }
+  return { width: tw, height: th, data };
+}
+
+/**
+ * Fit a packing sprite. Dest texels stay source-palette colors (no area-mean
+ * blend). When shrinking, high-contrast features in each source region are
+ * kept, then very similar shades are snapped together.
  */
 export function resizeSprite(src: RgbaImage, tw: number, th: number): RgbaImage {
   if (src.width === tw && src.height === th) return src;
   const shrinking = tw < src.width || th < src.height;
-  const out = resizeNearest(src, tw, th);
+  const out = shrinking ? resizeNearestPreserveFeatures(src, tw, th) : resizeNearest(src, tw, th);
   return shrinking ? tightenPalette(out) : out;
 }
 
@@ -1011,9 +1084,10 @@ export function clearHatOverlayOverInnerFace(out: RgbaImage): void {
   }
 }
 
-function paintHatOverlay(out: RgbaImage, hat: RgbaImage): void {
-  // Crown stays on overlay top/bottom. Only a thin brim may land on the
-  // upper overlay front/sides/back — never a full 8×8 paste over the face.
+export function paintHatOverlay(out: RgbaImage, hat: RgbaImage): void {
+  // Crown stays on overlay top only. An opaque overlay bottom paints a thin
+  // plate under the chin in Minecraft's 3D hat cube; leave [48,0,8,8] clear.
+  // A short brim may still use the upper overlay front/sides/back.
   const midX = Math.max(0, Math.floor((hat.width - 8) / 2));
   const strip = cropRect(hat, midX, 0, Math.min(8, hat.width), hat.height);
   const brimRows = Math.min(HAT_OVERLAY_BRIM_ROWS, Math.max(1, strip.height));
@@ -1021,7 +1095,11 @@ function paintHatOverlay(out: RgbaImage, hat: RgbaImage): void {
   const scaled = resizeSprite(strip, 8, scaledH);
   const [tr, tg, tb] = averageRow(scaled, 0, 0, 8);
   fillRectColor(out, 40, 0, 8, 8, tr, tg, tb);
-  fillRectColor(out, 48, 0, 8, 8, Math.max(0, tr - 20), Math.max(0, tg - 20), Math.max(0, tb - 20));
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      out.data[at(out, 48 + x, y) + 3] = 0;
+    }
+  }
   const srcY = Math.max(0, scaled.height - brimRows);
   copyRect(scaled, 40, 8, 0, srcY, 8, brimRows, out);
   shadeRect(scaled, out, 56, 8, 0, srcY, 8, brimRows, 0.72, true);
@@ -1114,7 +1192,7 @@ type HeadPalette = {
  * Split the 8×8 front head into hair/hat vs skin, and ignore inner eyes / mouth
  * so the back and sides are not painted from facial features.
  */
-function analyzeHeadSprite(src: RgbaImage, sx: number, sy: number): HeadPalette {
+export function analyzeHeadSprite(src: RgbaImage, sx: number, sy: number): HeadPalette {
   const skins: Rgb[] = [];
   for (let y = 0; y < 8; y++) {
     for (let x = 0; x < 8; x++) {
@@ -1141,7 +1219,8 @@ function analyzeHeadSprite(src: RgbaImage, sx: number, sy: number): HeadPalette 
       }
       others.push({ x, rgb: [r, g, b] });
     }
-    const faceRow = skinPx.length >= 2;
+    // One or two skin-tone holes in bangs are not the start of the face.
+    const faceRow = skinPx.length >= 3 && skinPx.length >= others.length;
     if (faceRow && firstFaceRow === 8) firstFaceRow = y;
     const hair: Rgb[] = [];
     let innerHair = 0;
