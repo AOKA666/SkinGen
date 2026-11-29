@@ -1,14 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { getSession } from "../lib/api";
-
-function navUserLabel(displayName: string | null | undefined, emailHint: string | null | undefined): string {
-  const name = (displayName || "").trim();
-  if (name) return name;
-  const hint = (emailHint || "").trim();
-  if (hint) return hint;
-  return "Signed in";
-}
+import { AccountMenu, navUserLabel } from "./AccountMenu";
 
 export function Nav({ current }: { current?: string }) {
   const [signedIn, setSignedIn] = useState(false);
@@ -42,9 +35,7 @@ export function Nav({ current }: { current?: string }) {
           <NavLink to="/faq">FAQ</NavLink>
           <NavLink to="/contact">Contact</NavLink>
           {signedIn ? (
-            <NavLink to="/account" className="login nav-user" title={userLabel} aria-label={`Account, ${userLabel}`}>
-              {userLabel}
-            </NavLink>
+            <AccountMenu userLabel={userLabel} onSignedOut={() => setSignedIn(false)} />
           ) : (
             <NavLink to="/login" className="login">
               Log in

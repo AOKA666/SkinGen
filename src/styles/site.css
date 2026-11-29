@@ -45,6 +45,55 @@ body {
   white-space: nowrap;
   vertical-align: bottom;
 }
+.nav-account { position: relative; }
+.nav-account-trigger {
+  display: inline-block;
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+.nav-account-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 10rem;
+  padding: 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(44, 38, 31, 0.12);
+  z-index: 40;
+}
+.nav-account-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+.nav-account-menu button:hover,
+.nav-account-menu button:focus-visible {
+  background: var(--bg-hover);
+  outline: none;
+}
+.nav-account-menu button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .disclaimer {
   background: var(--signal);
@@ -831,6 +880,7 @@ textarea { min-height: 140px; resize: vertical; }
   .nav-links { gap: 8px; flex-wrap: nowrap; justify-content: flex-end; }
   .nav-links a { white-space: nowrap; font-size: 12px; }
   .nav-links a.login.nav-user { max-width: 7rem; }
+  .nav-account-trigger { max-width: 7rem; }
   .brand-name { font-size: 16px; overflow: visible; text-overflow: unset; max-width: none; }
   .hero { padding: 6px 0 6px; }
   .hero h1 { margin-bottom: 6px; }

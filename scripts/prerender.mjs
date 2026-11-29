@@ -181,8 +181,8 @@ const pages = [
   {
     path: "/account",
     file: "account/index.html",
-    title: "Account | SkinGen",
-    description: "Optional account features are not offered as a live cloud history in this draft.",
+    title: "Continue to the generator | SkinGen",
+    description: "Sign out is in the username menu. You can generate and download a clean PNG without an account.",
     indexableLater: false,
     body: loadBody("account.html"),
   },

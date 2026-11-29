@@ -16,6 +16,10 @@ import {
   type Env,
 } from "./types";
 
+import { DEFAULT_RETURN_TO, safeReturnTo } from "../shared/safe-return.ts";
+
+export { DEFAULT_RETURN_TO, safeReturnTo };
+
 const OAUTH_STATE_TTL_SECONDS = 10 * 60;
 const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
 const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -66,20 +70,6 @@ export function emailHint(email: string | null | undefined): string | null {
   return `${head}***@${domain}`;
 }
 
-export function safeReturnTo(raw: string | null | undefined): string {
-  if (!raw) return "/account";
-  let value = raw.trim();
-  try {
-    value = decodeURIComponent(value);
-  } catch {
-    return "/account";
-  }
-  if (!value.startsWith("/")) return "/account";
-  if (value.startsWith("//") || value.includes("://")) return "/account";
-  if (value.startsWith("/api/")) return "/account";
-  if (value.length > 200) return "/account";
-  return value;
-}
 
 function nowIso(): string {
   return new Date().toISOString();

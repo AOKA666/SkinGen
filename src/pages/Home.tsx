@@ -3,13 +3,20 @@ import { Link } from "react-router-dom";
 import { Footer, Nav, Skip } from "../components/Layout";
 import { PixelEditor, exportEditorPng, importEditorPng } from "../components/PixelEditor";
 import { SkinPreview3D } from "../components/SkinPreview3D";
-import { ApiError, generateSkin, getSession, isQuota, requestExport, type Entitlement } from "../lib/api";
+import { getSession, requestExport, type Entitlement } from "../lib/api";
+import {
+  applySession,
+  getWorkbenchState,
+  patchWorkbench,
+  startGenerate,
+  useWorkbench,
+  type Phase,
+} from "../lib/workbench-store";
 import { formatElapsed, generatingCopyForElapsed } from "../lib/generating-progress";
-import { PRESETS, type PresetLook } from "../lib/presets";
-import type { Job, SessionResponse, SkinModel } from "@contracts/types";
+import { type PresetLook } from "../lib/presets";
+import type { Job, SkinModel } from "@contracts/types";
 import { HomeLower } from "./HomeLower";
 
-type Phase = "empty" | "invalid" | "generating" | "failure" | "result" | "quota" | "download-success";
 
 
 function isStandardSkinPng(file: File): Promise<boolean> {
@@ -30,49 +37,53 @@ function isStandardSkinPng(file: File): Promise<boolean> {
 }
 
 export default function Home() {
-  const [session, setSession] = useState<SessionResponse | null>(null);
-  const [prompt, setPrompt] = useState("");
-  const [model, setModel] = useState<SkinModel>("classic");
-  const [phase, setPhase] = useState<Phase>("empty");
-  const [errorText, setErrorText] = useState("");
-  const [job, setJob] = useState<Job | null>(null);
-  const [skinUrl, setSkinUrl] = useState<string | null>(null);
-  const [skinName, setSkinName] = useState<string | null>(null);
-  const [spinning, setSpinning] = useState(true);
-  const [dirty, setDirty] = useState(false);
+  const {
+    session,
+    prompt,
+    model,
+    phase,
+    errorText,
+    job,
+    skinUrl,
+    skinName,
+    spinning,
+    dirty,
+    startedAt,
+  } = useWorkbench();
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const editorCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const selectedFile = useRef<File | null>(null);
-  const [elapsedSec, setElapsedSec] = useState(0);
-  const generatingStartedAt = useRef<number | null>(null);
+  const [elapsedSec, setElapsedSec] = useState(() => {
+    const current = getWorkbenchState();
+    if (current.phase === "generating" && current.startedAt != null) {
+      return Math.floor((Date.now() - current.startedAt) / 1000);
+    }
+    return 0;
+  });
+  const setPrompt = (value: string) => patchWorkbench({ prompt: value });
+  const setModel = (value: SkinModel) => patchWorkbench({ model: value });
+  const setPhase = (value: Phase) => patchWorkbench({ phase: value });
+  const setDirty = (value: boolean) => patchWorkbench({ dirty: value });
+  const setSpinning = (value: boolean) => patchWorkbench({ spinning: value });
+  const setSkinUrl = (value: string | null) => patchWorkbench({ skinUrl: value });
+  const setSkinName = (value: string | null) => patchWorkbench({ skinName: value });
+  const setJob = (value: Job | null) => patchWorkbench({ job: value });
+  const setErrorText = (value: string) => patchWorkbench({ errorText: value });
 
   useEffect(() => {
-    if (phase !== "generating") {
-      generatingStartedAt.current = null;
+    if (phase !== "generating" || startedAt == null) {
       setElapsedSec(0);
       return;
     }
-    generatingStartedAt.current = Date.now();
-    setElapsedSec(0);
-    const tick = () => {
-      const start = generatingStartedAt.current;
-      if (start == null) return;
-      setElapsedSec(Math.floor((Date.now() - start) / 1000));
-    };
+    const tick = () => setElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
     tick();
     const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
-  }, [phase]);
+  }, [phase, startedAt]);
 
   useEffect(() => {
     getSession()
-      .then((s) => {
-        setSession(s);
-        if (!s.entitlement.gen_unlimited && s.entitlement.gen_remaining <= 0) {
-          setPhase("quota");
-        }
-      })
+      .then(applySession)
       .catch(() => {
         /* session is best-effort on first paint */
       });
@@ -89,67 +100,13 @@ export default function Home() {
     editorCanvasRef.current = canvas;
   };
 
-  const nameForLook = (lookId?: string | null): string | null => {
-    if (!lookId) return null;
-    return PRESETS.find((look) => look.id === lookId)?.name ?? null;
-  };
-
-  const runGenerate = async (opts: { source: "text" | "image" | "remix"; lookId?: string; file?: File | null }) => {
-    setErrorText("");
-    setPhase("generating");
-    if (opts.source === "remix") {
-      setSkinName(nameForLook(opts.lookId));
-    } else if (opts.source === "image") {
-      setSkinName("Starting skin");
-    } else {
-      setSkinName("Starting skin");
-    }
-    try {
-      const res = await generateSkin({
-        prompt: prompt.trim(),
-        file: opts.file ?? selectedFile.current,
-        model,
-        source: opts.source,
-        lookId: opts.lookId,
-      });
-      setSession((prev) =>
-        prev ? { ...prev, entitlement: res.entitlement, backend: res.backend } : prev,
-      );
-      setJob(res.job);
-      if (res.job.job_status === "failed") {
-        setErrorText(res.job.error_message || "We could not finish this generation.");
-        setPhase("failure");
-        return;
-      }
-      if (res.job.asset_url) {
-        setSkinUrl(`${res.job.asset_url}?t=${Date.now()}`);
-        setDirty(false);
-        setSpinning(true);
-        const fromLook = nameForLook(res.job.look_id ?? opts.lookId);
-        setSkinName(fromLook ?? "Starting skin");
-        setPhase("result");
-      } else {
-        setPhase("failure");
-        setErrorText("The job did not return a skin file.");
-      }
-    } catch (err) {
-      if (isQuota(err)) {
-        setPhase("quota");
-        return;
-      }
-      if (err instanceof ApiError && (err.code === "unsupported_media" || err.code === "payload_too_large" || err.code === "invalid_input")) {
-        setErrorText(err.message);
-        setPhase("invalid");
-        return;
-      }
-      setErrorText(err instanceof Error ? err.message : "We could not finish this generation.");
-      setPhase("failure");
-    }
+  const runGenerate = (opts: { source: "text" | "image" | "remix"; lookId?: string; file?: File | null }) => {
+    void startGenerate(opts);
   };
 
   const onGenerate = () => {
-    if (selectedFile.current && !prompt.trim()) {
-      void runGenerate({ source: "image", file: selectedFile.current });
+    if (getWorkbenchState().selectedFile && !prompt.trim()) {
+      void runGenerate({ source: "image", file: getWorkbenchState().selectedFile });
       return;
     }
     if (prompt.trim()) {
@@ -161,7 +118,7 @@ export default function Home() {
   };
 
   const onChooseFile = (file: File | null) => {
-    selectedFile.current = file;
+    patchWorkbench({ selectedFile: file });
     if (!file) return;
     const type = file.type;
     const ok = type === "image/png" || type === "image/jpeg" || type === "image/webp" || type === "image/jpg";
@@ -363,7 +320,7 @@ export default function Home() {
                         <button
                           type="button"
                           className="btn btn-spin"
-                          onClick={() => setSpinning((on) => !on)}
+                          onClick={() => setSpinning(!spinning)}
                         >
                           {spinning ? "Pause spin" : "Spin"}
                         </button>

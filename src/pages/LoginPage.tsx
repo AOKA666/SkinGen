@@ -55,7 +55,7 @@ export default function LoginPage() {
               You are already signed in with Google
               {session?.subject.display_name ? ` as ${session.subject.display_name}` : ""}
               {session?.subject.email_hint ? ` (${session.subject.email_hint})` : ""}.{" "}
-              <Link to="/account">Open your account</Link>, or <Link to="/">continue to the generator</Link>.
+              <Link to="/">Continue to the generator</Link>.
             </p>
           ) : (
             <div className="btn-row auth-actions">
