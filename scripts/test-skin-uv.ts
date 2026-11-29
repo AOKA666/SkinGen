@@ -8,6 +8,8 @@ import {
   convertModelImageToSkin,
   looksLikeOfficialUv,
   packFrontViewToSkin,
+  resizeArea,
+  resizeSprite,
   secondFaceOnTorso,
   skinLooksWearable,
   uvLayoutScore,
@@ -643,4 +645,149 @@ test("head back is not a second face and sides have no eye stripe", () => {
   assert.ok(countNearColor(packedBlue, 8, 8, 8, 8, [40, 90, 200], 28) >= 4, "front keeps blue eyes");
   save("head-wrap-blue-cap-packed.png", packedBlue);
   save("head-wrap-blue-cap-packed-x8.png", resizeNearest(packedBlue, 512, 512));
+});
+
+function noise1(x: number, y: number, salt: number): number {
+  const n = Math.sin(x * 12.9898 + y * 78.233 + salt * 45.164) * 43758.5453;
+  return (n - Math.floor(n)) * 2 - 1;
+}
+
+/**
+ * Large soft-shaded front that is not an integer multiple of 16×32, so the
+ * old packer would take the resizeArea mean path. Not a user photo.
+ */
+function makeSoftShadedFront(): RgbaImage {
+  const W = 247;
+  const H = 503;
+  const img: RgbaImage = { width: W, height: H, data: new Uint8Array(W * H * 4) };
+  const headH = (H * 8) / 32;
+  const capH = (headH * 2) / 8;
+  const hairH = (headH * 2) / 8;
+  const face0 = capH + hairH;
+  const face1 = headH;
+  const body1 = (H * 20) / 32;
+  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+  const put = (x: number, y: number, r: number, g: number, b: number) => {
+    const i = (y * W + x) * 4;
+    img.data[i] = clamp(r);
+    img.data[i + 1] = clamp(g);
+    img.data[i + 2] = clamp(b);
+    img.data[i + 3] = 255;
+  };
+  for (let y = 0; y < H; y++) {
+    const fy = y / (H - 1);
+    for (let x = 0; x < W; x++) {
+      const fx = x / (W - 1);
+      const edge = Math.abs(fx - 0.5) * 2;
+      if (y < capH) {
+        const t = y / Math.max(1, capH - 1);
+        put(
+          x,
+          y,
+          28 + t * 70 - edge * 12 + noise1(x, y, 1) * 16,
+          48 + t * 85 - edge * 10 + noise1(x, y, 2) * 16,
+          120 + t * 100 - edge * 8 + noise1(x, y, 3) * 16,
+        );
+      } else if (y < face0) {
+        const t = (y - capH) / Math.max(1, hairH - 1);
+        put(
+          x,
+          y,
+          118 - t * 40 - edge * 14 + noise1(x, y, 4) * 14,
+          74 - t * 28 - edge * 10 + noise1(x, y, 5) * 14,
+          42 - t * 16 - edge * 8 + noise1(x, y, 6) * 12,
+        );
+      } else if (y < face1) {
+        const t = (y - face0) / Math.max(1, face1 - face0 - 1);
+        put(
+          x,
+          y,
+          232 - t * 28 - edge * 22 + noise1(x, y, 7) * 18,
+          186 - t * 28 - edge * 18 + noise1(x, y, 8) * 16,
+          146 - t * 24 - edge * 14 + noise1(x, y, 9) * 14,
+        );
+      } else if (y < body1) {
+        const arm = x < W * 0.25 || x >= W * 0.75;
+        if (arm) put(x, y, 210, 160, 120);
+        else put(x, y, 36 + noise1(x, y, 10) * 10, 70 + noise1(x, y, 11) * 10, 150 + noise1(x, y, 12) * 10);
+      } else {
+        put(x, y, 40 + (x > W / 2 ? -4 : 0), 40, 80);
+      }
+    }
+  }
+  // Solid eyes and mouth, mapped onto the 16×32 cells they should occupy.
+  const cellX = (x: number) => Math.floor((x * W) / 16);
+  const cellY = (y: number) => Math.floor((y * H) / 32);
+  const fillCell = (sx: number, sy: number, r: number, g: number, b: number) => {
+    const x0 = cellX(sx);
+    const x1 = cellX(sx + 1);
+    const y0 = cellY(sy);
+    const y1 = cellY(sy + 1);
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) put(x, y, r, g, b);
+  };
+  fillCell(5, 4, 40, 90, 200);
+  fillCell(6, 4, 40, 90, 200);
+  fillCell(9, 4, 40, 90, 200);
+  fillCell(10, 4, 40, 90, 200);
+  fillCell(5, 5, 40, 90, 200);
+  fillCell(6, 5, 40, 90, 200);
+  fillCell(9, 5, 40, 90, 200);
+  fillCell(10, 5, 40, 90, 200);
+  fillCell(6, 7, 160, 70, 75);
+  fillCell(7, 7, 160, 70, 75);
+  fillCell(8, 7, 160, 70, 75);
+  fillCell(9, 7, 160, 70, 75);
+  return img;
+}
+
+function uniqueOpaqueColors(img: RgbaImage, x: number, y: number, w: number, h: number): number {
+  const set = new Set<number>();
+  for (let yy = y; yy < y + h; yy++) {
+    for (let xx = x; xx < x + w; xx++) {
+      const i = (yy * img.width + xx) * 4;
+      if (img.data[i + 3] < 16) continue;
+      set.add((img.data[i] << 16) | (img.data[i + 1] << 8) | img.data[i + 2]);
+    }
+  }
+  return set.size;
+}
+
+test("soft-shaded front shrinks to palette colors, not area-mean mid-tones", () => {
+  const src = makeSoftShadedFront();
+  assert.equal(src.width % 16 === 0 && src.height % 32 === 0, false, "fixture must take the non-integer shrink path");
+
+  const meanSprite = resizeArea(src, 16, 32);
+  const paletteSprite = resizeSprite(src, 16, 32);
+  const meanUnique = uniqueOpaqueColors(meanSprite, 4, 0, 8, 8);
+  const paletteUnique = uniqueOpaqueColors(paletteSprite, 4, 0, 8, 8);
+  assert.ok(
+    paletteUnique < meanUnique && (paletteUnique <= meanUnique * 0.55 || meanUnique - paletteUnique >= 12),
+    `head unique colors should drop under palette shrink (palette=${paletteUnique}, mean=${meanUnique})`,
+  );
+
+  const canvas = pasteOnCanvas(src, 512);
+  const packed = packFrontViewToSkin(canvas, "classic");
+  assert.equal(skinLooksWearable(packed, "classic"), true, "wearable");
+  assert.equal(secondFaceOnTorso(packed), false, "no torso face");
+  assert.equal(unusedCornerOpaque(packed), 0, "unused gap transparent");
+  assert.ok(countSkinTone(packed, 8, 8, 8, 8) >= 6, "face stays on the head island");
+  // Tan arms can touch the body-island edge; the official second-face guard is the layout check.
+  assert.equal(secondFaceOnTorso(packed), false, "face is not painted onto the torso");
+  assert.ok(countNearColor(packed, 8, 8, 8, 8, [40, 90, 200], 36) >= 4, "eyes still present on the front");
+  assert.equal(countNearColor(packed, 24, 8, 8, 8, [40, 90, 200], 28), 0, "no eye color on the back");
+  assert.equal(countNearColor(packed, 0, 8, 8, 8, [40, 90, 200], 28), 0, "no eye stripe on the right");
+  assert.equal(countNearColor(packed, 16, 8, 8, 8, [40, 90, 200], 28), 0, "no eye stripe on the left");
+  const packedUnique = uniqueOpaqueColors(packed, 8, 8, 8, 8);
+  assert.ok(
+    packedUnique < meanUnique && packedUnique <= 24,
+    `packed head front should be a tighter palette (packed=${packedUnique}, mean=${meanUnique}, sprite=${paletteUnique})`,
+  );
+  save("palette-soft-mean-sprite.png", meanSprite);
+  save("palette-soft-palette-sprite.png", paletteSprite);
+  save("palette-soft-packed.png", packed);
+  save("palette-soft-packed-x8.png", resizeNearest(packed, 512, 512));
+  writeFileSync(
+    `${OUT}/palette-soft-unique.json`,
+    JSON.stringify({ meanUnique, paletteUnique, packedUnique }, null, 2) + "\n",
+  );
 });

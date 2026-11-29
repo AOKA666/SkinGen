@@ -559,7 +559,8 @@ function cropRect(src: RgbaImage, x: number, y: number, w: number, h: number): R
   return { width: w, height: h, data };
 }
 
-function resizeArea(src: RgbaImage, tw: number, th: number): RgbaImage {
+/** Area-average / box-filter shrink. Kept for tests; packing must not use this. */
+export function resizeArea(src: RgbaImage, tw: number, th: number): RgbaImage {
   if (tw < 1 || th < 1) return { width: tw, height: th, data: new Uint8Array(Math.max(0, tw * th * 4)) };
   if (src.width === tw && src.height === th) return src;
   if (tw >= src.width && th >= src.height) return resizeBilinear(src, tw, th);
@@ -602,10 +603,74 @@ function resizeArea(src: RgbaImage, tw: number, th: number): RgbaImage {
   return { width: tw, height: th, data };
 }
 
-function resizeSprite(src: RgbaImage, tw: number, th: number): RgbaImage {
+function rgbaKey(r: number, g: number, b: number): number {
+  return ((r & 255) << 16) | ((g & 255) << 8) | (b & 255);
+}
+
+/**
+ * Snap very similar shades to a color that already exists on the sprite.
+ * Assignment is to the nearest more-frequent medoid under maxDist, so a
+ * soft cap or skin gradient collapses, but eyes, mouths, and a two-color
+ * hat stay distinct when they are farther than maxDist from those medoids.
+ */
+export function tightenPalette(img: RgbaImage, maxDist = 22): RgbaImage {
+  type Shade = { r: number; g: number; b: number; a: number; n: number; key: number };
+  const shades = new Map<number, Shade>();
+  const n = img.width * img.height;
+  for (let p = 0; p < n; p++) {
+    const i = p * 4;
+    const a = img.data[i + 3];
+    if (a < 16) continue;
+    const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2];
+    const key = rgbaKey(r, g, b);
+    const s = shades.get(key);
+    if (s) s.n++;
+    else shades.set(key, { r, g, b, a, n: 1, key });
+  }
+  if (shades.size <= 1) return img;
+  const ordered = [...shades.values()].sort((a, b) => b.n - a.n);
+  const seeds: Shade[] = [];
+  const assign = new Map<number, Shade>();
+  for (const c of ordered) {
+    let best: Shade | null = null;
+    let bestD = maxDist;
+    for (const s of seeds) {
+      const d = colorDist3(c.r, c.g, c.b, s.r, s.g, s.b);
+      if (d < bestD) {
+        bestD = d;
+        best = s;
+      }
+    }
+    if (best) assign.set(c.key, best);
+    else {
+      seeds.push(c);
+      assign.set(c.key, c);
+    }
+  }
+  const data = new Uint8Array(img.data);
+  for (let p = 0; p < n; p++) {
+    const i = p * 4;
+    if (data[i + 3] < 16) continue;
+    const mapped = assign.get(rgbaKey(data[i], data[i + 1], data[i + 2]));
+    if (!mapped) continue;
+    data[i] = mapped.r;
+    data[i + 1] = mapped.g;
+    data[i + 2] = mapped.b;
+    data[i + 3] = mapped.a;
+  }
+  return { width: img.width, height: img.height, data };
+}
+
+/**
+ * Fit a packing sprite. Every dest texel is a source-palette color
+ * (nearest-neighbor from the region center), then very similar shades are
+ * snapped together. Area-mean / box-filter averaging is not used.
+ */
+export function resizeSprite(src: RgbaImage, tw: number, th: number): RgbaImage {
   if (src.width === tw && src.height === th) return src;
-  if (src.width % tw === 0 && src.height % th === 0) return resizeNearest(src, tw, th);
-  return resizeArea(src, tw, th);
+  const shrinking = tw < src.width || th < src.height;
+  const out = resizeNearest(src, tw, th);
+  return shrinking ? tightenPalette(out) : out;
 }
 
 function placeBustInSprite(src: RgbaImage, boxW: number, boxH: number): RgbaImage {
