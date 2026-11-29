@@ -1015,6 +1015,139 @@ export function looksLikeOfficialUv(img: RgbaImage, model: SkinModel): boolean {
   return true;
 }
 
+
+type Rgb = [number, number, number];
+
+function shadeRgb(color: Rgb, factor: number): Rgb {
+  return [
+    Math.max(0, Math.min(255, Math.round(color[0] * factor))),
+    Math.max(0, Math.min(255, Math.round(color[1] * factor))),
+    Math.max(0, Math.min(255, Math.round(color[2] * factor))),
+  ];
+}
+
+function averageRgb(list: Rgb[]): Rgb | null {
+  if (!list.length) return null;
+  let r = 0, g = 0, b = 0;
+  for (const c of list) {
+    r += c[0];
+    g += c[1];
+    b += c[2];
+  }
+  const n = list.length;
+  return [Math.round(r / n), Math.round(g / n), Math.round(b / n)];
+}
+
+type HeadPalette = {
+  skin: Rgb | null;
+  hairHatRow: Array<Rgb | null>;
+  skinRow: Array<Rgb | null>;
+  firstFaceRow: number;
+};
+
+/**
+ * Split the 8×8 front head into hair/hat vs skin, and ignore inner eyes / mouth
+ * so the back and sides are not painted from facial features.
+ */
+function analyzeHeadSprite(src: RgbaImage, sx: number, sy: number): HeadPalette {
+  const skins: Rgb[] = [];
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      const i = at(src, Math.min(src.width - 1, Math.max(0, sx + x)), Math.min(src.height - 1, Math.max(0, sy + y)));
+      if (isSkinTone(src.data[i], src.data[i + 1], src.data[i + 2], src.data[i + 3])) {
+        skins.push([src.data[i], src.data[i + 1], src.data[i + 2]]);
+      }
+    }
+  }
+  const skin = averageRgb(skins);
+  const hairHatRow: Array<Rgb | null> = [];
+  const skinRow: Array<Rgb | null> = [];
+  let firstFaceRow = 8;
+  for (let y = 0; y < 8; y++) {
+    const skinPx: Rgb[] = [];
+    const others: { x: number; rgb: Rgb }[] = [];
+    for (let x = 0; x < 8; x++) {
+      const i = at(src, Math.min(src.width - 1, Math.max(0, sx + x)), Math.min(src.height - 1, Math.max(0, sy + y)));
+      const r = src.data[i], g = src.data[i + 1], b = src.data[i + 2], a = src.data[i + 3];
+      if (a < 16) continue;
+      if (isSkinTone(r, g, b, a)) {
+        skinPx.push([r, g, b]);
+        continue;
+      }
+      others.push({ x, rgb: [r, g, b] });
+    }
+    const faceRow = skinPx.length >= 2;
+    if (faceRow && firstFaceRow === 8) firstFaceRow = y;
+    const hair: Rgb[] = [];
+    let innerHair = 0;
+    for (const o of others) {
+      const inner = o.x >= 1 && o.x <= 6;
+      const dark = luma(o.rgb[0], o.rgb[1], o.rgb[2]) < 70;
+      const farFromSkin = skin ? colorDist3(o.rgb[0], o.rgb[1], o.rgb[2], skin[0], skin[1], skin[2]) > 55 : false;
+      const feature = faceRow && inner && (dark || farFromSkin);
+      if (!feature) {
+        hair.push(o.rgb);
+        if (inner) innerHair++;
+      }
+    }
+    // Face-row temples / jaw corners alone are not the back of the head.
+    hairHatRow.push(faceRow && innerHair === 0 ? null : averageRgb(hair));
+    const cheek = skin && skinPx.length
+      ? skinPx.filter((c) => colorDist3(c[0], c[1], c[2], skin[0], skin[1], skin[2]) <= 55)
+      : skinPx;
+    skinRow.push(averageRgb(cheek.length ? cheek : skinPx));
+  }
+  return { skin, hairHatRow, skinRow, firstFaceRow };
+}
+
+/** Head back: hair and/or hat from the front, darkened. Never a flipped face. */
+function paintHeadBack(src: RgbaImage, dest: RgbaImage, head: { sx: number; sy: number }): void {
+  const pal = analyzeHeadSprite(src, head.sx, head.sy);
+  let lastHair: Rgb | null = null;
+  for (let y = 0; y < 8; y++) {
+    if (pal.hairHatRow[y]) {
+      lastHair = pal.hairHatRow[y];
+      break;
+    }
+  }
+  for (let y = 0; y < 8; y++) {
+    if (pal.hairHatRow[y]) lastHair = pal.hairHatRow[y];
+    // Prefer hair/hat on every back row so eyes/mouth never appear. If a lower
+    // row has no hair, extend the last hair/hat color; only use skin when the
+    // sprite has no hair or hat at all (a bald head).
+    const color = pal.hairHatRow[y] ?? lastHair ?? pal.skinRow[y] ?? pal.skin;
+    if (!color) continue;
+    const [r, g, b] = shadeRgb(color, 0.72);
+    fillRectColor(dest, 24, 8 + y, 8, 1, r, g, b);
+  }
+}
+
+/**
+ * Head sides: hair/hat above the face, cheek skin on face rows.
+ * Do not stretch an edge column that contains an eye or mouth.
+ */
+function paintHeadSides(src: RgbaImage, dest: RgbaImage, head: { sx: number; sy: number }): void {
+  const pal = analyzeHeadSprite(src, head.sx, head.sy);
+  let lastHair: Rgb | null = null;
+  for (let y = 0; y < 8; y++) {
+    if (pal.hairHatRow[y]) {
+      lastHair = pal.hairHatRow[y];
+      break;
+    }
+  }
+  for (let y = 0; y < 8; y++) {
+    if (pal.hairHatRow[y]) lastHair = pal.hairHatRow[y];
+    const color =
+      y < pal.firstFaceRow
+        ? (pal.hairHatRow[y] ?? lastHair ?? pal.skin)
+        : (pal.skinRow[y] ?? pal.skin ?? lastHair);
+    if (!color) continue;
+    const [r, g, b] = shadeRgb(color, 0.85);
+    fillRectColor(dest, 0, 8 + y, 8, 1, r, g, b);
+    fillRectColor(dest, 16, 8 + y, 8, 1, r, g, b);
+  }
+}
+
 /** Pack a front-facing picture onto Classic/Slim UV islands. Not a whole-image stretch. */
 export function packFrontViewToSkin(src: RgbaImage, model: SkinModel): RgbaImage {
   const extracted = extractFrontSprite(src);
@@ -1031,9 +1164,8 @@ export function packFrontViewToSkin(src: RgbaImage, model: SkinModel): RgbaImage
 
   // Head
   copyRect(sprite, 8, 8, head.sx, head.sy, 8, 8, out); // front
-  shadeRect(sprite, out, 24, 8, head.sx, head.sy, 8, 8, 0.72, true); // back
-  edgeColumn(sprite, out, 0, 8, head.sx, head.sy, 8, 8, 0.85); // right
-  edgeColumn(sprite, out, 16, 8, head.sx + 7, head.sy, 8, 8, 0.85); // left
+  paintHeadBack(sprite, out, head);
+  paintHeadSides(sprite, out, head);
   const [tr, tg, tb] = averageRow(sprite, head.sx, head.sy, 8);
   const [br, bg, bb] = averageRow(sprite, head.sx, head.sy + 7, 8);
   fillRectColor(out, 8, 0, 8, 8, Math.min(255, tr + 12), Math.min(255, tg + 12), Math.min(255, tb + 12));

@@ -559,3 +559,88 @@ test("a flat color square is still not a wearable skin", () => {
     assert.ok(err.packedPng.byteLength > 0);
   }
 });
+
+/** 16×32: blue cap, brown hair, tan face, blue eyes, red mouth. */
+function makeBlueEyedCapCharacter(): RgbaImage {
+  const img: RgbaImage = { width: 16, height: 32, data: new Uint8Array(16 * 32 * 4) };
+  fillRect(img, 4, 0, 8, 2, 40, 70, 180); // blue cap
+  fillRect(img, 4, 2, 8, 2, 92, 58, 36); // brown hair
+  fillRect(img, 4, 4, 8, 4, 210, 160, 120); // tan face
+  fillRect(img, 5, 4, 2, 2, 40, 90, 200); // blue eyes
+  fillRect(img, 9, 4, 2, 2, 40, 90, 200);
+  fillRect(img, 6, 7, 4, 1, 150, 70, 70); // mouth
+  fillRect(img, 4, 8, 8, 12, 36, 70, 150); // shirt
+  fillRect(img, 0, 8, 4, 12, 210, 160, 120);
+  fillRect(img, 12, 8, 4, 12, 210, 160, 120);
+  fillRect(img, 4, 20, 4, 12, 40, 40, 80);
+  fillRect(img, 8, 20, 4, 12, 36, 36, 72);
+  return img;
+}
+
+function flippedShadeMae(packed: RgbaImage, y0: number, y1: number, factor = 0.72): number {
+  let sum = 0, n = 0;
+  for (let y = y0; y <= y1; y++) {
+    for (let x = 0; x < 8; x++) {
+      const fi = ((8 + y) * 64 + (8 + (7 - x))) * 4;
+      const bi = ((8 + y) * 64 + (24 + x)) * 4;
+      if (packed.data[fi + 3] < 16 && packed.data[bi + 3] < 16) continue;
+      sum += Math.abs(packed.data[bi] - Math.round(packed.data[fi] * factor));
+      sum += Math.abs(packed.data[bi + 1] - Math.round(packed.data[fi + 1] * factor));
+      sum += Math.abs(packed.data[bi + 2] - Math.round(packed.data[fi + 2] * factor));
+      n += 3;
+    }
+  }
+  return n ? sum / n : 0;
+}
+
+function countNearColor(img: RgbaImage, x: number, y: number, w: number, h: number, rgb: number[], tol: number): number {
+  let n = 0;
+  for (let yy = y; yy < y + h; yy++) {
+    for (let xx = x; xx < x + w; xx++) {
+      const i = (yy * img.width + xx) * 4;
+      if (img.data[i + 3] < 16) continue;
+      if (
+        Math.abs(img.data[i] - rgb[0]) <= tol &&
+        Math.abs(img.data[i + 1] - rgb[1]) <= tol &&
+        Math.abs(img.data[i + 2] - rgb[2]) <= tol
+      ) {
+        n++;
+      }
+    }
+  }
+  return n;
+}
+
+
+function assertHeadWrap(packed: RgbaImage, label: string, eyeRgb: number[]): void {
+  assert.equal(skinLooksWearable(packed, "classic"), true, `${label} wearable`);
+  assert.equal(secondFaceOnTorso(packed), false, `${label} torso face`);
+  assert.equal(unusedCornerOpaque(packed), 0, `${label} unused`);
+  assert.ok(countSkinTone(packed, 8, 8, 8, 8) >= 6, `${label} front still has a face`);
+  // Face rows of the front (y=3..7) must not reappear as a 0.72 flipped copy on the back.
+  const mae = flippedShadeMae(packed, 3, 7, 0.72);
+  assert.ok(mae > 18, `${label} back must not be a shaded flipped face (mae=${mae})`);
+  // No eye color on the back or on either head side.
+  assert.equal(countNearColor(packed, 24, 8, 8, 8, eyeRgb, 28), 0, `${label} no eyes on the back`);
+  assert.equal(countNearColor(packed, 0, 8, 8, 8, eyeRgb, 28), 0, `${label} no eye stripe on the right`);
+  assert.equal(countNearColor(packed, 16, 8, 8, 8, eyeRgb, 28), 0, `${label} no eye stripe on the left`);
+  // Lower sides should read as skin, not features.
+  assert.ok(countSkinTone(packed, 0, 11, 8, 5) >= 8, `${label} right cheek is skin`);
+  assert.ok(countSkinTone(packed, 16, 11, 8, 5) >= 8, `${label} left cheek is skin`);
+}
+
+test("head back is not a second face and sides have no eye stripe", () => {
+  const redHat = pasteOnCanvas(resizeNearest(makeFrontCharacter(), 160, 320), 512);
+  const packedRed = packFrontViewToSkin(redHat, "classic");
+  assertHeadWrap(packedRed, "red-hat", [30, 20, 16]);
+  save("head-wrap-red-hat-packed.png", packedRed);
+  save("head-wrap-red-hat-packed-x8.png", resizeNearest(packedRed, 512, 512));
+
+  const blue = pasteOnCanvas(resizeNearest(makeBlueEyedCapCharacter(), 160, 320), 512);
+  const packedBlue = packFrontViewToSkin(blue, "classic");
+  assertHeadWrap(packedBlue, "blue-cap", [40, 90, 200]);
+  // Front still has the blue eyes.
+  assert.ok(countNearColor(packedBlue, 8, 8, 8, 8, [40, 90, 200], 28) >= 4, "front keeps blue eyes");
+  save("head-wrap-blue-cap-packed.png", packedBlue);
+  save("head-wrap-blue-cap-packed-x8.png", resizeNearest(packedBlue, 512, 512));
+});
