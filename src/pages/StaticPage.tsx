@@ -1,5 +1,6 @@
-import { useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { InnerChrome } from "../components/Layout";
+import { handleSpaAnchorClick } from "../lib/spa-navigate";
 
 export default function StaticPage({
   body,
@@ -8,12 +9,15 @@ export default function StaticPage({
   body: string;
   mainClass?: string;
 }) {
-  useEffect(() => {
-    // Keep in-page <details> usable; no extra JS required.
-  }, []);
+  const navigate = useNavigate();
   return (
     <InnerChrome>
-      <main id="main" className={mainClass} dangerouslySetInnerHTML={{ __html: body }} />
+      <main
+        id="main"
+        className={mainClass}
+        onClick={(event) => handleSpaAnchorClick(event.nativeEvent, navigate)}
+        dangerouslySetInnerHTML={{ __html: body }}
+      />
     </InnerChrome>
   );
 }

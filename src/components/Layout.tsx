@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { getSession } from "../lib/api";
 import { AccountMenu, navUserLabel } from "./AccountMenu";
+import { useSpaAnchorNavigation } from "../lib/spa-navigate";
 
 export function Nav({ current }: { current?: string }) {
   const [signedIn, setSignedIn] = useState(false);
@@ -79,6 +80,7 @@ export function Skip() {
 }
 
 export function InnerChrome({ children }: { children: React.ReactNode }) {
+  useSpaAnchorNavigation();
   return (
     <>
       <Skip />
