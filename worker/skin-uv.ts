@@ -670,7 +670,7 @@ export function tightenPalette(img: RgbaImage, maxDist = 22): RgbaImage {
  */
 const FEATURE_PRESERVE_DIST = 40;
 
-export function resizeNearestPreserveFeatures(src: RgbaImage, tw: number, th: number): RgbaImage {
+export function resizeNearestPreserveFeatures(src: RgbaImage, tw: number, th: number, preserveFeatures = true): RgbaImage {
   if (tw < 1 || th < 1) return { width: tw, height: th, data: new Uint8Array(Math.max(0, tw * th * 4)) };
   if (src.width === tw && src.height === th) return src;
   const data = new Uint8Array(tw * th * 4);
@@ -709,9 +709,10 @@ export function resizeNearestPreserveFeatures(src: RgbaImage, tw: number, th: nu
       const modeShare = opaque ? (mode ? mode.n / opaque : 0) : 1;
       // A clear majority keeps its color so a thin hat sliver cannot stain a face
       // texel. Contested cells may keep a high-contrast minority (eyes, mouth)
-      // that top-left nearest-neighbor would skip.
+      // that top-left nearest-neighbor would skip. Clothing/limb shrink passes
+      // preserveFeatures=false so garment noise is not kept as a "feature."
       const minFeat = area >= 16 ? Math.max(2, Math.floor(area * 0.08)) : 1;
-      if (mode && modeShare < 0.8) {
+      if (preserveFeatures && mode && modeShare < 0.8) {
         let best: { si: number; n: number; d: number } | null = null;
         let featN = 0;
         for (const entry of counts.values()) {
@@ -739,11 +740,116 @@ export function resizeNearestPreserveFeatures(src: RgbaImage, tw: number, th: nu
  * blend). When shrinking, high-contrast features in each source region are
  * kept, then very similar shades are snapped together.
  */
-export function resizeSprite(src: RgbaImage, tw: number, th: number): RgbaImage {
+export function resizeSprite(src: RgbaImage, tw: number, th: number, preserveFeatures = true): RgbaImage {
   if (src.width === tw && src.height === th) return src;
   const shrinking = tw < src.width || th < src.height;
-  const out = shrinking ? resizeNearestPreserveFeatures(src, tw, th) : resizeNearest(src, tw, th);
+  const out = shrinking ? resizeNearestPreserveFeatures(src, tw, th, preserveFeatures) : resizeNearest(src, tw, th);
   return shrinking ? tightenPalette(out) : out;
+}
+
+function tightenPaletteRows(img: RgbaImage, y0: number, y1: number): void {
+  if (y1 <= y0) return;
+  const h = y1 - y0;
+  const crop: RgbaImage = { width: img.width, height: h, data: img.data.subarray(y0 * img.width * 4, y1 * img.width * 4) };
+  const tight = tightenPalette({ width: crop.width, height: crop.height, data: new Uint8Array(crop.data) });
+  img.data.set(tight.data, y0 * img.width * 4);
+}
+
+/**
+ * 16×32 packing sprite: keep feature-preserving shrink on the head only.
+ * Body and limbs use majority-color shrink (no high-contrast speckle promote),
+ * then similar shades are snapped within each region. Not area-mean.
+ */
+export function resizeCharacterSprite(src: RgbaImage, tw: number, th: number): RgbaImage {
+  if (src.width === tw && src.height === th) return src;
+  const shrinking = tw < src.width || th < src.height;
+  if (!shrinking) return resizeNearest(src, tw, th);
+  const headH = Math.max(1, Math.round((th * 8) / 32));
+  const data = new Uint8Array(tw * th * 4);
+  const writeBand = (y0: number, y1: number, preserve: boolean) => {
+    const full = resizeNearestPreserveFeatures(src, tw, th, preserve);
+    data.set(full.data.subarray(y0 * tw * 4, y1 * tw * 4), y0 * tw * 4);
+  };
+  writeBand(0, Math.min(headH, th), true);
+  if (headH < th) writeBand(headH, th, false);
+  const out: RgbaImage = { width: tw, height: th, data };
+  tightenPaletteRows(out, 0, Math.min(headH, th));
+  if (headH < th) tightenPaletteRows(out, headH, th);
+  return out;
+}
+
+/**
+ * Merge spatially isolated pixels into the neighbouring majority color.
+ * Connected runs (including 1-pixel-wide stripes) are kept. No area-mean.
+ */
+export function consolidateIsolatedPixels(img: RgbaImage, x: number, y: number, w: number, h: number, passes = 3): void {
+  const x0 = Math.max(0, x);
+  const y0 = Math.max(0, y);
+  const x1 = Math.min(img.width, x + w);
+  const y1 = Math.min(img.height, y + h);
+  const dirs8: Array<[number, number]> = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+  for (let pass = 0; pass < passes; pass++) {
+    type Rep = { i: number; r: number; g: number; b: number; a: number };
+    const reps: Rep[] = [];
+    for (let yy = y0; yy < y1; yy++) {
+      for (let xx = x0; xx < x1; xx++) {
+        const i = at(img, xx, yy);
+        const a = img.data[i + 3];
+        if (a < 16) continue;
+        const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2];
+        let same = 0;
+        const counts = new Map<number, { n: number; r: number; g: number; b: number; a: number }>();
+        for (const [dx, dy] of dirs8) {
+          const nx = xx + dx, ny = yy + dy;
+          if (nx < x0 || nx >= x1 || ny < y0 || ny >= y1) continue;
+          const ni = at(img, nx, ny);
+          if (img.data[ni + 3] < 16) continue;
+          const nr = img.data[ni], ng = img.data[ni + 1], nb = img.data[ni + 2];
+          if (Math.abs(dx) + Math.abs(dy) === 1 && nr === r && ng === g && nb === b) same++;
+          const key = rgbaKey(nr, ng, nb);
+          const prev = counts.get(key);
+          if (prev) prev.n++;
+          else counts.set(key, { n: 1, r: nr, g: ng, b: nb, a: img.data[ni + 3] });
+        }
+        if (same > 0 || counts.size === 0) continue;
+        let best: { n: number; r: number; g: number; b: number; a: number } | null = null;
+        for (const entry of counts.values()) {
+          if (!best || entry.n > best.n) best = entry;
+        }
+        if (!best || (best.r === r && best.g === g && best.b === b)) continue;
+        reps.push({ i, r: best.r, g: best.g, b: best.b, a: best.a });
+      }
+    }
+    if (!reps.length) break;
+    for (const rep of reps) {
+      img.data[rep.i] = rep.r;
+      img.data[rep.i + 1] = rep.g;
+      img.data[rep.i + 2] = rep.b;
+      img.data[rep.i + 3] = rep.a;
+    }
+  }
+}
+
+export function countIsolatedPixels(img: RgbaImage, x: number, y: number, w: number, h: number): number {
+  let n = 0;
+  const x1 = x + w;
+  const y1 = y + h;
+  for (let yy = y; yy < y1; yy++) {
+    for (let xx = x; xx < x1; xx++) {
+      const i = at(img, xx, yy);
+      if (img.data[i + 3] < 16) continue;
+      const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2];
+      let same = 0;
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+        const nx = xx + dx, ny = yy + dy;
+        if (nx < x || nx >= x1 || ny < y || ny >= y1) continue;
+        const ni = at(img, nx, ny);
+        if (img.data[ni + 3] >= 16 && img.data[ni] === r && img.data[ni + 1] === g && img.data[ni + 2] === b) same++;
+      }
+      if (same === 0) n++;
+    }
+  }
+  return n;
 }
 
 function placeBustInSprite(src: RgbaImage, boxW: number, boxH: number): RgbaImage {
@@ -752,7 +858,7 @@ function placeBustInSprite(src: RgbaImage, boxW: number, boxH: number): RgbaImag
   // stretch would paint the face onto the torso.
   const scale = boxW / Math.max(1, src.width);
   const th = Math.max(1, Math.min(boxH, Math.round(src.height * scale)));
-  const fitted = resizeSprite(src, boxW, th);
+  const fitted = (boxW === 16 && boxH === 32) ? resizeCharacterSprite(src, boxW, th) : resizeSprite(src, boxW, th);
   const data = new Uint8Array(boxW * boxH * 4);
   for (let y = 0; y < th; y++) {
     data.set(fitted.data.subarray(y * boxW * 4, (y + 1) * boxW * 4), y * boxW * 4);
@@ -772,7 +878,7 @@ function placeInBox(src: RgbaImage, boxW: number, boxH: number, alignBottom: boo
   // and left a transparent head band, packing the face onto the torso.
   const rel = (aspectSrc - aspectBox) / aspectBox;
   if (Math.abs(rel) < 0.25) {
-    return resizeSprite(src, boxW, boxH);
+    return (boxW === 16 && boxH === 32) ? resizeCharacterSprite(src, boxW, boxH) : resizeSprite(src, boxW, boxH);
   }
   // A bust / close-up (aspect well below 16:32): do not letterbox (empty head)
   // and do not stretch the face onto the torso.
@@ -816,13 +922,25 @@ function clearBackground(src: RgbaImage, bg: BgInfo, mask?: Uint8Array | null): 
   return out;
 }
 
-function isSkinTone(r: number, g: number, b: number, a: number): boolean {
+export function isSkinTone(r: number, g: number, b: number, a: number): boolean {
   if (a < 16) return false;
   if (r < 90 || g < 50 || b < 30) return false;
   if (r < g * 0.95 || r < b) return false;
   if (g < b - 10) return false;
   const y = luma(r, g, b);
-  return y >= 70 && y <= 230;
+  if (y < 70 || y > 250) return false;
+  const maxc = Math.max(r, g, b);
+  const minc = Math.min(r, g, b);
+  const sat = maxc === 0 ? 0 : (maxc - minc) / maxc;
+  // Vivid hat/clothing red (e.g. 200,56,48) is not skin; light skin
+  // (250,184,166) / (254,233,220) and medium/dark tan still pass.
+  if (sat > 0.62) return false;
+  if (g < r * 0.55) return false;
+  // Dark, fairly saturated red-browns (hat mid-tones like 127,72,54) are not
+  // the face; lit tan and light skin keep a higher green ratio or luma.
+  if (y < 150 && sat > 0.50 && g < r * 0.62) return false;
+  if (maxc - minc < 10) return false;
+  return true;
 }
 
 /** Topmost compact skin-tone band in the middle columns — the face, not the hands. */
@@ -1222,6 +1340,7 @@ export function analyzeHeadSprite(src: RgbaImage, sx: number, sy: number): HeadP
     // One or two skin-tone holes in bangs are not the start of the face.
     const faceRow = skinPx.length >= 3 && skinPx.length >= others.length;
     if (faceRow && firstFaceRow === 8) firstFaceRow = y;
+    if (firstFaceRow === 8 && y >= 5 && skinPx.length >= 1) firstFaceRow = y;
     const hair: Rgb[] = [];
     let innerHair = 0;
     for (const o of others) {
@@ -1295,7 +1414,16 @@ function paintHeadSides(src: RgbaImage, dest: RgbaImage, head: { sx: number; sy:
 /** Pack a front-facing picture onto Classic/Slim UV islands. Not a whole-image stretch. */
 export function packFrontViewToSkin(src: RgbaImage, model: SkinModel): RgbaImage {
   const extracted = extractFrontSprite(src);
-  const sprite = extracted.sprite;
+  const sprite: RgbaImage = {
+    width: extracted.sprite.width,
+    height: extracted.sprite.height,
+    data: new Uint8Array(extracted.sprite.data),
+  };
+  // Head (rows 0–7) stays feature-preserved. Body and limbs consolidate
+  // isolated speckles into neighbour-majority colors before fronts and
+  // backs are painted, so the back is inferred from the cleaned garment
+  // rather than a darkened flip of the noisy front.
+  if (sprite.height >= 32) consolidateIsolatedPixels(sprite, 0, 8, sprite.width, sprite.height - 8);
   const out = transparent64();
   const armW = model === "slim" ? 3 : 4;
   // 16x32 front sprite slices (Minecraft character proportions).

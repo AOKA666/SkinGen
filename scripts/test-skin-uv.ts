@@ -6,7 +6,10 @@ import {
   PackingFailure,
   analyzeHeadSprite,
   clearHatOverlayOverInnerFace,
+  consolidateIsolatedPixels,
   convertModelImageToSkin,
+  countIsolatedPixels,
+  isSkinTone,
   looksLikeOfficialUv,
   packFrontViewToSkin,
   paintHatOverlay,
@@ -987,4 +990,164 @@ test("sharp eyes and mouth survive a non-integer-multiple shrink onto the packed
   save("sharp-features-improved-sprite.png", improved);
   save("sharp-features-packed.png", packed);
   save("sharp-features-packed-x8.png", resizeNearest(packed, 512, 512));
+});
+
+
+const JOB_F2B = "/workspace/minecraft-skin-maker/frontend/screenshots/packing-fragment-2026-11-29/packed-f2bdaf3b.png";
+
+function uniqueColors(img: RgbaImage, x: number, y: number, w: number, h: number): number {
+  return uniqueOpaqueColors(img, x, y, w, h);
+}
+
+function shadeFlipL1(front: RgbaImage, fx: number, fy: number, back: RgbaImage, bx: number, by: number, w: number, h: number, factor = 0.75): number {
+  let sum = 0;
+  let n = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const fi = ((fy + y) * front.width + (fx + (w - 1 - x))) * 4;
+      const bi = ((by + y) * back.width + (bx + x)) * 4;
+      if (front.data[fi + 3] < 16 && back.data[bi + 3] < 16) continue;
+      const er = Math.max(0, Math.min(255, Math.round(front.data[fi] * factor)));
+      const eg = Math.max(0, Math.min(255, Math.round(front.data[fi + 1] * factor)));
+      const eb = Math.max(0, Math.min(255, Math.round(front.data[fi + 2] * factor)));
+      sum += Math.abs(er - back.data[bi]) + Math.abs(eg - back.data[bi + 1]) + Math.abs(eb - back.data[bi + 2]);
+      n++;
+    }
+  }
+  return n ? sum / (n * 3) : 0;
+}
+
+function copyRectTest(src: RgbaImage, sx: number, sy: number, dest: RgbaImage, dx: number, dy: number, w: number, h: number): void {
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const si = ((sy + y) * src.width + (sx + x)) * 4;
+      const di = ((dy + y) * dest.width + (dx + x)) * 4;
+      dest.data[di] = src.data[si];
+      dest.data[di + 1] = src.data[si + 1];
+      dest.data[di + 2] = src.data[si + 2];
+      dest.data[di + 3] = src.data[si + 3];
+    }
+  }
+}
+
+/** 16×32 clothes: dark sleeves, red lower garment, white sock stripes, plus isolated speckles. */
+function makeSpeckledClothesCharacter(): RgbaImage {
+  const img: RgbaImage = { width: 16, height: 32, data: new Uint8Array(16 * 32 * 4) };
+  fillRect(img, 4, 0, 8, 3, 200, 40, 36); // red hat on inner head
+  fillRect(img, 4, 3, 8, 5, 250, 184, 166); // light skin
+  fillRect(img, 5, 4, 2, 2, 40, 90, 200);
+  fillRect(img, 9, 4, 2, 2, 40, 90, 200);
+  fillRect(img, 6, 7, 4, 1, 150, 40, 48);
+  fillRect(img, 4, 8, 8, 6, 36, 32, 34); // dark upper
+  fillRect(img, 4, 14, 8, 6, 200, 48, 40); // red lower garment
+  fillRect(img, 0, 8, 4, 12, 36, 32, 34); // dark sleeves
+  fillRect(img, 12, 8, 4, 12, 36, 32, 34);
+  fillRect(img, 4, 20, 4, 7, 40, 38, 42);
+  fillRect(img, 8, 20, 4, 7, 40, 38, 42);
+  fillRect(img, 7, 22, 1, 5, 246, 246, 243); // right sock stripe
+  fillRect(img, 11, 22, 1, 5, 246, 246, 243);
+  fillRect(img, 4, 27, 8, 5, 28, 26, 30);
+  // Isolated clothing speckles, not facial features.
+  const speckle: Array<[number, number, number, number, number]> = [
+    [5, 9, 180, 80, 40],
+    [8, 10, 12, 80, 200],
+    [10, 12, 220, 220, 40],
+    [6, 16, 20, 200, 80],
+    [9, 17, 40, 40, 200],
+    [1, 11, 200, 200, 40],
+    [14, 14, 80, 200, 40],
+    [5, 23, 200, 40, 200],
+    [9, 24, 40, 200, 200],
+  ];
+  for (const [x, y, r, g, b] of speckle) fillRect(img, x, y, 1, 1, r, g, b);
+  return img;
+}
+
+test("high-saturation red is not skin; job f2bdaf3b firstFaceRow is on the lower light-skin rows", () => {
+  assert.equal(isSkinTone(200, 56, 48, 255), false, "vivid hat red must not count as skin");
+  assert.equal(isSkinTone(250, 184, 166, 255), true, "light skin must still count");
+  assert.equal(isSkinTone(254, 233, 220, 255), true, "very light chin skin must still count");
+  assert.equal(isSkinTone(220, 176, 128, 255), true, "medium tan must still count");
+  assert.equal(isSkinTone(173, 139, 108, 255), true, "bald tan fixture must still count");
+  assert.equal(isSkinTone(140, 90, 70, 255), true, "darker tan must still count");
+
+  const job = loadAbs(JOB_F2B);
+  assert.equal(isSkinTone(job.data[((8 + 0) * 64 + (8 + 1)) * 4], job.data[((8 + 0) * 64 + (8 + 1)) * 4 + 1], job.data[((8 + 0) * 64 + (8 + 1)) * 4 + 2], job.data[((8 + 0) * 64 + (8 + 1)) * 4 + 3]), false);
+  const pal = analyzeHeadSprite(job, 8, 8);
+  assert.ok(pal.firstFaceRow >= 5 && pal.firstFaceRow <= 7, `firstFaceRow should be on lower light-skin rows, got ${pal.firstFaceRow}`);
+  assert.notEqual(pal.firstFaceRow, 1);
+  assert.ok(pal.skin, "a skin mean is found on the chin");
+  if (pal.skin) {
+    assert.ok(pal.skin[0] > 200 && pal.skin[1] > 150, `skin mean should be the light chin, got ${pal.skin}`);
+  }
+});
+
+test("garment speckles consolidate into main color blocks without area-mean mud", () => {
+  const job = loadAbs(JOB_F2B);
+  const beforeIso = countIsolatedPixels(job, 20, 20, 8, 12);
+  const beforeUnique = uniqueColors(job, 20, 20, 8, 12);
+  const beforeLegIso = countIsolatedPixels(job, 4, 20, 4, 12);
+  assert.ok(beforeIso >= 20, `fixture body should still be speckled (${beforeIso})`);
+
+  const cleaned: RgbaImage = { width: 64, height: 64, data: new Uint8Array(job.data) };
+  consolidateIsolatedPixels(cleaned, 20, 20, 8, 12);
+  consolidateIsolatedPixels(cleaned, 4, 20, 4, 12);
+  consolidateIsolatedPixels(cleaned, 44, 20, 4, 12);
+  const afterIso = countIsolatedPixels(cleaned, 20, 20, 8, 12);
+  const afterUnique = uniqueColors(cleaned, 20, 20, 8, 12);
+  const afterLegIso = countIsolatedPixels(cleaned, 4, 20, 4, 12);
+  assert.ok(afterIso < beforeIso * 0.55, `body isolated pixels should drop clearly (${beforeIso} → ${afterIso})`);
+  assert.ok(afterUnique < beforeUnique, `body unique colors should drop (${beforeUnique} → ${afterUnique})`);
+  assert.ok(afterLegIso < beforeLegIso, `leg isolated pixels should drop (${beforeLegIso} → ${afterLegIso})`);
+  // Main blocks remain distinguishable: dark, red lower garment, pale sock/highlight.
+  assert.ok(countDarkOpaque(cleaned, 20, 20, 8, 12) >= 8, "dark sleeves / upper body remain");
+  assert.ok(countNearColor(cleaned, 20, 20, 8, 12, [200, 56, 48], 48) >= 8, "red lower garment remains");
+  assert.ok(
+    countNearColor(cleaned, 4, 20, 4, 12, [246, 246, 243], 20) + countNearColor(cleaned, 4, 20, 4, 12, [254, 233, 220], 20) >= 2,
+    "pale sock / stripe remains",
+  );
+  save("job-f2bdaf3b-body-consolidated.png", cleaned);
+});
+
+test("body back is inferred from the cleaned garment, not a flip of the speckled front", () => {
+  const job = loadAbs(JOB_F2B);
+  const speckledL1 = shadeFlipL1(job, 20, 20, job, 32, 20, 8, 12, 0.75);
+  assert.ok(speckledL1 < 2, `job of record back should still match the speckled flip (L1=${speckledL1})`);
+
+  const packed = packFrontViewToSkin(pasteOnCanvas(resizeNearest(makeSpeckledClothesCharacter(), 160, 320), 512), "classic");
+  const frontIso = countIsolatedPixels(packed, 20, 20, 8, 12);
+  const backIso = countIsolatedPixels(packed, 32, 20, 8, 12);
+  assert.ok(frontIso <= 8, `packed body front should not stay speckled (${frontIso})`);
+  assert.ok(backIso <= 8, `packed body back should not stay speckled (${backIso})`);
+  const vsOwnFront = shadeFlipL1(packed, 20, 20, packed, 32, 20, 8, 12, 0.75);
+  const vsJobSpeckled = shadeFlipL1(job, 20, 20, packed, 32, 20, 8, 12, 0.75);
+  assert.ok(vsOwnFront < 2, `back should match the cleaned front ×0.75 flipped (L1=${vsOwnFront})`);
+  assert.ok(vsJobSpeckled > 8, `back must not be the job's speckled front ×0.75 flipped (L1=${vsJobSpeckled})`);
+  assert.ok(countNearColor(packed, 20, 20, 8, 12, [200, 48, 40], 40) >= 8, "red lower garment still on the front");
+  assert.ok(countNearColor(packed, 32, 20, 8, 12, [150, 36, 30], 45) >= 8, "same red garment, darkened, on the back");
+  assert.ok(countDarkOpaque(packed, 44, 20, 4, 12) >= 8, "dark sleeves remain");
+  assert.ok(countNearColor(packed, 4, 20, 4, 12, [246, 246, 243], 24) >= 2, "white sock stripe remains");
+  const pal = analyzeHeadSprite(packed, 8, 8);
+  assert.ok(pal.firstFaceRow >= 3, `red hat on inner head must not start the face at row 0/1 (got ${pal.firstFaceRow})`);
+  save("speckled-clothes-packed.png", packed);
+  save("speckled-clothes-packed-x8.png", resizeNearest(packed, 512, 512));
+  save("speckled-clothes-body-front.png", packed);
+});
+
+test("head feature shrink and clear hat-overlay bottom still hold after garment packing", () => {
+  const src = makeSharpFeatureFront();
+  const improved = resizeSprite(src, 16, 32);
+  assert.ok(countNearColor(improved, 4, 0, 8, 8, [40, 90, 200], 36) >= 2, "sprite head still keeps eye color");
+  assert.ok(countNearColor(improved, 4, 0, 8, 8, [150, 40, 48], 40) >= 1, "sprite head still keeps mouth color");
+  const packed = packFrontViewToSkin(pasteOnCanvas(src, 512), "classic");
+  assert.ok(countNearColor(packed, 8, 8, 8, 8, [40, 90, 200], 36) >= 2, "packed head front keeps the eye color");
+  assert.ok(countNearColor(packed, 8, 8, 8, 8, [150, 40, 48], 40) >= 1, "packed head front keeps the mouth color");
+  assert.equal(countNearColor(packed, 24, 8, 8, 8, [40, 90, 200], 28), 0, "head back is still not a flipped face");
+
+  const out: RgbaImage = { width: 64, height: 64, data: new Uint8Array(64 * 64 * 4) };
+  const hat: RgbaImage = { width: 12, height: 8, data: new Uint8Array(12 * 8 * 4) };
+  fillRect(hat, 0, 0, 12, 8, 200, 40, 40);
+  paintHatOverlay(out, hat);
+  assert.equal(countOpaque(out, 48, 0, 8, 8), 0, "overlay bottom stays transparent");
+  assert.ok(countOpaque(out, 40, 0, 8, 8) >= 60, "overlay top crown stays painted");
 });
