@@ -1672,20 +1672,34 @@ export function extractUvAtlasRegion(img: RgbaImage, model: SkinModel): UvAtlasR
     const q = uvWindowQuality(sample, model);
     if (!isExtractableUvWindow(q)) return;
     const best = found.best;
-    if (
-      !best ||
-      (q.official && !best.official) ||
-      (q.official === best.official && q.score > best.score) ||
-      (q.official === best.official && q.score === best.score && size > best.size)
-    ) {
+    const nearFull = (s: number) => s >= Math.floor(Math.min(img.width, img.height) * 0.85);
+    if (!best) {
+      found.best = { x, y, size, official: q.official, score: q.score };
+    } else if (nearFull(size) && !nearFull(best.size)) {
+      // A padded full-canvas atlas must win over a smaller official crop of one island row.
+      found.best = { x, y, size, official: q.official, score: q.score };
+    } else if (nearFull(best.size) && !nearFull(size)) {
+      // Keep the near-full atlas.
+    } else if (q.official === best.official) {
+      if (size >= best.size * 1.5 && size > best.size) {
+        found.best = { x, y, size, official: q.official, score: q.score };
+      } else if (best.size >= size * 1.5 && best.size > size) {
+        // Keep the substantially larger window.
+      } else if (q.score > best.score || (q.score === best.score && size > best.size)) {
+        found.best = { x, y, size, official: q.official, score: q.score };
+      }
+    } else if (q.official && !best.official) {
+      if (!(nearFull(best.size) && size < best.size * 0.75)) {
+        found.best = { x, y, size, official: q.official, score: q.score };
+      }
+    } else if (nearFull(size) && size > best.size * 1.5) {
       found.best = { x, y, size, official: q.official, score: q.score };
     }
   };
 
   const minDim = Math.min(img.width, img.height);
   // Bounded size set — scanning every 64px size on a 1024–2048 sheet exceeds Worker CPU (1102).
-  // Try common ChatGPT sheet sizes first so a padded 256/512 atlas is found
-  // before the evaluation budget is spent on large coarse windows.
+  // Try the largest 64-multiple (padded full atlas) first, then common ChatGPT sheet sizes.
   const preferred = [256, 512, 384, 320, 192, 128, 768, 640, 1024, 64];
   const sizesUnique: number[] = [];
   for (const s of preferred) {
@@ -1693,6 +1707,13 @@ export function extractUvAtlasRegion(img: RgbaImage, model: SkinModel): UvAtlasR
   }
   const maxMultiple = Math.floor(minDim / 64) * 64;
   if (maxMultiple >= 64 && !sizesUnique.includes(maxMultiple)) sizesUnique.unshift(maxMultiple);
+  else if (maxMultiple >= 64) {
+    const idx = sizesUnique.indexOf(maxMultiple);
+    if (idx > 0) {
+      sizesUnique.splice(idx, 1);
+      sizesUnique.unshift(maxMultiple);
+    }
+  }
 
   let evaluates = 0;
   const budget = 280;
@@ -1729,17 +1750,23 @@ export function extractUvAtlasRegion(img: RgbaImage, model: SkinModel): UvAtlasR
     push(priority, lastX, lastY);
     push(priority, Math.floor((img.width - size) / 2), lastY);
     push(priority, lastX, Math.floor((img.height - size) / 2));
-    for (const pad of [8, 16, 24, 32, 40, 48, 64]) {
+    for (const pad of [8, 16, 19, 20, 24, 30, 32, 38, 40, 48, 64]) {
       push(priority, img.width - size - pad, img.height - size - pad);
       push(priority, img.width - size - pad, lastY);
       push(priority, lastX, img.height - size - pad);
+      push(priority, pad, pad);
+      push(priority, pad, 0);
+      push(priority, 0, pad);
     }
     for (const y of ys) {
       for (const x of xs) push(grid, x, y);
     }
     for (const [x, y] of priority) considerBudgeted(x, y, size);
     for (const [x, y] of grid) considerBudgeted(x, y, size);
-    if (found.best?.official && size >= 128) break;
+    // Stop after a near-full atlas (official or slightly messy). Do not continue
+    // to a 256 island-row crop that can also look official on its own.
+    if (found.best && found.best.size >= Math.floor(minDim * 0.85)) break;
+    if (found.best?.official && size >= Math.min(maxMultiple, Math.max(512, Math.floor(minDim * 0.8)))) break;
   }
 
   if (found.best && !found.best.official) {

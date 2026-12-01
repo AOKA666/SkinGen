@@ -1285,3 +1285,46 @@ test("a clearly single front-view character still packs; an already-folded 64 is
   }
   assert.ok(diff / n < 8, "already-folded 64 must not be re-packed as a front view");
 });
+
+
+test("a padded non-multiple-of-64 full atlas is extracted as the large sheet, not a 256 island crop", () => {
+  const miner = load("remix/remix-pit-miner-64.png");
+  const atlas = resizeNearest(miner, 1216, 1216);
+  const canvas: RgbaImage = { width: 1254, height: 1254, data: new Uint8Array(1254 * 1254 * 4) };
+  const ox = 19, oy = 15;
+  for (let y = 0; y < atlas.height; y++) {
+    for (let x = 0; x < atlas.width; x++) {
+      const si = (y * atlas.width + x) * 4;
+      const di = ((oy + y) * canvas.width + (ox + x)) * 4;
+      canvas.data[di] = atlas.data[si];
+      canvas.data[di + 1] = atlas.data[si + 1];
+      canvas.data[di + 2] = atlas.data[si + 2];
+      canvas.data[di + 3] = atlas.data[si + 3];
+    }
+  }
+  const found = extractUvAtlasRegion(canvas, "classic");
+  assert.ok(found, "the padded full atlas must be found");
+  assert.ok(found!.size >= 1024, `must extract the large atlas, not a 256 crop (size=${found!.size})`);
+  assert.ok(Math.abs(found!.x - ox) <= 20, `x should stay near the atlas origin (x=${found!.x})`);
+  assert.ok(Math.abs(found!.y - oy) <= 20, `y should stay near the atlas origin (y=${found!.y})`);
+  const conv = convertModelImageToSkin(canvas, "classic", null, { preferPack: true });
+  assert.equal(conv.method, "uv");
+  assert.equal(skinLooksWearable(conv.skin, "classic"), true);
+  let same = 0, n = 0;
+  for (let y = 20; y < 32; y++) {
+    for (let x = 20; x < 28; x++) {
+      const i = (y * 64 + x) * 4;
+      n++;
+      if (
+        Math.abs(conv.skin.data[i] - miner.data[i]) +
+          Math.abs(conv.skin.data[i + 1] - miner.data[i + 1]) +
+          Math.abs(conv.skin.data[i + 2] - miner.data[i + 2]) <
+        24
+      ) {
+        same++;
+      }
+    }
+  }
+  assert.ok(same >= n * 0.8, `torso must match the full atlas, not a head-row crop (${same}/${n})`);
+  save("padded-1254-extracted-64.png", conv.skin);
+});
