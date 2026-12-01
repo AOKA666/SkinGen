@@ -1,9 +1,11 @@
-import type { Entitlement, SessionResponse, SubjectType } from "../contracts/types";
+import { CONCURRENT_LIMIT_MESSAGE, type Entitlement, type Job, type SessionResponse, type SubjectType } from "../contracts/types";
 import { STUB_LABEL } from "../contracts/types";
 import { emailMatchesPreviewUnlimitedAllowlist, sessionGenRemaining } from "./preview-unlimited";
 import { backendMode, cookieName, flag, num, type Env } from "./types";
 
 export { STUB_LABEL };
+
+export { CONCURRENT_LIMIT_MESSAGE };
 
 export function json(data: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
@@ -184,7 +186,12 @@ export async function loadEntitlement(
   };
 }
 
-export function sessionPayload(env: Env, subject: SubjectCtx, entitlement: Entitlement): SessionResponse {
+export function sessionPayload(
+  env: Env,
+  subject: SubjectCtx,
+  entitlement: Entitlement,
+  currentGenerate: Job | null = null,
+): SessionResponse {
   const signedIn = subject.subjectType === "user";
   return {
     ok: true,
@@ -200,6 +207,7 @@ export function sessionPayload(env: Env, subject: SubjectCtx, entitlement: Entit
     entitlement,
     analytics: { ga4_configured: Boolean(env.GA4_MEASUREMENT_ID && env.GA4_MEASUREMENT_ID.trim()) },
     turnstile: { configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SITE_KEY.trim()) },
+    current_generate: currentGenerate,
   };
 }
 

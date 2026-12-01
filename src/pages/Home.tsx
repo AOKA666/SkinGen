@@ -5,9 +5,9 @@ import { PixelEditor, exportEditorPng, importEditorPng } from "../components/Pix
 import { SkinPreview3D } from "../components/SkinPreview3D";
 import { getSession, requestExport, type Entitlement } from "../lib/api";
 import {
-  applySession,
   getWorkbenchState,
   patchWorkbench,
+  resumeFromSession,
   startGenerate,
   useWorkbench,
   type Phase,
@@ -83,7 +83,7 @@ export default function Home() {
 
   useEffect(() => {
     getSession()
-      .then(applySession)
+      .then((session) => resumeFromSession(session))
       .catch(() => {
         /* session is best-effort on first paint */
       });

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
-import type { GenerateSuccess, Job, SessionResponse, SkinModel } from "@contracts/types";
-import { ApiError, generateSkin, isQuota } from "./api";
+import type { Entitlement, GenerateSuccess, Job, JobStatusSuccess, SessionResponse, SkinModel } from "@contracts/types";
+import { ApiError, generateSkin, getJob, getSession, isQuota } from "./api";
 import { PRESETS } from "./presets";
 
 export type Phase = "empty" | "invalid" | "generating" | "failure" | "result" | "quota" | "download-success";
@@ -35,6 +35,16 @@ export type WorkbenchGenerateFn = (opts: {
   lookId?: string;
 }) => Promise<GenerateSuccess>;
 
+export type WorkbenchGetJobFn = (jobId: string) => Promise<JobStatusSuccess>;
+export type WorkbenchGetSessionFn = () => Promise<SessionResponse>;
+
+export const CURRENT_GENERATE_JOB_STORAGE_KEY = "skingen.current_generate_job_id";
+
+/** Failed jobs older than this are not restored as a failure banner on a fresh visit. */
+export const RECENT_FAILED_GENERATE_MS = 15 * 60 * 1000;
+
+const DEFAULT_POLL_INTERVAL_MS = 2000;
+
 const initialState: WorkbenchState = {
   prompt: "",
   model: "classic",
@@ -55,6 +65,9 @@ let state: WorkbenchState = { ...initialState };
 const listeners = new Set<() => void>();
 let runId = 0;
 let generateFn: WorkbenchGenerateFn = generateSkin;
+let getJobFn: WorkbenchGetJobFn = getJob;
+let getSessionFn: WorkbenchGetSessionFn = getSession;
+let pollIntervalMs = DEFAULT_POLL_INTERVAL_MS;
 
 export function getWorkbenchState(): WorkbenchState {
   return state;
@@ -80,11 +93,27 @@ export function resetWorkbenchForTests(): void {
   state = { ...initialState };
   runId = 0;
   generateFn = generateSkin;
+  getJobFn = getJob;
+  getSessionFn = getSession;
+  pollIntervalMs = DEFAULT_POLL_INTERVAL_MS;
+  clearCurrentGenerateJobId();
   emit();
 }
 
 export function setWorkbenchGenerateFnForTests(fn: WorkbenchGenerateFn | null): void {
   generateFn = fn ?? generateSkin;
+}
+
+export function setWorkbenchGetJobFnForTests(fn: WorkbenchGetJobFn | null): void {
+  getJobFn = fn ?? getJob;
+}
+
+export function setWorkbenchGetSessionFnForTests(fn: WorkbenchGetSessionFn | null): void {
+  getSessionFn = fn ?? getSession;
+}
+
+export function setWorkbenchPollIntervalForTests(ms: number | null): void {
+  pollIntervalMs = ms == null ? DEFAULT_POLL_INTERVAL_MS : Math.max(0, ms);
 }
 
 export function useWorkbench(): WorkbenchState {
@@ -94,6 +123,73 @@ export function useWorkbench(): WorkbenchState {
 function nameForLook(lookId?: string | null): string | null {
   if (!lookId) return null;
   return PRESETS.find((look) => look.id === lookId)?.name ?? null;
+}
+
+function storageGet(key: string): string | null {
+  try {
+    if (typeof sessionStorage === "undefined") return null;
+    return sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function storageSet(key: string, value: string): void {
+  try {
+    if (typeof sessionStorage === "undefined") return;
+    sessionStorage.setItem(key, value);
+  } catch {
+    /* private mode or non-browser tests */
+  }
+}
+
+function storageRemove(key: string): void {
+  try {
+    if (typeof sessionStorage === "undefined") return;
+    sessionStorage.removeItem(key);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function rememberCurrentGenerateJobId(jobId: string): void {
+  storageSet(CURRENT_GENERATE_JOB_STORAGE_KEY, jobId);
+}
+
+export function readCurrentGenerateJobId(): string | null {
+  const value = storageGet(CURRENT_GENERATE_JOB_STORAGE_KEY);
+  return value && value.trim() ? value.trim() : null;
+}
+
+export function clearCurrentGenerateJobId(): void {
+  storageRemove(CURRENT_GENERATE_JOB_STORAGE_KEY);
+}
+
+export function isActiveGenerateStatus(status: Job["job_status"]): boolean {
+  return status === "running" || status === "queued";
+}
+
+export function startedAtFromJob(job: Job, fallback = Date.now()): number {
+  const t = Date.parse(job.created_at);
+  return Number.isFinite(t) ? t : fallback;
+}
+
+export function isRecentFailedGenerate(job: Job, now = Date.now()): boolean {
+  if (job.job_status !== "failed" && job.job_status !== "canceled") return false;
+  const t = Date.parse(job.updated_at || job.created_at);
+  return Number.isFinite(t) && now - t <= RECENT_FAILED_GENERATE_MS;
+}
+
+export function jobFromErrorDetails(details?: Record<string, unknown>): Job | null {
+  const raw = details?.job;
+  if (!raw || typeof raw !== "object") return null;
+  const job = raw as Job;
+  if (typeof job.job_id !== "string" || !job.job_id.trim()) return null;
+  return job;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /** Apply a session without clobbering an in-flight generate or a visible result. */
@@ -107,14 +203,174 @@ export function applySession(session: SessionResponse): void {
   patchWorkbench({ session });
 }
 
+function applyTerminalJob(job: Job, entitlement?: Entitlement, backend?: SessionResponse["backend"]): void {
+  clearCurrentGenerateJobId();
+  const session =
+    entitlement && state.session
+      ? { ...state.session, entitlement, backend: backend ?? state.session.backend }
+      : state.session;
+  if (job.job_status === "failed" || job.job_status === "canceled") {
+    patchWorkbench({
+      session,
+      job,
+      errorText: job.error_message || "We could not finish this generation.",
+      phase: "failure",
+      startedAt: null,
+      inFlight: null,
+    });
+    return;
+  }
+  if (job.job_status === "succeeded" && job.asset_url) {
+    const fromLook = nameForLook(job.look_id);
+    const exhausted = Boolean(
+      session && !session.entitlement.gen_unlimited && session.entitlement.gen_remaining <= 0,
+    );
+    patchWorkbench({
+      session,
+      job,
+      skinUrl: `${job.asset_url}?t=${Date.now()}`,
+      dirty: false,
+      spinning: true,
+      skinName: fromLook ?? "Starting skin",
+      phase: exhausted ? "quota" : "result",
+      errorText: "",
+      startedAt: null,
+      inFlight: null,
+    });
+    return;
+  }
+  patchWorkbench({
+    session,
+    job,
+    phase: "failure",
+    errorText: "The job did not return a skin file.",
+    startedAt: null,
+    inFlight: null,
+  });
+}
+
+async function watchGenerateJob(job: Job, id: number): Promise<void> {
+  let current = job;
+  try {
+    while (isActiveGenerateStatus(current.job_status)) {
+      const res = await getJobFn(current.job_id);
+      if (id !== runId) return;
+      current = res.job;
+      if (!isActiveGenerateStatus(current.job_status)) {
+        applyTerminalJob(current, res.entitlement, res.backend);
+        return;
+      }
+      patchWorkbench({ job: current });
+      if (pollIntervalMs > 0) await sleep(pollIntervalMs);
+      if (id !== runId) return;
+    }
+    applyTerminalJob(current);
+  } catch (err) {
+    if (id !== runId) return;
+    clearCurrentGenerateJobId();
+    patchWorkbench({
+      job: current,
+      errorText: err instanceof Error ? err.message : "We could not finish this generation.",
+      phase: "failure",
+      startedAt: null,
+      inFlight: null,
+    });
+  }
+}
+
+function beginWatching(job: Job): Promise<void> {
+  const id = ++runId;
+  rememberCurrentGenerateJobId(job.job_id);
+  const startedAt = startedAtFromJob(job);
+  const inFlight = watchGenerateJob(job, id);
+  patchWorkbench({
+    errorText: "",
+    phase: "generating",
+    job,
+    skinName: nameForLook(job.look_id) ?? "Starting skin",
+    startedAt,
+    inFlight,
+  });
+  return inFlight;
+}
+
 /**
- * Start a generate. If one is already in flight, return that promise and do
- * not POST /api/generate again. The promise is kept on the store so a later
- * Home remount can display the result without starting a second job.
+ * Attach to an existing generate job: show the generating UI and poll until
+ * it reaches a terminal state, or apply a finished job immediately.
+ */
+export function resumeGenerateJob(job: Job): Promise<void> {
+  if (isActiveGenerateStatus(job.job_status)) {
+    if (state.phase === "generating" && state.inFlight) {
+      if (state.job?.job_id === job.job_id || !state.job) {
+        rememberCurrentGenerateJobId(job.job_id);
+        if (!state.job) patchWorkbench({ job });
+        return state.inFlight;
+      }
+    }
+    return beginWatching(job);
+  }
+  applyTerminalJob(job);
+  return Promise.resolve();
+}
+
+function activeJobFromState(): Job | null {
+  if (state.job && isActiveGenerateStatus(state.job.job_status)) return state.job;
+  const fromSession = state.session?.current_generate;
+  if (fromSession && isActiveGenerateStatus(fromSession.job_status)) return fromSession;
+  return null;
+}
+
+/**
+ * On Home mount or after /api/session: restore a running generate, a just
+ * finished skin, or a recent failure. Does not start a new POST.
+ */
+export async function resumeFromSession(session: SessionResponse): Promise<void> {
+  applySession(session);
+  if (state.phase === "generating" && state.inFlight) {
+    const current = session.current_generate;
+    if (current?.job_id && !state.job) {
+      rememberCurrentGenerateJobId(current.job_id);
+      patchWorkbench({ job: current });
+    }
+    return;
+  }
+  if (session.current_generate) {
+    const job = session.current_generate;
+    if (isActiveGenerateStatus(job.job_status)) {
+      await resumeGenerateJob(job);
+      return;
+    }
+    const hasSkin = Boolean(state.skinUrl);
+    if (job.job_status === "succeeded" && job.asset_url && !hasSkin) {
+      applyTerminalJob(job, session.entitlement, session.backend);
+      return;
+    }
+    if (isRecentFailedGenerate(job) && !hasSkin && (state.phase === "empty" || state.phase === "quota")) {
+      applyTerminalJob(job, session.entitlement, session.backend);
+    }
+    return;
+  }
+  const stored = readCurrentGenerateJobId();
+  if (!stored) return;
+  try {
+    const res = await getJobFn(stored);
+    await resumeGenerateJob(res.job);
+  } catch {
+    clearCurrentGenerateJobId();
+  }
+}
+
+/**
+ * Start a generate. If one is already in flight or already running for this
+ * subject, attach to that job and do not POST /api/generate again.
  */
 export function startGenerate(opts: GenerateRequest): Promise<void> {
   if (state.phase === "generating" && state.inFlight) {
     return state.inFlight;
+  }
+  const known = activeJobFromState();
+  if (known) {
+    return resumeGenerateJob(known);
   }
   const snapshot = state;
   const file = opts.file ?? snapshot.selectedFile;
@@ -131,57 +387,65 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
         lookId: opts.lookId,
       });
       if (id !== runId) return;
-      const session = state.session
-        ? { ...state.session, entitlement: res.entitlement, backend: res.backend }
-        : state.session;
-      if (res.job.job_status === "failed") {
+      if (res.entitlement && state.session) {
         patchWorkbench({
-          session,
-          job: res.job,
-          errorText: res.job.error_message || "We could not finish this generation.",
+          session: { ...state.session, entitlement: res.entitlement, backend: res.backend },
+        });
+      }
+      if (res.job.job_id) rememberCurrentGenerateJobId(res.job.job_id);
+      applyTerminalJob(res.job, res.entitlement, res.backend);
+    } catch (err) {
+      if (id !== runId) return;
+      if (isQuota(err)) {
+        clearCurrentGenerateJobId();
+        patchWorkbench({ phase: "quota", startedAt: null, inFlight: null });
+        return;
+      }
+      if (err instanceof ApiError && err.code === "concurrent_limit") {
+        let existing = jobFromErrorDetails(err.details);
+        if (!existing) {
+          try {
+            const session = await getSessionFn();
+            applySession(session);
+            existing = session.current_generate;
+          } catch {
+            existing = null;
+          }
+        }
+        if (existing) {
+          rememberCurrentGenerateJobId(existing.job_id);
+          patchWorkbench({
+            job: existing,
+            errorText: "",
+            phase: "generating",
+            skinName: nameForLook(existing.look_id) ?? "Starting skin",
+            startedAt: startedAtFromJob(existing, startedAt),
+          });
+          if (isActiveGenerateStatus(existing.job_status)) {
+            await watchGenerateJob(existing, id);
+          } else {
+            applyTerminalJob(existing);
+          }
+          return;
+        }
+        clearCurrentGenerateJobId();
+        patchWorkbench({
+          errorText: "A generation is already in progress.",
           phase: "failure",
           startedAt: null,
           inFlight: null,
         });
         return;
       }
-      if (res.job.asset_url) {
-        const fromLook = nameForLook(res.job.look_id ?? opts.lookId);
-        patchWorkbench({
-          session,
-          job: res.job,
-          skinUrl: `${res.job.asset_url}?t=${Date.now()}`,
-          dirty: false,
-          spinning: true,
-          skinName: fromLook ?? "Starting skin",
-          phase: "result",
-          errorText: "",
-          startedAt: null,
-          inFlight: null,
-        });
-        return;
-      }
-      patchWorkbench({
-        session,
-        job: res.job,
-        phase: "failure",
-        errorText: "The job did not return a skin file.",
-        startedAt: null,
-        inFlight: null,
-      });
-    } catch (err) {
-      if (id !== runId) return;
-      if (isQuota(err)) {
-        patchWorkbench({ phase: "quota", startedAt: null, inFlight: null });
-        return;
-      }
       if (
         err instanceof ApiError &&
         (err.code === "unsupported_media" || err.code === "payload_too_large" || err.code === "invalid_input")
       ) {
+        clearCurrentGenerateJobId();
         patchWorkbench({ errorText: err.message, phase: "invalid", startedAt: null, inFlight: null });
         return;
       }
+      clearCurrentGenerateJobId();
       patchWorkbench({
         errorText: err instanceof Error ? err.message : "We could not finish this generation.",
         phase: "failure",

@@ -61,6 +61,9 @@ export const ERROR_CODES = [
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
+/** 409 concurrent_limit message. Do not use "Stay on this page" here — that wording belongs to generating copy. */
+export const CONCURRENT_LIMIT_MESSAGE = "A generation is already in progress.";
+
 export interface ApiErrorBody {
   ok: false;
   error: {
@@ -136,6 +139,13 @@ export interface SessionResponse {
   turnstile: {
     configured: boolean;
   };
+  /**
+   * This subject's current generate job, if any: a running/queued job first,
+   * otherwise the latest generate (succeeded/failed/canceled). Null when the
+   * subject has never started a generate. Used to resume the workbench after a
+   * reload or a 409 concurrent_limit.
+   */
+  current_generate: Job | null;
 }
 
 export interface Job {

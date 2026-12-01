@@ -13,6 +13,7 @@ import {
   apiError,
   bumpExportCount,
   chargeSuccess,
+  CONCURRENT_LIMIT_MESSAGE,
   countRecent,
   ensureSubject,
   ipHash,
@@ -28,6 +29,7 @@ import { recoverStaleRunningGenerateJobs } from "./jobs-stale";
 import { backendMode, isPreview, num, type Env } from "./types";
 
 const LOOKS = new Set<string>(PRESET_LOOK_IDS);
+
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -57,6 +59,19 @@ function jobToDto(row: Record<string, unknown>, backend: "stub" | "live"): Job {
     updated_at: String(row.updated_at),
     expires_at: (row.expires_at as string) ?? null,
   };
+}
+
+export async function loadCurrentGenerateJob(env: Env, subjectId: string): Promise<Job | null> {
+  const row = await env.DB.prepare(
+    `SELECT * FROM jobs
+     WHERE subject_id = ? AND job_type = 'generate'
+     ORDER BY CASE job_status WHEN 'running' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END, updated_at DESC
+     LIMIT 1`,
+  )
+    .bind(subjectId)
+    .first<Record<string, unknown>>();
+  if (!row) return null;
+  return jobToDto(row, backendMode(env));
 }
 
 function pickLook(seed: string): string {
@@ -181,7 +196,8 @@ async function session(request: Request, env: Env): Promise<Response> {
   const now = nowIso();
   await ensureSubject(env, guest, ip, now);
   const entitlement = await loadEntitlementForSubject(env, guest);
-  return withCookies(json(sessionPayload(env, guest, entitlement)), guest.setCookie);
+  const current = await loadCurrentGenerateJob(env, guest.subjectId);
+  return withCookies(json(sessionPayload(env, guest, entitlement, current)), guest.setCookie);
 }
 
 async function generate(request: Request, env: Env): Promise<Response> {
@@ -290,8 +306,9 @@ async function generate(request: Request, env: Env): Promise<Response> {
     .bind(guest.subjectId)
     .first<{ n: number }>();
   if ((concurrent?.n ?? 0) >= entitlement.max_concurrent_jobs) {
+    const current = await loadCurrentGenerateJob(env, guest.subjectId);
     return withCookies(
-      apiError(409, "concurrent_limit", "A generation is already in progress. Stay on this page."),
+      apiError(409, "concurrent_limit", CONCURRENT_LIMIT_MESSAGE, current ? { job: current } : undefined),
       guest.setCookie,
     );
   }
@@ -440,7 +457,11 @@ async function jobStatus(request: Request, env: Env, jobId: string): Promise<Res
     .bind(jobId, guest.subjectId)
     .first<Record<string, unknown>>();
   if (!row) return withCookies(apiError(404, "not_found", "Job not found."), guest.setCookie);
-  return withCookies(json({ ok: true, backend: backendMode(env), job: jobToDto(row, backendMode(env)) }), guest.setCookie);
+  const entitlement = await loadEntitlementForSubject(env, guest);
+  return withCookies(
+    json({ ok: true, backend: backendMode(env), job: jobToDto(row, backendMode(env)), entitlement }),
+    guest.setCookie,
+  );
 }
 
 async function jobAssetGet(request: Request, env: Env, jobId: string): Promise<Response> {
