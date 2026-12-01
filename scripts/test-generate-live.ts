@@ -615,6 +615,31 @@ test("success-path raw model PNG is persisted under generated/<job_id>.png and n
   }
 });
 
+test("live text and image atlas builders require hat-crown and full garment coverage", () => {
+  const coverage = [
+    /head-top island \(8,0\) 8x8/,
+    /Do not leave the crown as bare skin or hair/,
+    /official hat overlay layer/,
+    /overlay top \(40,0\)/,
+    /not a single stripe or belt in place of a skirt/,
+    /not a small patch in place of a hat/,
+    /Hair, shirts, skirts, pants, shoes/,
+  ];
+  const textPrompt = buildPrompt({ source: "text", model: "classic", prompt: "a girl with red hat and blue skirt" });
+  const imagePrompt = buildCompatibleImagePrompt({ model: "classic", prompt: "a girl with red hat and blue skirt" });
+  const fluxImagePrompt = buildPrompt({ source: "image", model: "slim", prompt: "a red scarf" });
+  for (const prompt of [textPrompt, imagePrompt, fluxImagePrompt]) {
+    assert.match(prompt, /official 64x64 UV layout/i);
+    assert.match(prompt, /unfolded game texture map/i);
+    assert.doesNotMatch(prompt, /front view only/i);
+    for (const re of coverage) assert.match(prompt, re);
+  }
+  assert.match(textPrompt, /Paint this character onto those UV islands: a girl with red hat and blue skirt/);
+  assert.match(textPrompt, /Classic 4-pixel-wide sleeves/);
+  assert.match(imagePrompt, /attached image/i);
+  assert.match(fluxImagePrompt, /Slim 3-pixel-wide sleeves/);
+});
+
 test("transient compatible failure falls back to Flux with the atlas prompt, not a front-view prompt", async () => {
   const { generateLiveSkin } = await import("../worker/generate-live.ts");
   const captured: string[] = [];
@@ -637,6 +662,10 @@ test("transient compatible failure falls back to Flux with the atlas prompt, not
     const prompt = captured.join("\n");
     assert.match(prompt, /official 64x64 UV layout/i);
     assert.match(prompt, /unfolded game texture map/i);
+    assert.match(prompt, /head-top island \(8,0\)/);
+    assert.match(prompt, /Do not leave the crown as bare skin or hair/);
+    assert.match(prompt, /official hat overlay layer/);
+    assert.match(prompt, /not a single stripe or belt in place of a skirt/);
     assert.doesNotMatch(prompt, /front view only/i);
   } finally {
     globalThis.fetch = originalFetch;

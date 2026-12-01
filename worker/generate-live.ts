@@ -226,10 +226,15 @@ const LAYOUT_INSTRUCTIONS = `Create a square Minecraft player texture atlas in t
 
 Official island positions in 64x64 texture space:
 - Head: top (8,0) 8x8, underside (16,0) 8x8, right (0,8) 8x8, front (8,8) 8x8, left (16,8) 8x8, back (24,8) 8x8.
+- Hat overlay (second layer, x 32-63, y 0-15): top (40,0) 8x8, underside (48,0) 8x8, right (32,8) 8x8, front (40,8) 8x8, left (48,8) 8x8, back (56,8) 8x8.
 - Torso: top (20,16) 8x4, underside (28,16) 8x4, right (16,20) 4x12, front (20,20) 8x12, left (28,20) 4x12, back (32,20) 8x12.
 - Right trouser: top (4,16) 4x4, underside (8,16) 4x4, right (0,20) 4x12, front (4,20) 4x12, left (8,20) 4x12, back (12,20) 4x12.
 - Left trouser and both sleeves follow the same official 64x64 Minecraft texture atlas.
-- Leave unused gaps empty or transparent. Sharp pixel art, limited palette, all-ages, no text or watermark.`;
+- Leave unused gaps empty or transparent. Sharp pixel art, limited palette, all-ages, no text or watermark.
+
+Coverage rules — paint complete garments onto every corresponding official island face:
+- If the character wears a hat, helmet, cap, or similar headwear, paint it on the head-top island (8,0) 8x8 as well as the head front, back, and sides. Do not leave the crown as bare skin or hair. Also paint the same hat on the official hat overlay layer listed above, including overlay top (40,0).
+- Hair, shirts, skirts, pants, shoes, and other worn items must fill the matching torso, arm, and leg island faces (front, back, sides, and tops where they show). Use the requested garment colors for the full item, not a single stripe or belt in place of a skirt, and not a small patch in place of a hat.`;
 
 /**
  * Retired from the live compatible text path and from buildCompatibleImagePrompt.
