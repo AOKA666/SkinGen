@@ -295,7 +295,7 @@ test("resumeFromSession on an empty workbench restores an already-succeeded skin
   resetWorkbenchForTests();
 });
 
-test("resumeFromSession restores a recent failed generate as a real failure", async () => {
+test("cold Home mount with a recent stale-failed current_generate stays empty, no failure banner", async () => {
   resetWorkbenchForTests();
   const failed = job({
     job_id: "job-failed",
@@ -305,10 +305,37 @@ test("resumeFromSession restores a recent failed generate as a real failure", as
     updated_at: new Date().toISOString(),
   });
   assert.equal(isRecentFailedGenerate(failed), true);
+  globalThis.sessionStorage.setItem(CURRENT_GENERATE_JOB_STORAGE_KEY, "job-failed");
   await resumeFromSession(session(failed));
   const after = getWorkbenchState();
-  assert.equal(after.phase, "failure");
-  assert.equal(after.errorText, "This generate did not finish. You can try again.");
+  assert.equal(after.phase, "empty");
+  assert.equal(after.errorText, "");
+  assert.equal(after.skinUrl, null);
+  assert.equal(after.inFlight, null);
+  assert.notEqual(after.errorText, "This generate did not finish. You can try again.");
+  assert.equal(readCurrentGenerateJobId(), null);
+  resetWorkbenchForTests();
+});
+
+test("a stored mid-flight job id that is already failed is not shown on a cold load", async () => {
+  resetWorkbenchForTests();
+  const failed = job({
+    job_id: "job-stored-failed",
+    job_status: "failed",
+    error_code: "job_failed",
+    error_message: "This generate did not finish. You can try again.",
+    updated_at: new Date().toISOString(),
+  });
+  globalThis.sessionStorage.setItem(CURRENT_GENERATE_JOB_STORAGE_KEY, "job-stored-failed");
+  setWorkbenchGetJobFnForTests(async (jobId) => {
+    assert.equal(jobId, "job-stored-failed");
+    return status(failed);
+  });
+  await resumeFromSession(session(null));
+  const after = getWorkbenchState();
+  assert.equal(after.phase, "empty");
+  assert.equal(after.errorText, "");
+  assert.equal(readCurrentGenerateJobId(), null);
   resetWorkbenchForTests();
 });
 

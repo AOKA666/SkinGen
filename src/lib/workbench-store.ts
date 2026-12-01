@@ -321,8 +321,10 @@ function activeJobFromState(): Job | null {
 }
 
 /**
- * On Home mount or after /api/session: restore a running generate, a just
- * finished skin, or a recent failure. Does not start a new POST.
+ * On Home mount or after /api/session: restore a running/queued generate or
+ * a succeeded skin with an asset. A cold load must not paint an already-
+ * terminal failure banner just because the latest generate failed recently.
+ * Does not start a new POST.
  */
 export async function resumeFromSession(session: SessionResponse): Promise<void> {
   applySession(session);
@@ -334,8 +336,8 @@ export async function resumeFromSession(session: SessionResponse): Promise<void>
     }
     return;
   }
-  if (session.current_generate) {
-    const job = session.current_generate;
+  const job = session.current_generate;
+  if (job) {
     if (isActiveGenerateStatus(job.job_status)) {
       await resumeGenerateJob(job);
       return;
@@ -345,8 +347,9 @@ export async function resumeFromSession(session: SessionResponse): Promise<void>
       applyTerminalJob(job, session.entitlement, session.backend);
       return;
     }
-    if (isRecentFailedGenerate(job) && !hasSkin && (state.phase === "empty" || state.phase === "quota")) {
-      applyTerminalJob(job, session.entitlement, session.backend);
+    // Failed/canceled current_generate is not applied on a cold empty stage.
+    if (job.job_id && readCurrentGenerateJobId() === job.job_id) {
+      clearCurrentGenerateJobId();
     }
     return;
   }
@@ -354,7 +357,16 @@ export async function resumeFromSession(session: SessionResponse): Promise<void>
   if (!stored) return;
   try {
     const res = await getJobFn(stored);
-    await resumeGenerateJob(res.job);
+    if (isActiveGenerateStatus(res.job.job_status)) {
+      await resumeGenerateJob(res.job);
+      return;
+    }
+    if (res.job.job_status === "succeeded" && res.job.asset_url && !state.skinUrl) {
+      applyTerminalJob(res.job, res.entitlement, res.backend);
+      return;
+    }
+    // Already-terminal failure on a cold load: drop the hint, stay empty.
+    clearCurrentGenerateJobId();
   } catch {
     clearCurrentGenerateJobId();
   }
