@@ -1439,3 +1439,63 @@ test("classic and image transparent-unused proofs stay method uv", () => {
   assert.equal(skinLooksWearable(classicConv.skin, "classic"), true);
   assert.equal(skinLooksWearable(imageConv.skin, "classic"), true);
 });
+
+const T238U_RAW =
+  "/workspace/minecraft-skin-maker/frontend/screenshots/service-interrupted-keep-raw-2026-12-01/t238u-raw.png";
+const T238U_PACKED_SHA = "8819e47d716921ac662f4f3a861f6a0d86c81b08c13d65942e12f4421d901619";
+const T238U_RAW_SHA = "a78db9e466aadac19b0747a01bb48b4813b843b08a0cc48381090cc4995b2848";
+
+test("padded official UV with an opaque light-checker backdrop and a white shirt converts as uv, not packed", () => {
+  const rawBytes = new Uint8Array(readFileSync(T238U_RAW));
+  assert.equal(sha256Hex(rawBytes), T238U_RAW_SHA, "must use the mid-ctrl t238u evidence raw, unmodified");
+  const raw = decodePng(rawBytes);
+  assert.equal(raw.width, 1254);
+  assert.equal(raw.height, 1254);
+
+  const found = extractUvAtlasRegion(raw, "classic");
+  assert.ok(found, "a padded 64-multiple official atlas window must be extracted");
+  assert.ok(found!.size >= 1024, `must extract the large atlas, not a small crop (size=${found!.size})`);
+  assert.equal(looksLikeOfficialUv(found!.region, "classic"), true, "the extracted window must be an official UV");
+
+  for (const preferPack of [true, false] as const) {
+    const conv = convertModelImageToSkin(raw, "classic", null, { preferPack });
+    assert.equal(conv.method, "uv", `preferPack=${preferPack} must be method uv, not packed`);
+    assert.equal(skinLooksWearable(conv.skin, "classic"), true);
+    const png = encodePng(conv.skin);
+    const sha = sha256Hex(png);
+    assert.notEqual(sha, T238U_PACKED_SHA, `preferPack=${preferPack} must not reproduce the packed portrait fold`);
+    const headTopRed = countPixels(
+      conv.skin,
+      8,
+      0,
+      8,
+      8,
+      (r, g, b, a) => a > 16 && r > g + 40 && r > b + 40 && r > 120,
+    );
+    const headTopPale = countPixels(
+      conv.skin,
+      8,
+      0,
+      8,
+      8,
+      (r, g, b, a) => a > 16 && 0.299 * r + 0.587 * g + 0.114 * b > 200 && Math.max(r, g, b) - Math.min(r, g, b) < 40,
+    );
+    const skirtBlue =
+      countPixels(conv.skin, 20, 24, 8, 8, (r, g, b, a) => a > 16 && b > r + 15 && b > g && b > 80) +
+      countPixels(conv.skin, 4, 20, 4, 8, (r, g, b, a) => a > 16 && b > r + 15 && b > g && b > 80) +
+      countPixels(conv.skin, 20, 52, 4, 8, (r, g, b, a) => a > 16 && b > r + 15 && b > g && b > 80);
+    assert.ok(headTopRed >= 24, `head-top (8,0) must be a red hat crown (${headTopRed} red)`);
+    assert.ok(headTopPale <= 8, `head-top must not be bare pale skin or leftover padding (${headTopPale} pale)`);
+    assert.ok(skirtBlue >= 20, `skirt islands must be filled blue, not a thin belt (${skirtBlue} blue)`);
+    const overlayRed = countPixels(
+      conv.skin,
+      32,
+      0,
+      32,
+      16,
+      (r, g, b, a) => a > 16 && r > g + 40 && r > b + 40 && r > 120,
+    );
+    assert.ok(overlayRed >= 16, `hat overlay must be kept as painted red, not stripped (${overlayRed} red)`);
+    if (preferPack) save("t238u-padded-opaque-checker-uv-64.png", conv.skin);
+  }
+});

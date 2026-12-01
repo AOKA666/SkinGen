@@ -370,16 +370,35 @@ export function applyUvMask(src64: RgbaImage, model: SkinModel, includeOverlay: 
 }
 
 function overlayWorthKeeping(img: RgbaImage, model: SkinModel): boolean {
-  const over = varianceAndOpaque(
-    img,
-    model === "slim"
-      ? [...HEAD_OVERLAY, ...BODY_OVERLAY]
-      : [...HEAD_OVERLAY, ...BODY_OVERLAY],
-    1,
-  );
-  // Keep overlays only when they look intentionally painted (some variance, not a full-bleed copy).
-  const fill = over.opaque / Math.max(1, over.pixels);
-  return fill > 0.05 && fill < 0.95 && over.variance > 80;
+  const rects: Rect[] = [...HEAD_OVERLAY, ...BODY_OVERLAY];
+  let pixels = 0;
+  let painted = 0;
+  let sumR = 0, sumG = 0, sumB = 0;
+  const colors: Array<[number, number, number]> = [];
+  for (const [x, y, w, h] of rects) {
+    for (let yy = 0; yy < h; yy++) {
+      for (let xx = 0; xx < w; xx++) {
+        const i = ((y + yy) * img.width + (x + xx)) * 4;
+        const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2], a = img.data[i + 3];
+        pixels++;
+        // Opaque light-checker / near-white unused in overlay gaps is a backdrop, not paint.
+        if (a <= 16 || isLightBackdropPixel(r, g, b, a)) continue;
+        painted++;
+        sumR += r;
+        sumG += g;
+        sumB += b;
+        colors.push([r, g, b]);
+      }
+    }
+  }
+  if (pixels === 0 || painted / pixels <= 0.05) return false;
+  if (colors.length < 2) return false;
+  const n = colors.length;
+  const mR = sumR / n, mG = sumG / n, mB = sumB / n;
+  let acc = 0;
+  for (const [r, g, b] of colors) acc += (r - mR) ** 2 + (g - mG) ** 2 + (b - mB) ** 2;
+  // Keep overlays only when they look intentionally painted (some variance, not a flat full-bleed).
+  return acc / n > 80;
 }
 
 function colorDist3(r1: number, g1: number, b1: number, r2: number, g2: number, b2: number): number {
@@ -1686,6 +1705,53 @@ function isNearBackdrop(r: number, g: number, b: number, a: number, palette: Arr
   return false;
 }
 
+/**
+ * A used island is “just the page background” only when it is flat and close
+ * to the unused palette. A light garment (white shirt, white socks) can sit
+ * near a light checker / near-white unused backdrop in RGB distance, but it
+ * still has character structure (a second color such as a blue skirt or
+ * collar, or real shading). Do not reject those islands.
+ */
+const CORE_ISLAND_STRUCTURE_VARIANCE = 2000;
+
+function coreIslandHasContent(
+  sample: RgbaImage,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  palette: Array<[number, number, number]>,
+): boolean {
+  const need = Math.ceil(w * h * 0.5);
+  const structuredNeed = Math.ceil(w * h * 0.18);
+  let content = 0;
+  let opaque = 0;
+  let sumR = 0, sumG = 0, sumB = 0;
+  const colors: Array<[number, number, number]> = [];
+  for (let yy = 0; yy < h; yy++) {
+    for (let xx = 0; xx < w; xx++) {
+      const i = ((y + yy) * sample.width + (x + xx)) * 4;
+      const r = sample.data[i], g = sample.data[i + 1], b = sample.data[i + 2], a = sample.data[i + 3];
+      if (a <= 16) continue;
+      opaque++;
+      sumR += r;
+      sumG += g;
+      sumB += b;
+      colors.push([r, g, b]);
+      if (!isNearBackdrop(r, g, b, a, palette)) content++;
+    }
+  }
+  if (content >= need) return true;
+  if (content < structuredNeed || opaque < need) return false;
+  const n = colors.length;
+  const mR = sumR / n, mG = sumG / n, mB = sumB / n;
+  let acc = 0;
+  for (const [r, g, b] of colors) acc += (r - mR) ** 2 + (g - mG) ** 2 + (b - mB) ** 2;
+  // Two-tone unused checker variance is typically a few hundred. A white
+  // shirt plus a blue skirt, bow, or shaded limb is an order of magnitude more.
+  return acc / n >= CORE_ISLAND_STRUCTURE_VARIANCE;
+}
+
 /** Core used islands must contain character paint, not just the unused backdrop / page background. */
 function coreIslandsHaveContent(sample: RgbaImage, model: SkinModel): boolean {
   const palette = unusedBackdropPalette(sample, model);
@@ -1699,16 +1765,7 @@ function coreIslandsHaveContent(sample: RgbaImage, model: SkinModel): boolean {
     [36, 52, armW, 12],
   ];
   for (const [x, y, w, h] of core) {
-    let content = 0;
-    const need = Math.ceil(w * h * 0.5);
-    for (let yy = 0; yy < h; yy++) {
-      for (let xx = 0; xx < w; xx++) {
-        const i = ((y + yy) * sample.width + (x + xx)) * 4;
-        const r = sample.data[i], g = sample.data[i + 1], b = sample.data[i + 2], a = sample.data[i + 3];
-        if (a > 16 && !isNearBackdrop(r, g, b, a, palette)) content++;
-      }
-    }
-    if (content < need) return false;
+    if (!coreIslandHasContent(sample, x, y, w, h, palette)) return false;
   }
   return true;
 }
@@ -1727,9 +1784,32 @@ export function looksLikeUvChart(img: RgbaImage, model: SkinModel): boolean {
   return unusedFill <= 0.3 && score >= UV_ACCEPT_THRESHOLD * 0.7;
 }
 
-function uvWindowQuality(img: RgbaImage, model: SkinModel): { official: boolean; score: number; unusedFill: number; wearable: boolean; backdrop: boolean } {
+function uvWindowAlignment(scaled: RgbaImage, model: SkinModel): number {
+  // Prefer a 64-multiple crop whose unused gaps stay backdrop and whose
+  // head-top isn't a row of leftover padding from a mis-anchored window.
+  const backdrop = unusedLooksLikeBackdrop(scaled, model) ? 1 : 0;
+  let unused = 0, unusedBackdrop = 0;
+  const mask = uvMask(model, true);
+  for (let i = 0; i < mask.length; i++) {
+    if (mask[i]) continue;
+    unused++;
+    const p = i * 4;
+    if (isLightBackdropPixel(scaled.data[p], scaled.data[p + 1], scaled.data[p + 2], scaled.data[p + 3])) unusedBackdrop++;
+  }
+  let headTopLight = 0;
+  for (let y = 0; y < 8; y++) {
+    for (let x = 8; x < 16; x++) {
+      const i = (y * scaled.width + x) * 4;
+      if (isLightBackdropPixel(scaled.data[i], scaled.data[i + 1], scaled.data[i + 2], scaled.data[i + 3])) headTopLight++;
+    }
+  }
+  const unusedFrac = unused ? unusedBackdrop / unused : 0;
+  return unusedFrac + backdrop - (headTopLight / 64);
+}
+
+function uvWindowQuality(img: RgbaImage, model: SkinModel): { official: boolean; score: number; unusedFill: number; wearable: boolean; backdrop: boolean; alignment: number } {
   if (!(img.width === img.height && img.width >= 64)) {
-    return { official: false, score: 0, unusedFill: 1, wearable: false, backdrop: false };
+    return { official: false, score: 0, unusedFill: 1, wearable: false, backdrop: false, alignment: 0 };
   }
   const official = looksLikeOfficialUv(img, model);
   const scaled = downscaleTo64(img);
@@ -1739,10 +1819,11 @@ function uvWindowQuality(img: RgbaImage, model: SkinModel): { official: boolean;
   const skin = applyUvMask(scaled, model, keepOverlay);
   const backdrop = unusedLooksLikeBackdrop(scaled, model);
   const wearable = skinLooksWearable(skin, model) && !secondFaceOnTorso(skin) && unusedFill <= 0.35;
-  return { official, score, unusedFill, wearable, backdrop };
+  const alignment = uvWindowAlignment(scaled, model);
+  return { official, score, unusedFill, wearable, backdrop, alignment };
 }
 
-function isExtractableUvWindow(q: { official: boolean; score: number; unusedFill: number; wearable: boolean; backdrop?: boolean }): boolean {
+function isExtractableUvWindow(q: { official: boolean; score: number; unusedFill: number; wearable: boolean; backdrop?: boolean; alignment?: number }): boolean {
   if (q.official) return true;
   return q.wearable && q.unusedFill <= 0.3 && q.score >= UV_ACCEPT_THRESHOLD * 0.8;
 }
@@ -1775,35 +1856,39 @@ export function extractUvAtlasRegion(img: RgbaImage, model: SkinModel): UvAtlasR
     if (isExtractableUvWindow(q)) return { region: img, x: 0, y: 0, size: img.width };
   }
 
-  const found: { best: { x: number; y: number; size: number; official: boolean; score: number } | null } = { best: null };
+  const found: { best: { x: number; y: number; size: number; official: boolean; score: number; alignment: number } | null } = { best: null };
   const consider = (x: number, y: number, size: number) => {
     if (size < 64 || x < 0 || y < 0 || x + size > img.width || y + size > img.height) return;
     const sample = cropRect(img, x, y, size, size);
     const q = uvWindowQuality(sample, model);
     if (!isExtractableUvWindow(q)) return;
     const best = found.best;
+    const cand = { x, y, size, official: q.official, score: q.score, alignment: q.alignment };
     const nearFull = (s: number) => s >= Math.floor(Math.min(img.width, img.height) * 0.85);
     if (!best) {
-      found.best = { x, y, size, official: q.official, score: q.score };
+      found.best = cand;
     } else if (nearFull(size) && !nearFull(best.size)) {
       // A padded full-canvas atlas must win over a smaller official crop of one island row.
-      found.best = { x, y, size, official: q.official, score: q.score };
+      found.best = cand;
     } else if (nearFull(best.size) && !nearFull(size)) {
       // Keep the near-full atlas.
     } else if (q.official === best.official) {
       if (size >= best.size * 1.5 && size > best.size) {
-        found.best = { x, y, size, official: q.official, score: q.score };
+        found.best = cand;
       } else if (best.size >= size * 1.5 && best.size > size) {
         // Keep the substantially larger window.
       } else if (q.score > best.score || (q.score === best.score && size > best.size)) {
-        found.best = { x, y, size, official: q.official, score: q.score };
+        found.best = cand;
+      } else if (q.score === best.score && size === best.size && q.alignment > best.alignment) {
+        // Same official sheet, better crop: less leftover padding on the crown.
+        found.best = cand;
       }
     } else if (q.official && !best.official) {
       if (!(nearFull(best.size) && size < best.size * 0.75)) {
-        found.best = { x, y, size, official: q.official, score: q.score };
+        found.best = cand;
       }
     } else if (nearFull(size) && size > best.size * 1.5) {
-      found.best = { x, y, size, official: q.official, score: q.score };
+      found.best = cand;
     }
   };
 
