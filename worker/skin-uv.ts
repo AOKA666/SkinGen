@@ -1599,6 +1599,182 @@ export function collectPackingDiagnostics(
   return { diagnostics, packed };
 }
 
+export type UvAtlasRegion = { region: RgbaImage; x: number; y: number; size: number };
+
+function unusedFillOf(img: RgbaImage, model: SkinModel): number {
+  const sample = img.width === 64 && img.height === 64 ? img : downscaleTo64(img);
+  const unused = varianceAndOpaque(sample, unusedRects(model), 1);
+  return unused.opaque / Math.max(1, unused.pixels);
+}
+
+/** Square atlas / already-folded skin with official unused gaps — not a portrait. */
+export function looksLikeUvChart(img: RgbaImage, model: SkinModel): boolean {
+  if (!(img.width === img.height && img.width % 64 === 0 && img.width >= 64)) return false;
+  if (looksLikeOfficialUv(img, model)) return true;
+  const sample = downscaleTo64(img);
+  if (secondFaceOnTorso(sample)) return false;
+  const unusedFill = unusedFillOf(sample, model);
+  const score = uvLayoutScore(sample, model);
+  return unusedFill <= 0.3 && score >= UV_ACCEPT_THRESHOLD * 0.7;
+}
+
+function uvWindowQuality(img: RgbaImage, model: SkinModel): { official: boolean; score: number; unusedFill: number; wearable: boolean } {
+  if (!(img.width === img.height && img.width >= 64)) {
+    return { official: false, score: 0, unusedFill: 1, wearable: false };
+  }
+  const official = looksLikeOfficialUv(img, model);
+  const scaled = downscaleTo64(img);
+  const score = uvLayoutScore(scaled, model);
+  const unusedFill = unusedFillOf(scaled, model);
+  const keepOverlay = overlayWorthKeeping(scaled, model);
+  const skin = applyUvMask(scaled, model, keepOverlay);
+  const wearable = skinLooksWearable(skin, model) && !secondFaceOnTorso(skin) && unusedFill <= 0.35;
+  return { official, score, unusedFill, wearable };
+}
+
+function isExtractableUvWindow(q: { official: boolean; score: number; unusedFill: number; wearable: boolean }): boolean {
+  if (q.official) return true;
+  return q.wearable && q.unusedFill <= 0.3 && q.score >= UV_ACCEPT_THRESHOLD * 0.8;
+}
+
+/**
+ * Find a wearable official (or slightly messy) UV atlas in the canvas.
+ * Used for ChatGPT-style compositions (character preview + four views + UV sheet).
+ * Returns the whole image when it is already a square atlas. Null when none found.
+ */
+function sampleWindowTo64(img: RgbaImage, x: number, y: number, size: number): RgbaImage {
+  const data = new Uint8Array(64 * 64 * 4);
+  for (let yy = 0; yy < 64; yy++) {
+    const sy = Math.max(0, Math.min(img.height - 1, y + Math.floor((yy * size) / 64)));
+    for (let xx = 0; xx < 64; xx++) {
+      const sx = Math.max(0, Math.min(img.width - 1, x + Math.floor((xx * size) / 64)));
+      const si = (sy * img.width + sx) * 4;
+      const di = (yy * 64 + xx) * 4;
+      data[di] = img.data[si];
+      data[di + 1] = img.data[si + 1];
+      data[di + 2] = img.data[si + 2];
+      data[di + 3] = img.data[si + 3];
+    }
+  }
+  return { width: 64, height: 64, data };
+}
+
+export function extractUvAtlasRegion(img: RgbaImage, model: SkinModel): UvAtlasRegion | null {
+  if (img.width === img.height && img.width % 64 === 0 && img.width >= 64) {
+    const q = uvWindowQuality(img, model);
+    if (isExtractableUvWindow(q)) return { region: img, x: 0, y: 0, size: img.width };
+  }
+
+  const found: { best: { x: number; y: number; size: number; official: boolean; score: number } | null } = { best: null };
+  const consider = (x: number, y: number, size: number) => {
+    if (size < 64 || x < 0 || y < 0 || x + size > img.width || y + size > img.height) return;
+    const sample = size === 64 ? cropRect(img, x, y, 64, 64) : sampleWindowTo64(img, x, y, size);
+    const q = uvWindowQuality(sample, model);
+    if (!isExtractableUvWindow(q)) return;
+    const best = found.best;
+    if (
+      !best ||
+      (q.official && !best.official) ||
+      (q.official === best.official && q.score > best.score) ||
+      (q.official === best.official && q.score === best.score && size > best.size)
+    ) {
+      found.best = { x, y, size, official: q.official, score: q.score };
+    }
+  };
+
+  const minDim = Math.min(img.width, img.height);
+  const maxSize = Math.floor(minDim / 64) * 64;
+  const sizes: number[] = [];
+  for (let s = maxSize; s >= 64; s -= 64) sizes.push(s);
+
+  for (const size of sizes) {
+    const coarse = Math.max(8, Math.floor(size / 16));
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (let x = 0; x + size <= img.width; x += coarse) xs.push(x);
+    for (let y = 0; y + size <= img.height; y += coarse) ys.push(y);
+    const lastX = img.width - size;
+    const lastY = img.height - size;
+    if (!xs.includes(lastX)) xs.push(lastX);
+    if (!ys.includes(lastY)) ys.push(lastY);
+    // Common paddings from the bottom-right (ChatGPT sheet margins).
+    for (const pad of [8, 16, 24, 32, 40, 48, 64]) {
+      const px = img.width - size - pad;
+      const py = img.height - size - pad;
+      if (px >= 0 && !xs.includes(px)) xs.push(px);
+      if (py >= 0 && !ys.includes(py)) ys.push(py);
+    }
+    for (const y of ys) {
+      for (const x of xs) consider(x, y, size);
+    }
+    if (found.best?.official && size >= 128) break;
+  }
+
+  if (found.best) {
+    const size = found.best.size;
+    const fine = 8;
+    const y0 = Math.max(0, found.best.y - 32);
+    const x0 = Math.max(0, found.best.x - 32);
+    const y1 = Math.min(img.height - size, found.best.y + 32);
+    const x1 = Math.min(img.width - size, found.best.x + 32);
+    for (let y = y0; y <= y1; y += fine) {
+      for (let x = x0; x <= x1; x += fine) consider(x, y, size);
+    }
+    // Exact one-pixel refine around the best official/messy hit.
+    const bx = found.best.x, by = found.best.y;
+    for (let y = Math.max(0, by - 8); y <= Math.min(img.height - size, by + 8); y++) {
+      for (let x = Math.max(0, bx - 8); x <= Math.min(img.width - size, bx + 8); x++) consider(x, y, size);
+    }
+  }
+
+  if (!found.best) return null;
+  const region = cropRect(img, found.best.x, found.best.y, found.best.size, found.best.size);
+  return { region, x: found.best.x, y: found.best.y, size: found.best.size };
+}
+
+function finalizeUvSkin(
+  source: RgbaImage,
+  model: SkinModel,
+  template64: RgbaImage | null | undefined,
+  score: number,
+  throwOnBlankTemplate: boolean,
+): { skin: RgbaImage; method: PackMethod; score: number } | null {
+  const scaled = downscaleTo64(source);
+  const keepOverlay = overlayWorthKeeping(scaled, model);
+  const skin = applyUvMask(scaled, model, keepOverlay);
+  if (template64) {
+    const same = fractionMatching(skin, template64, model);
+    if (same > 0.55) {
+      if (!throwOnBlankTemplate) return null;
+      // Model left the guide mostly unpainted — do not ship the blank template (or a re-pack of it) as a skin.
+      throw new Error("The model did not paint a wearable skin layout.");
+    }
+  }
+  if (skinLooksWearable(skin, model) && !secondFaceOnTorso(skin)) return { skin, method: "uv", score };
+  return null;
+}
+
+function acceptUvIfPossible(
+  source: RgbaImage,
+  model: SkinModel,
+  template64: RgbaImage | null | undefined,
+  score: number,
+): { skin: RgbaImage; method: PackMethod; score: number } | null {
+  if (looksLikeOfficialUv(source, model)) {
+    return finalizeUvSkin(source, model, template64, score, true);
+  }
+  if (!(source.width === source.height && source.width % 64 === 0 && source.width >= 64)) return null;
+  const scaled = downscaleTo64(source);
+  const unusedFill = unusedFillOf(scaled, model);
+  // Only accept a square as a UV atlas when unused official gaps stay mostly empty.
+  // A front-view portrait downscaled onto 64×64 will fill those gaps and must not
+  // be treated as method "uv".
+  if (unusedFill <= 0.3 && !secondFaceOnTorso(scaled)) {
+    return finalizeUvSkin(source, model, template64, score, true);
+  }
+  return null;
+}
+
 export function convertModelImageToSkin(
   generated: RgbaImage,
   model: SkinModel,
@@ -1606,66 +1782,42 @@ export function convertModelImageToSkin(
   options?: ConvertOptions,
 ): { skin: RgbaImage; method: PackMethod; score: number } {
   const score = uvLayoutScore(generated, model);
-  // Accept a real official UV atlas even when preferPack is set (compatible
-  // image jobs pack by default). Still require looksLikeOfficialUv and no
-  // second face on the torso so a portrait or messy chart is not accepted.
-  const acceptUv = looksLikeOfficialUv(generated, model);
-  if (acceptUv) {
-    const scaled = downscaleTo64(generated);
-    const keepOverlay = overlayWorthKeeping(scaled, model);
-    let skin = applyUvMask(scaled, model, keepOverlay);
-    if (template64) {
-      const same = fractionMatching(skin, template64, model);
-      if (same > 0.55) {
-        // Model left the guide mostly unpainted — do not ship the blank template (or a re-pack of it) as a skin.
-        throw new Error("The model did not paint a wearable skin layout.");
-      }
-    }
-    if (skinLooksWearable(skin, model) && !secondFaceOnTorso(skin)) return { skin, method: "uv", score };
+  const extracted = extractUvAtlasRegion(generated, model);
+  const extractedIsSubregion = !!(
+    extracted &&
+    (extracted.x !== 0 || extracted.y !== 0 || extracted.size !== generated.width || generated.height !== generated.width)
+  );
+
+  // ChatGPT-style composed sheet: extract only the UV atlas region.
+  // Do not downscale or packFrontViewToSkin the entire composition.
+  if (extractedIsSubregion && extracted) {
+    const accepted = acceptUvIfPossible(extracted.region, model, template64, uvLayoutScore(extracted.region, model));
+    if (accepted) return accepted;
   }
+
+  // Clean official UV (including 512×512 with the same island positions) and
+  // slightly messy square atlases, even when preferPack is set.
+  const acceptedWhole = acceptUvIfPossible(generated, model, template64, score);
+  if (acceptedWhole) return acceptedWhole;
+
+  // Do not re-pack an already folded 64×64 or a UV atlas / chart as a portrait.
+  if (extractedIsSubregion || looksLikeUvChart(generated, model)) {
+    const { diagnostics, packed: packedAttempt } = collectPackingDiagnostics(generated, model, options);
+    throw new PackingFailure(diagnostics, encodePng(generated), encodePng(packedAttempt));
+  }
+
+  // Last resort: pack only a clearly single front-view character that is not a chart.
   const packed = packFrontViewToSkin(generated, model);
-  const packedOk = skinLooksWearable(packed, model);
+  if (skinLooksWearable(packed, model)) return { skin: packed, method: "packed", score };
 
-  // Square atlas with empty unused gaps: prefer the masked atlas over packing the
-  // chart as a front-view figure. The same unused-gap and second-face guards as
-  // looksLikeOfficialUv reject a portrait or messy chart. Core-island fill may be
-  // slightly under the strict official gate (underfilled arm).
+  // Packing failed. A slightly messy square atlas may still mask to a wearable
+  // skin even if unused-gap fill was a bit high. Do not skip this just because
+  // preferPack is set — the figure path already failed.
   if (generated.width === generated.height && generated.width % 64 === 0 && generated.width >= 64) {
-    const scaled = downscaleTo64(generated);
-    const unused = varianceAndOpaque(scaled, unusedRects(model), 1);
-    const unusedFill = unused.opaque / Math.max(1, unused.pixels);
-    if (unusedFill <= 0.3 && !secondFaceOnTorso(scaled)) {
-      const keepOverlay = overlayWorthKeeping(scaled, model);
-      const skin = applyUvMask(scaled, model, keepOverlay);
-      if (template64) {
-        const same = fractionMatching(skin, template64, model);
-        if (same > 0.55) {
-          throw new Error("The model did not paint a wearable skin layout.");
-        }
-      }
-      if (skinLooksWearable(skin, model) && !secondFaceOnTorso(skin)) {
-        return { skin, method: "uv", score };
-      }
-    }
+    const last = finalizeUvSkin(generated, model, template64, score, false);
+    if (last) return last;
   }
 
-  if (packedOk) return { skin: packed, method: "packed", score };
-
-  // Image/remix may return a slightly messy but wearable official atlas that failed the
-  // strict UV gate. Packing that atlas as a front-view figure is not wearable; fall back
-  // to a masked atlas when it is wearable and does not have a second face on the torso.
-  if (!options?.preferPack && generated.width === generated.height && generated.width % 64 === 0 && generated.width >= 64) {
-    const scaled = downscaleTo64(generated);
-    const keepOverlay = overlayWorthKeeping(scaled, model);
-    const skin = applyUvMask(scaled, model, keepOverlay);
-    if (template64) {
-      const same = fractionMatching(skin, template64, model);
-      if (same > 0.55) {
-        throw new Error("The model did not paint a wearable skin layout.");
-      }
-    }
-    if (skinLooksWearable(skin, model) && !secondFaceOnTorso(skin)) return { skin, method: "uv", score };
-  }
   const { diagnostics, packed: packedAttempt } = collectPackingDiagnostics(generated, model, options);
   throw new PackingFailure(diagnostics, encodePng(generated), encodePng(packedAttempt));
 }

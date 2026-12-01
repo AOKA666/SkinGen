@@ -19,6 +19,9 @@ import {
   buildCompatibleEditsFields,
   buildCompatibleGenerationsBody,
   buildCompatibleImagePrompt,
+  buildPrompt,
+  GENERATED_PREFIX,
+  persistGeneratedModelOutput,
   editsUrl,
   extractImageUsage,
   firstCompatibleImageRef,
@@ -198,20 +201,27 @@ test("edits URL, multipart fields, and image prompt match the documented compati
   assert.equal(fields.some((f) => f.name === "input_image_0" || f.name === "image[]"), false);
 
   const emptyPrompt = buildCompatibleImagePrompt({ model: "classic", prompt: "   " });
-  assert.match(emptyPrompt, /front view/i);
+  assert.match(emptyPrompt, /official 64x64 UV layout/i);
+  assert.match(emptyPrompt, /unfolded game texture map/i);
   assert.match(emptyPrompt, /attached image/i);
-  assert.match(emptyPrompt, /UV chart|texture map/i);
+  assert.match(emptyPrompt, /UV islands/i);
+  assert.doesNotMatch(emptyPrompt, /front view only/i);
+  assert.doesNotMatch(emptyPrompt, /do not draw an unfolded UV chart/i);
   assert.doesNotMatch(emptyPrompt, /根据图片生成一个MC皮肤效果/);
-  assert.doesNotMatch(emptyPrompt, /official 64x64 UV layout/i);
   assert.doesNotMatch(emptyPrompt, /Reference image 0/);
-  assert.doesNotMatch(emptyPrompt, /unfolded game texture map/i);
   assert.match(emptyPrompt, /Classic 4-pixel-wide sleeves/);
   assert.match(emptyPrompt, /head-and-shoulders|complete body/i);
   assert.match(emptyPrompt, /selfie|close-up/i);
   const withNote = buildCompatibleImagePrompt({ model: "slim", prompt: "a red scarf" });
   assert.match(withNote, /Character note from the user: a red scarf/);
   assert.match(withNote, /Slim 3-pixel-wide sleeves/);
+  assert.match(withNote, /official 64x64 UV layout/i);
   assert.doesNotMatch(withNote, /根据图片生成一个MC皮肤效果/);
+  const textPrompt = buildPrompt({ source: "text", model: "classic", prompt: "a red apple" });
+  assert.match(textPrompt, /official 64x64 UV layout/i);
+  assert.match(textPrompt, /unfolded game texture map/i);
+  assert.match(textPrompt, /Paint this character onto those UV islands: a red apple/);
+  assert.doesNotMatch(textPrompt, /front view only/i);
 });
 
 function solidPng(width: number, height: number, r: number, g: number, b: number): Uint8Array {
@@ -303,9 +313,10 @@ test("compatible source=image posts one-image multipart to /images/edits, not ge
     assert.ok(text.includes("\r\n\r\npng\r\n"), "output_format png");
     assert.doesNotMatch(text, /input_image_0/);
     assert.doesNotMatch(text, /uv-template/);
-    assert.match(text, /front view/i);
+    assert.match(text, /official 64x64 UV layout/i);
+    assert.match(text, /unfolded game texture map/i);
+    assert.doesNotMatch(text, /front view only/i);
     assert.doesNotMatch(text, /根据图片生成一个MC皮肤效果/);
-    assert.doesNotMatch(text, /official 64x64 UV layout/i);
     assert.equal(result.model_id, "gpt-image-2");
     assert.equal(result.fallback, undefined);
     assert.equal(result.method, "packed");
@@ -571,4 +582,63 @@ test("3030 flagged output maps to a stable message without the raw provider text
   );
   assert.equal(alreadyAppended, OUTPUT_FLAGGED_USER_MESSAGE);
   assert.equal(alreadyAppended.includes("3030"), false);
+});
+
+
+test("success-path raw model PNG is persisted under generated/<job_id>.png and not as an upload", async () => {
+  const { generateLiveSkin } = await import("../worker/generate-live.ts");
+  const stored = new Map<string, Uint8Array>();
+  const bucket = {
+    put: async (key: string, data: Uint8Array) => {
+      stored.set(key, data instanceof Uint8Array ? data : new Uint8Array(data as ArrayBuffer));
+    },
+  } as unknown as R2Bucket;
+  const jobId = "12345678-aaaa-bbbb-cccc-ddddeeeeffff";
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    return new Response(JSON.stringify({ model: "gpt-image-2", data: [{ b64_json: toBase64(frontViewPng(128)) }] }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const env = envOf({ OPENAI_API_KEY: "test-openai-key", BUCKET: bucket });
+    const result = await generateLiveSkin(env, { source: "text", prompt: "a red apple", model: "classic", jobId });
+    assert.equal(result.method, "packed");
+    assert.equal(stored.has(`${GENERATED_PREFIX}${jobId}.png`), true);
+    assert.equal([...stored.keys()].some((k) => k.startsWith("uploads/")), false);
+    assert.equal([...stored.keys()].every((k) => k === `${GENERATED_PREFIX}${jobId}.png`), true);
+    const persisted = decodePng(stored.get(`${GENERATED_PREFIX}${jobId}.png`)!);
+    assert.equal(persisted.width, 128);
+    assert.equal(persisted.height, 128);
+    await persistGeneratedModelOutput(bucket, "not-a-job-id", persisted);
+    assert.equal(stored.has("generated/not-a-job-id.png"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("transient compatible failure falls back to Flux with the atlas prompt, not a front-view prompt", async () => {
+  const { generateLiveSkin } = await import("../worker/generate-live.ts");
+  const captured: string[] = [];
+  const env = envOf({
+    OPENAI_API_KEY: "test-openai-key",
+    AI: {
+      run: async (_model: string, input: { multipart: { body: ReadableStream; contentType: string } }) => {
+        const buf = new Uint8Array(await new Response(input.multipart.body).arrayBuffer());
+        captured.push(new TextDecoder().decode(buf));
+        return frontViewPng(128);
+      },
+    },
+  });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({ error: { message: "Bad gateway" } }), { status: 502 })) as typeof fetch;
+  try {
+    const result = await generateLiveSkin(env, { source: "text", prompt: "a red apple", model: "classic" });
+    assert.equal(result.fallback, true);
+    assert.ok(captured.length >= 1, "Workers AI Flux must be invoked");
+    const prompt = captured.join("\n");
+    assert.match(prompt, /official 64x64 UV layout/i);
+    assert.match(prompt, /unfolded game texture map/i);
+    assert.doesNotMatch(prompt, /front view only/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

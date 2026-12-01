@@ -359,6 +359,7 @@ async function generate(request: Request, env: Env): Promise<Response> {
         job: jobToDto(saved || {}, "live"),
         entitlement: ent,
         image_model: live.model_id,
+        conversion_method: live.method,
       };
       if (live.usage) payload.image_usage = live.usage;
       if (live.fallback) payload.image_fallback = true;

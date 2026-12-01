@@ -35,7 +35,7 @@ export interface LiveGenerateInput {
   template?: Uint8Array | null;
   /** Guest or user subject id. Not sent to the compatible image API. */
   subjectId?: string;
-  /** Generate job id. Used only to persist a failed model image; not sent to the image API. */
+  /** Generate job id. Used to persist the raw model image (success and failure); not sent to the image API. */
   jobId?: string;
 }
 
@@ -231,12 +231,18 @@ Official island positions in 64x64 texture space:
 - Left trouser and both sleeves follow the same official 64x64 Minecraft texture atlas.
 - Leave unused gaps empty or transparent. Sharp pixel art, limited palette, all-ages, no text or watermark.`;
 
-/** Text path: ask for a front-view character preview, then pack it deterministically. Do not ask Flux to invent a UV atlas. */
+/**
+ * Retired from the live compatible text path and from buildCompatibleImagePrompt.
+ * Live compatible (and Flux transient fallback) now reuse LAYOUT_INSTRUCTIONS so
+ * the model paints a wearable official UV atlas instead of a front-view portrait.
+ * Kept only as a named constant so prior prompt wording is not silently reused.
+ */
 const FRONT_VIEW_INSTRUCTIONS = `Create one all-ages Minecraft-style pixel-art character, front view only.
 The character stands straight, full figure from the top of any hat down to the feet, arms relaxed at the sides, centered in the square, filling most of the height.
 Plain light background (white, light gray, or beige), never black or dark gray. Keep dark hats and dark clothes clearly visible against that light background.
 No scenery, no extra people, no text, no watermark, no close-up portrait that cuts off the hat or feet, no head-and-shoulders bust, no unfolded chart or texture map.
 Sharp pixel art, limited palette.`;
+void FRONT_VIEW_INSTRUCTIONS;
 
 function armNote(model: SkinModel): string {
   return model === "slim"
@@ -245,29 +251,31 @@ function armNote(model: SkinModel): string {
 }
 
 /**
- * Compatible image-to-skin prompt: front-view character matching the attached
- * photo/drawing, then packed with preferPack. Not a UV-atlas prompt, and not
- * the curl placeholder.
+ * Compatible image-to-skin prompt: paint the attached photo/drawing onto a
+ * wearable official UV atlas (unfolded game texture map). Reuses
+ * LAYOUT_INSTRUCTIONS. Not the curl placeholder. Do not attach a UV template
+ * on the compatible edits path.
  */
 export function buildCompatibleImagePrompt(input: Pick<LiveGenerateInput, "model" | "prompt">): string {
   const lines = [
-    FRONT_VIEW_INSTRUCTIONS,
+    LAYOUT_INSTRUCTIONS,
     armNote(input.model),
-    "Match the appearance, clothing, colors, and distinctive features from the attached image.",
-    "Even if the attached image is a close-up, selfie, or shows only the head and shoulders, still draw the complete body from the top of any hat down to the feet, including legs, shoes, and arms. Invent simple matching clothing for any part that is not visible.",
-    "Do not paste the photo onto a texture, do not crop to a close-up that cuts off the hat or feet, do not return a head-and-shoulders bust, and do not draw an unfolded UV chart, texture map, or official skin atlas.",
+    "Match the appearance, clothing, colors, and distinctive features from the attached image, and paint them onto the official UV islands.",
+    "Even if the attached image is a close-up, selfie, or shows only the head and shoulders, still paint the complete body from the top of any hat down to the feet, including legs, shoes, and arms, onto those UV islands. Invent simple matching clothing for any part that is not visible.",
+    "Output only the unfolded game texture map. Do not paste the photo as a centered portrait or stretch it across the square, and do not return a posed figure, close-up bust, scene, or watermark.",
   ];
   const note = input.prompt.trim();
   if (note) lines.push(`Character note from the user: ${note}`);
   return lines.join("\n");
 }
 
-function buildPrompt(input: LiveGenerateInput): string {
+/** Live text (compatible and Flux) and Flux-only image/remix prompt builder. */
+export function buildPrompt(input: LiveGenerateInput): string {
   if (input.source === "text") {
     const subject = input.prompt.trim()
-      ? `The character: ${input.prompt.trim()}`
-      : "The character is a distinctive original all-ages figure.";
-    return [FRONT_VIEW_INSTRUCTIONS, armNote(input.model), subject].join("\n");
+      ? `Paint this character onto those UV islands: ${input.prompt.trim()}`
+      : "Paint a distinctive original all-ages character onto those UV islands.";
+    return [LAYOUT_INSTRUCTIONS, armNote(input.model), subject].join("\n");
   }
   const subject = input.prompt.trim()
     ? `Subject to paint onto those UV islands: ${input.prompt.trim()}`
@@ -982,8 +990,14 @@ export async function generateLiveSkin(env: Env, input: LiveGenerateInput): Prom
   }
 
   const generated = await decodeGenerated(raw);
-  // Compatible text/image (and Flux text, or Flux fallback from compatible) pack onto official islands.
-  // Flux-only image/remix may still accept a real UV atlas when the output looks official.
+  // Persist the raw model PNG on every live attempt (success and failure) so
+  // mid-ctrl can compare gateway paint quality with the accepted 64×64 skin.
+  // Never persist the user upload here.
+  await persistGeneratedModelOutput(env.BUCKET, input.jobId, generated);
+  // preferPack means packing a clearly single front-view figure is allowed as
+  // a last resort. convertModelImageToSkin must still accept a UV atlas, a
+  // slightly messy atlas, or a composed sheet that contains a UV region as
+  // method "uv", including when this flag is set.
   try {
     const converted = imageToSkin(generated, input.model, template64, { preferPack });
     return {
@@ -1000,7 +1014,32 @@ export async function generateLiveSkin(env: Env, input: LiveGenerateInput): Prom
   }
 }
 
+/** Raw model output (not the user upload) on success and failure. Parallel to failed-generated/. */
+export const GENERATED_PREFIX = "generated/";
 export const FAILED_GENERATED_PREFIX = "failed-generated/";
+
+/** Persist the raw *model* PNG under generated/<job_id>.png. Never the user upload. */
+export async function persistGeneratedModelOutput(
+  bucket: R2Bucket | undefined,
+  jobId: string | undefined,
+  generated: RgbaImage,
+): Promise<void> {
+  if (!bucket || !jobId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(jobId)) {
+    return;
+  }
+  try {
+    await bucket.put(`${GENERATED_PREFIX}${jobId}.png`, encodePng(generated), {
+      httpMetadata: { contentType: "image/png" },
+    });
+  } catch (persistErr) {
+    const detail = persistErr instanceof Error ? persistErr.message : "error";
+    if (/secret|api[_-]?key|bearer|token|password|authorization/i.test(detail)) {
+      console.error("generated persist failed");
+    } else {
+      console.error("generated persist failed", detail);
+    }
+  }
+}
 
 /** Persist a failed *model* image (and packed attempt) under the job id. Never the user upload. */
 export async function persistFailedModelOutput(

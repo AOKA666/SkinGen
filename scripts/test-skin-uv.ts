@@ -9,8 +9,10 @@ import {
   consolidateIsolatedPixels,
   convertModelImageToSkin,
   countIsolatedPixels,
+  extractUvAtlasRegion,
   isSkinTone,
   looksLikeOfficialUv,
+  looksLikeUvChart,
   packFrontViewToSkin,
   paintHatOverlay,
   resizeArea,
@@ -1150,4 +1152,136 @@ test("head feature shrink and clear hat-overlay bottom still hold after garment 
   paintHatOverlay(out, hat);
   assert.equal(countOpaque(out, 48, 0, 8, 8), 0, "overlay bottom stays transparent");
   assert.ok(countOpaque(out, 40, 0, 8, 8) >= 60, "overlay top crown stays painted");
+});
+
+
+function makeChatGptStyleComposite(atlas: RgbaImage, size = 1024): RgbaImage {
+  const canvas: RgbaImage = { width: size, height: size, data: new Uint8Array(size * size * 4) };
+  // Light page background plus a large front-view character on the left,
+  // four labeled-size view strips, and the official UV atlas at bottom-right.
+  for (let i = 0; i < size * size; i++) {
+    canvas.data[i * 4] = 248;
+    canvas.data[i * 4 + 1] = 244;
+    canvas.data[i * 4 + 2] = 234;
+    canvas.data[i * 4 + 3] = 255;
+  }
+  const character = resizeNearest(makeFrontCharacter(), 280, 560);
+  const cx = 40, cy = 80;
+  for (let y = 0; y < character.height; y++) {
+    for (let x = 0; x < character.width; x++) {
+      const si = (y * character.width + x) * 4;
+      const di = ((cy + y) * size + (cx + x)) * 4;
+      if (character.data[si + 3] < 16) continue;
+      canvas.data[di] = character.data[si];
+      canvas.data[di + 1] = character.data[si + 1];
+      canvas.data[di + 2] = character.data[si + 2];
+      canvas.data[di + 3] = character.data[si + 3];
+    }
+  }
+  // Four small standing views along the bottom-left (not a UV atlas).
+  const thumb = resizeNearest(makeFrontCharacter(), 80, 160);
+  for (let i = 0; i < 4; i++) {
+    const tx = 40 + i * 100, ty = size - 200;
+    for (let y = 0; y < thumb.height; y++) {
+      for (let x = 0; x < thumb.width; x++) {
+        const si = (y * thumb.width + x) * 4;
+        const di = ((ty + y) * size + (tx + x)) * 4;
+        if (thumb.data[si + 3] < 16) continue;
+        canvas.data[di] = thumb.data[si];
+        canvas.data[di + 1] = thumb.data[si + 1];
+        canvas.data[di + 2] = thumb.data[si + 2];
+        canvas.data[di + 3] = thumb.data[si + 3];
+      }
+    }
+  }
+  const sheet = atlas.width === 64 && atlas.height === 64 ? resizeNearest(atlas, 256, 256) : atlas;
+  const ox = size - sheet.width - 24;
+  const oy = size - sheet.height - 24;
+  for (let y = 0; y < sheet.height; y++) {
+    for (let x = 0; x < sheet.width; x++) {
+      const si = (y * sheet.width + x) * 4;
+      const di = ((oy + y) * size + (ox + x)) * 4;
+      canvas.data[di] = sheet.data[si];
+      canvas.data[di + 1] = sheet.data[si + 1];
+      canvas.data[di + 2] = sheet.data[si + 2];
+      canvas.data[di + 3] = sheet.data[si + 3];
+    }
+  }
+  return canvas;
+}
+
+test("a clean official UV including 512×512 is accepted as method uv even if preferPack is set", () => {
+  const miner = load("remix/remix-pit-miner-64.png");
+  const up = resizeNearest(miner, 512, 512);
+  assert.equal(looksLikeOfficialUv(miner, "classic"), true);
+  assert.equal(looksLikeOfficialUv(up, "classic"), true);
+  for (const img of [miner, up]) {
+    const accepted = convertModelImageToSkin(img, "classic", null, { preferPack: true });
+    assert.equal(accepted.method, "uv");
+    assert.equal(skinLooksWearable(accepted.skin, "classic"), true);
+  }
+  const tweaked: RgbaImage = { width: 64, height: 64, data: new Uint8Array(miner.data) };
+  for (let y = 52; y < 64; y++) {
+    for (let x = 36; x < 40; x++) {
+      if (x === 36 && y === 52) continue;
+      tweaked.data[(y * 64 + x) * 4 + 3] = 0;
+    }
+  }
+  assert.equal(looksLikeOfficialUv(tweaked, "classic"), false);
+  const underfilled = convertModelImageToSkin(resizeNearest(tweaked, 512, 512), "classic", null, { preferPack: true });
+  assert.equal(underfilled.method, "uv", "slightly messy atlas must stay method uv under preferPack");
+});
+
+test("a ChatGPT-style composite extracts only the UV region and is not packed as a portrait", () => {
+  const miner = load("remix/remix-pit-miner-64.png");
+  const composite = makeChatGptStyleComposite(miner, 1024);
+  assert.equal(looksLikeOfficialUv(composite, "classic"), false, "the full composition is not itself an atlas");
+  const found = extractUvAtlasRegion(composite, "classic");
+  assert.ok(found, "a UV region must be found");
+  assert.ok(found!.size >= 64);
+  assert.ok(found!.x > 0 || found!.y > 0 || found!.size !== 1024, "region must be a sub-rectangle, not the whole page");
+  const conv = convertModelImageToSkin(composite, "classic", null, { preferPack: true });
+  assert.equal(conv.method, "uv");
+  assert.equal(skinLooksWearable(conv.skin, "classic"), true);
+  // The accepted skin should match the embedded atlas, not a packed portrait.
+  let same = 0, n = 0;
+  for (let y = 8; y < 16; y++) {
+    for (let x = 8; x < 16; x++) {
+      const i = (y * 64 + x) * 4;
+      n++;
+      if (
+        Math.abs(conv.skin.data[i] - miner.data[i]) +
+          Math.abs(conv.skin.data[i + 1] - miner.data[i + 1]) +
+          Math.abs(conv.skin.data[i + 2] - miner.data[i + 2]) <
+        24
+      ) {
+        same++;
+      }
+    }
+  }
+  assert.ok(same >= n * 0.8, `extracted head front should match the atlas (${same}/${n})`);
+  save("chatgpt-composite-1024.png", composite);
+  save("chatgpt-composite-extracted-64.png", conv.skin);
+});
+
+test("a clearly single front-view character still packs; an already-folded 64 is not re-packed", () => {
+  const character = resizeNearest(makeFrontCharacter(), 160, 320);
+  const canvas = pasteOnCanvas(character, 512);
+  const packed = convertModelImageToSkin(canvas, "classic", null, { preferPack: true });
+  assert.equal(packed.method, "packed");
+  assert.equal(skinLooksWearable(packed.skin, "classic"), true);
+
+  const miner = load("remix/remix-pit-miner-64.png");
+  assert.equal(looksLikeUvChart(miner, "classic"), true);
+  const folded = convertModelImageToSkin(miner, "classic", null, { preferPack: true });
+  assert.equal(folded.method, "uv");
+  let diff = 0, n = 0;
+  for (let y = 8; y < 16; y++) {
+    for (let x = 8; x < 16; x++) {
+      const i = (y * 64 + x) * 4;
+      n++;
+      diff += Math.abs(folded.skin.data[i] - miner.data[i]) + Math.abs(folded.skin.data[i + 1] - miner.data[i + 1]) + Math.abs(folded.skin.data[i + 2] - miner.data[i + 2]);
+    }
+  }
+  assert.ok(diff / n < 8, "already-folded 64 must not be re-packed as a front view");
 });
