@@ -165,6 +165,8 @@ export interface Job {
    * Never an uploads/ URL. Null when no raw model output exists.
    */
   raw_asset_url?: string | null;
+  /** Set when a generate is accepted or completed from a persisted raw. */
+  conversion_method?: "uv" | "packed" | string | null;
   entitlement_charged: boolean;
   error_code: ErrorCode | null;
   error_message: string | null;

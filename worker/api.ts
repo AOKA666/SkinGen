@@ -26,6 +26,7 @@ import {
   withCookies,
 } from "./session";
 import { recoverStaleRunningGenerateJobs } from "./jobs-stale";
+import { completeGenerateFromRawIfNeeded } from "./complete-from-raw";
 import { findRawModelObject, rawAssetPath, rawAssetUrlIfPresent } from "./job-raw";
 import { backendMode, isPreview, num, type Env } from "./types";
 
@@ -54,6 +55,7 @@ function jobToDto(row: Record<string, unknown>, backend: "stub" | "live"): Job {
     stub_label: stub ? STUB_LABEL : null,
     asset_url: status === "succeeded" && row.job_id ? `/api/jobs/${row.job_id}/asset` : null,
     raw_asset_url: null,
+    conversion_method: typeof row.conversion_method === "string" && row.conversion_method ? row.conversion_method : null,
     entitlement_charged: Boolean(row.entitlement_charged),
     error_code: (row.error_code as Job["error_code"]) ?? null,
     error_message: (row.error_message as string) ?? null,
@@ -70,7 +72,11 @@ async function withRawAssetUrl(env: Env, job: Job, assumePresent = false): Promi
   return { ...job, raw_asset_url: await rawAssetUrlIfPresent(env.BUCKET, job.job_id) };
 }
 
-export async function loadCurrentGenerateJob(env: Env, subjectId: string): Promise<Job | null> {
+export async function loadCurrentGenerateJob(
+  env: Env,
+  subjectId: string,
+  charge?: { ipHash?: string | null; unlimitedGen?: boolean },
+): Promise<Job | null> {
   const row = await env.DB.prepare(
     `SELECT * FROM jobs
      WHERE subject_id = ? AND job_type = 'generate'
@@ -80,7 +86,12 @@ export async function loadCurrentGenerateJob(env: Env, subjectId: string): Promi
     .bind(subjectId)
     .first<Record<string, unknown>>();
   if (!row) return null;
-  return withRawAssetUrl(env, jobToDto(row, backendMode(env)));
+  let next = row;
+  if (charge) {
+    const done = await completeGenerateFromRawIfNeeded(env, row, charge);
+    next = done.row;
+  }
+  return withRawAssetUrl(env, jobToDto(next, backendMode(env)));
 }
 
 function pickLook(seed: string): string {
@@ -206,8 +217,9 @@ async function session(request: Request, env: Env): Promise<Response> {
   const ip = await ipHash(env, request);
   const now = nowIso();
   await ensureSubject(env, guest, ip, now);
+  const unlimitedGen = isUnlimitedGenSubject(env, guest);
+  const current = await loadCurrentGenerateJob(env, guest.subjectId, { ipHash: ip, unlimitedGen });
   const entitlement = await loadEntitlementForSubject(env, guest);
-  const current = await loadCurrentGenerateJob(env, guest.subjectId);
   return withCookies(json(sessionPayload(env, guest, entitlement, current)), guest.setCookie);
 }
 
@@ -311,13 +323,14 @@ async function generate(request: Request, env: Env): Promise<Response> {
     );
   }
 
+  await loadCurrentGenerateJob(env, guest.subjectId, { ipHash: ip, unlimitedGen });
   const concurrent = await env.DB.prepare(
     `SELECT COUNT(*) AS n FROM jobs WHERE subject_id = ? AND job_type = 'generate' AND job_status IN ('queued','running')`,
   )
     .bind(guest.subjectId)
     .first<{ n: number }>();
   if ((concurrent?.n ?? 0) >= entitlement.max_concurrent_jobs) {
-    const current = await loadCurrentGenerateJob(env, guest.subjectId);
+    const current = await loadCurrentGenerateJob(env, guest.subjectId, { ipHash: ip, unlimitedGen });
     return withCookies(
       apiError(409, "concurrent_limit", CONCURRENT_LIMIT_MESSAGE, current ? { job: current } : undefined),
       guest.setCookie,
@@ -372,9 +385,9 @@ async function generate(request: Request, env: Env): Promise<Response> {
       await putObject(env, assetKey, live.png, "image/png");
       const done = nowIso();
       await env.DB.prepare(
-        `UPDATE jobs SET job_status = 'succeeded', entitlement_charged = ?, output_asset_key = ?, updated_at = ? WHERE job_id = ?`,
+        `UPDATE jobs SET job_status = 'succeeded', entitlement_charged = ?, output_asset_key = ?, conversion_method = ?, updated_at = ? WHERE job_id = ?`,
       )
-        .bind(chargeQuota ? 1 : 0, assetKey, done, jobId)
+        .bind(chargeQuota ? 1 : 0, assetKey, live.method, done, jobId)
         .run();
       if (chargeQuota) {
         await chargeSuccess(env, guest.subjectId, ip, entitlement.period_start, done);
@@ -471,8 +484,12 @@ async function jobStatus(request: Request, env: Env, jobId: string): Promise<Res
     .bind(jobId, guest.subjectId)
     .first<Record<string, unknown>>();
   if (!row) return withCookies(apiError(404, "not_found", "Job not found."), guest.setCookie);
+  const done = await completeGenerateFromRawIfNeeded(env, row, {
+    ipHash: ip,
+    unlimitedGen: isUnlimitedGenSubject(env, guest),
+  });
   const entitlement = await loadEntitlementForSubject(env, guest);
-  const job = await withRawAssetUrl(env, jobToDto(row, backendMode(env)));
+  const job = await withRawAssetUrl(env, jobToDto(done.row, backendMode(env)));
   return withCookies(
     json({ ok: true, backend: backendMode(env), job, entitlement }),
     guest.setCookie,
