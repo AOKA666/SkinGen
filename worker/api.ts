@@ -26,6 +26,7 @@ import {
   withCookies,
 } from "./session";
 import { recoverStaleRunningGenerateJobs } from "./jobs-stale";
+import { findRawModelObject, rawAssetPath, rawAssetUrlIfPresent } from "./job-raw";
 import { backendMode, isPreview, num, type Env } from "./types";
 
 const LOOKS = new Set<string>(PRESET_LOOK_IDS);
@@ -52,6 +53,7 @@ function jobToDto(row: Record<string, unknown>, backend: "stub" | "live"): Job {
     backend,
     stub_label: stub ? STUB_LABEL : null,
     asset_url: status === "succeeded" && row.job_id ? `/api/jobs/${row.job_id}/asset` : null,
+    raw_asset_url: null,
     entitlement_charged: Boolean(row.entitlement_charged),
     error_code: (row.error_code as Job["error_code"]) ?? null,
     error_message: (row.error_message as string) ?? null,
@@ -59,6 +61,13 @@ function jobToDto(row: Record<string, unknown>, backend: "stub" | "live"): Job {
     updated_at: String(row.updated_at),
     expires_at: (row.expires_at as string) ?? null,
   };
+}
+
+async function withRawAssetUrl(env: Env, job: Job, assumePresent = false): Promise<Job> {
+  if (assumePresent) {
+    return { ...job, raw_asset_url: rawAssetPath(job.job_id) };
+  }
+  return { ...job, raw_asset_url: await rawAssetUrlIfPresent(env.BUCKET, job.job_id) };
 }
 
 export async function loadCurrentGenerateJob(env: Env, subjectId: string): Promise<Job | null> {
@@ -71,7 +80,7 @@ export async function loadCurrentGenerateJob(env: Env, subjectId: string): Promi
     .bind(subjectId)
     .first<Record<string, unknown>>();
   if (!row) return null;
-  return jobToDto(row, backendMode(env));
+  return withRawAssetUrl(env, jobToDto(row, backendMode(env)));
 }
 
 function pickLook(seed: string): string {
@@ -182,6 +191,8 @@ export async function handleApi(request: Request, env: Env, url: URL): Promise<R
 
   const jobAsset = path.match(/^\/api\/jobs\/([^/]+)\/asset$/);
   if (jobAsset && method === "GET") return jobAssetGet(request, env, jobAsset[1]);
+  const jobRaw = path.match(/^\/api\/jobs\/([^/]+)\/raw$/);
+  if (jobRaw && method === "GET") return jobRawGet(request, env, jobRaw[1]);
   const jobGet = path.match(/^\/api\/jobs\/([^/]+)$/);
   if (jobGet && method === "GET") return jobStatus(request, env, jobGet[1]);
   const exportFile = path.match(/^\/api\/export\/([^/]+)\/file$/);
@@ -373,7 +384,7 @@ async function generate(request: Request, env: Env): Promise<Response> {
       const payload: Record<string, unknown> = {
         ok: true,
         backend: "live",
-        job: jobToDto(saved || {}, "live"),
+        job: await withRawAssetUrl(env, jobToDto(saved || {}, "live"), true),
         entitlement: ent,
         image_model: live.model_id,
         conversion_method: live.method,
@@ -391,7 +402,10 @@ async function generate(request: Request, env: Env): Promise<Response> {
         .run();
       const failed = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>();
       const ent = await loadEntitlementForSubject(env, guest);
-      return withCookies(json({ ok: true, backend: "live", job: jobToDto(failed || {}, "live"), entitlement: ent }), guest.setCookie);
+      return withCookies(
+        json({ ok: true, backend: "live", job: await withRawAssetUrl(env, jobToDto(failed || {}, "live")), entitlement: ent }),
+        guest.setCookie,
+      );
     }
   }
 
@@ -458,10 +472,35 @@ async function jobStatus(request: Request, env: Env, jobId: string): Promise<Res
     .first<Record<string, unknown>>();
   if (!row) return withCookies(apiError(404, "not_found", "Job not found."), guest.setCookie);
   const entitlement = await loadEntitlementForSubject(env, guest);
+  const job = await withRawAssetUrl(env, jobToDto(row, backendMode(env)));
   return withCookies(
-    json({ ok: true, backend: backendMode(env), job: jobToDto(row, backendMode(env)), entitlement }),
+    json({ ok: true, backend: backendMode(env), job, entitlement }),
     guest.setCookie,
   );
+}
+
+async function jobRawGet(request: Request, env: Env, jobId: string): Promise<Response> {
+  const guest = await resolveSubject(env, request);
+  const row = await env.DB.prepare(
+    `SELECT job_id, job_type FROM jobs WHERE job_id = ? AND subject_id = ?`,
+  )
+    .bind(jobId, guest.subjectId)
+    .first<{ job_id: string; job_type: string }>();
+  if (!row || row.job_type !== "generate") {
+    return apiError(404, "not_found", "No model output is available for this job.");
+  }
+  // Only generated/ and failed-generated/ for this job. Never upload_asset_key or skins/.
+  const found = await findRawModelObject(env.BUCKET, jobId);
+  if (!found) {
+    return apiError(404, "not_found", "No model output is available for this job.");
+  }
+  return new Response(found.bytes, {
+    headers: {
+      "content-type": "image/png",
+      "cache-control": "private, max-age=60",
+      "content-disposition": `attachment; filename="skingen-model-${jobId}.png"`,
+    },
+  });
 }
 
 async function jobAssetGet(request: Request, env: Env, jobId: string): Promise<Response> {

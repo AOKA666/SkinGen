@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { Entitlement, GenerateSuccess, Job, JobStatusSuccess, SessionResponse, SkinModel } from "@contracts/types";
-import { ApiError, generateSkin, getJob, getSession, isQuota } from "./api";
+import { ApiError, SERVICE_INTERRUPTED_MESSAGE, generateSkin, getJob, getSession, isQuota } from "./api";
 import { PRESETS } from "./presets";
 
 export type Phase = "empty" | "invalid" | "generating" | "failure" | "result" | "quota" | "download-success";
@@ -42,6 +42,9 @@ export const CURRENT_GENERATE_JOB_STORAGE_KEY = "skingen.current_generate_job_id
 
 /** Failed jobs older than this are not restored as a failure banner on a fresh visit. */
 export const RECENT_FAILED_GENERATE_MS = 15 * 60 * 1000;
+
+/** A job created this close to an interrupted POST is treated as that attempt. */
+export const INTERRUPTED_GENERATE_MATCH_SLACK_MS = 15_000;
 
 const DEFAULT_POLL_INTERVAL_MS = 2000;
 
@@ -186,6 +189,78 @@ export function jobFromErrorDetails(details?: Record<string, unknown>): Job | nu
   const job = raw as Job;
   if (typeof job.job_id !== "string" || !job.job_id.trim()) return null;
   return job;
+}
+
+export function isInterruptedGenerateError(err: unknown): boolean {
+  if (err instanceof ApiError) return err.code === "service_interrupted";
+  return !(err instanceof ApiError);
+}
+
+/** Running/queued jobs, or terminal jobs created around this POST / already remembered. */
+export function isInterruptedAttemptJob(job: Job, startedAt: number, storedJobId?: string | null): boolean {
+  if (isActiveGenerateStatus(job.job_status)) return true;
+  if (storedJobId && storedJobId === job.job_id) return true;
+  const created = Date.parse(job.created_at);
+  return Number.isFinite(created) && created >= startedAt - INTERRUPTED_GENERATE_MATCH_SLACK_MS;
+}
+
+/**
+ * After a non-JSON / interrupted POST, ask /api/session (and GET /api/jobs/:id
+ * when a job id is known) instead of only painting the interrupted banner
+ * over a previous skin.
+ * Returns true when a job for this attempt was found and applied.
+ */
+async function recoverAfterInterruptedGenerate(id: number, startedAt: number): Promise<boolean> {
+  let sessionJob: Job | null = null;
+  try {
+    const session = await getSessionFn();
+    if (id !== runId) return true;
+    applySession(session);
+    sessionJob = session.current_generate;
+  } catch {
+    sessionJob = null;
+  }
+
+  const stored = readCurrentGenerateJobId();
+  let fetched: Job | null = null;
+  if (stored && stored !== sessionJob?.job_id) {
+    try {
+      const res = await getJobFn(stored);
+      if (id !== runId) return true;
+      fetched = res.job;
+    } catch {
+      fetched = null;
+    }
+  }
+
+  const candidates = [sessionJob, fetched].filter((job): job is Job => Boolean(job));
+  const job =
+    candidates.find((item) => isActiveGenerateStatus(item.job_status)) ??
+    candidates.find((item) => isInterruptedAttemptJob(item, startedAt, stored)) ??
+    null;
+  if (!job || !isInterruptedAttemptJob(job, startedAt, stored)) return false;
+
+  if (isActiveGenerateStatus(job.job_status)) {
+    rememberCurrentGenerateJobId(job.job_id);
+    // Hide any previous skin so it is not presented as this generate.
+    patchWorkbench({
+      skinUrl: null,
+      dirty: false,
+      errorText: "",
+      phase: "generating",
+      job,
+      skinName: nameForLook(job.look_id) ?? "Starting skin",
+      startedAt: startedAtFromJob(job, startedAt),
+    });
+    await watchGenerateJob(job, id);
+    return true;
+  }
+
+  if (job.job_status === "failed" || job.job_status === "canceled") {
+    patchWorkbench({ skinUrl: null, dirty: false });
+  }
+  applyTerminalJob(job);
+  return true;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -455,6 +530,24 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
       ) {
         clearCurrentGenerateJobId();
         patchWorkbench({ errorText: err.message, phase: "invalid", startedAt: null, inFlight: null });
+        return;
+      }
+      if (isInterruptedGenerateError(err)) {
+        const recovered = await recoverAfterInterruptedGenerate(id, startedAt);
+        if (id !== runId) return;
+        if (recovered) return;
+        clearCurrentGenerateJobId();
+        patchWorkbench({
+          errorText:
+            err instanceof ApiError && err.code === "service_interrupted"
+              ? err.message
+              : err instanceof Error && err.message
+                ? err.message
+                : SERVICE_INTERRUPTED_MESSAGE,
+          phase: "failure",
+          startedAt: null,
+          inFlight: null,
+        });
         return;
       }
       clearCurrentGenerateJobId();

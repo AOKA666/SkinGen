@@ -1284,7 +1284,7 @@ textarea { min-height: 140px; resize: vertical; }
   font-weight: 650;
   color: var(--ink, var(--text));
 }
-.stage-actions { display: flex; gap: 8px; align-items: center; }
+.stage-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .stage-actions .btn { padding: 8px 14px; font-size: 14px; font-weight: 650; border-radius: 10px; }
 .btn-spin { cursor: pointer; border: 1.5px solid #CDBA9B; background: var(--bg-elevated); }
 

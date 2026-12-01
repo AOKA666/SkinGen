@@ -159,6 +159,12 @@ export interface Job {
   /** Present when backend is stub and the job succeeded. Must be shown in the UI. Null on live jobs. */
   stub_label: string | null;
   asset_url: string | null;
+  /**
+   * Direct model PNG for this generate, when one was persisted under
+   * generated/<job_id>.png or failed-generated/<job_id>.png.
+   * Never an uploads/ URL. Null when no raw model output exists.
+   */
+  raw_asset_url?: string | null;
   entitlement_charged: boolean;
   error_code: ErrorCode | null;
   error_message: string | null;

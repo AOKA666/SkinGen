@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Footer, Nav, Skip } from "../components/Layout";
 import { PixelEditor, exportEditorPng, importEditorPng } from "../components/PixelEditor";
 import { SkinPreview3D } from "../components/SkinPreview3D";
-import { getSession, requestExport, type Entitlement } from "../lib/api";
+import { getSession, jobRawUrl, requestExport, type Entitlement } from "../lib/api";
 import {
   getWorkbenchState,
   patchWorkbench,
@@ -174,6 +174,25 @@ export default function Home() {
     }
   };
 
+  const canDownloadRaw = Boolean(job?.raw_asset_url && job.job_id);
+  const downloadRaw = async () => {
+    if (!job?.job_id || !job.raw_asset_url) return;
+    try {
+      const file = await fetch(jobRawUrl(job.job_id), { credentials: "same-origin" });
+      if (!file.ok) throw new Error("The model output is not available.");
+      const blob = await file.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "skingen-model-output.png";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(a.href);
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : "The model output is not available.");
+    }
+  };
+
   const onImport = async (file: File) => {
     const looksLikeSkin = await isStandardSkinPng(file);
     if (!looksLikeSkin) {
@@ -225,6 +244,7 @@ export default function Home() {
                 onGenerate,
                 setPhase,
                 onImport: () => importRef.current?.click(),
+                onDownloadRaw: canDownloadRaw ? () => void downloadRaw() : undefined,
               })}
             </div>
           )}
@@ -328,6 +348,11 @@ export default function Home() {
                           Download PNG
                         </button>
                       </>
+                    )}
+                    {canDownloadRaw && (
+                      <button type="button" className="btn" onClick={() => void downloadRaw()}>
+                        Download model PNG
+                      </button>
                     )}
                   </span>
                 </div>
@@ -445,6 +470,7 @@ function renderBanner(
     onGenerate: () => void;
     setPhase: (p: Phase) => void;
     onImport: () => void;
+    onDownloadRaw?: () => void;
   },
 ) {
   if (phase === "failure") {
@@ -461,6 +487,11 @@ function renderBanner(
           <button type="button" className="btn" onClick={actions.onImport}>
             Import a skin PNG
           </button>
+          {actions.onDownloadRaw && (
+            <button type="button" className="btn" onClick={actions.onDownloadRaw}>
+              Download model PNG
+            </button>
+          )}
           <Link className="btn" to="/contact">
             Contact
           </Link>

@@ -72,6 +72,10 @@ export async function getJob(jobId: string): Promise<JobStatusSuccess> {
   return parse<JobStatusSuccess>(await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, { credentials: "same-origin" }));
 }
 
+export function jobRawUrl(jobId: string): string {
+  return `/api/jobs/${encodeURIComponent(jobId)}/raw`;
+}
+
 export async function requestExport(opts: {
   format: "png" | "mcpack";
   jobId?: string;

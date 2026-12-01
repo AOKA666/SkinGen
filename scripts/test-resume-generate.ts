@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CONCURRENT_LIMIT_MESSAGE } from "../contracts/types.ts";
-import { ApiError } from "../src/lib/api.ts";
+import { ApiError, SERVICE_INTERRUPTED_MESSAGE } from "../src/lib/api.ts";
 import {
   GENERATING_COPY_LONGER,
   GENERATING_COPY_STILL_WORKING,
 } from "../src/lib/generating-progress.ts";
 import {
   CURRENT_GENERATE_JOB_STORAGE_KEY,
+  INTERRUPTED_GENERATE_MATCH_SLACK_MS,
   getWorkbenchState,
+  isInterruptedAttemptJob,
+  isInterruptedGenerateError,
   isRecentFailedGenerate,
   jobFromErrorDetails,
   patchWorkbench,
@@ -413,5 +416,204 @@ test("stored mid-flight job id is used when session has no current_generate", as
   const after = getWorkbenchState();
   assert.equal(after.phase, "result");
   assert.ok(after.skinUrl?.includes("/api/jobs/job-stored/asset"));
+  resetWorkbenchForTests();
+});
+
+test("isInterruptedGenerateError matches non-JSON interrupts, not quota or invalid input", () => {
+  assert.equal(
+    isInterruptedGenerateError(new ApiError(502, "service_interrupted", SERVICE_INTERRUPTED_MESSAGE)),
+    true,
+  );
+  assert.equal(isInterruptedGenerateError(new TypeError("Failed to fetch")), true);
+  assert.equal(isInterruptedGenerateError(new ApiError(429, "quota_exceeded", "quota")), false);
+  assert.equal(isInterruptedGenerateError(new ApiError(400, "invalid_input", "bad")), false);
+  assert.equal(isInterruptedGenerateError(new ApiError(409, "concurrent_limit", "busy")), false);
+});
+
+test("isInterruptedAttemptJob accepts running jobs and recent terminal jobs, not an older success", () => {
+  const startedAt = Date.now();
+  const running = job({ created_at: new Date(startedAt - 60_000).toISOString() });
+  assert.equal(isInterruptedAttemptJob(running, startedAt), true);
+  const recent = job({
+    job_id: "job-recent",
+    job_status: "succeeded",
+    asset_url: "/api/jobs/job-recent/asset",
+    created_at: new Date(startedAt - 2_000).toISOString(),
+  });
+  assert.equal(isInterruptedAttemptJob(recent, startedAt), true);
+  assert.ok(INTERRUPTED_GENERATE_MATCH_SLACK_MS >= 15_000);
+  const stale = job({
+    job_id: "job-old",
+    job_status: "succeeded",
+    asset_url: "/api/jobs/job-old/asset",
+    created_at: new Date(startedAt - 60 * 60_000).toISOString(),
+  });
+  assert.equal(isInterruptedAttemptJob(stale, startedAt), false);
+  assert.equal(isInterruptedAttemptJob(stale, startedAt, "job-old"), true);
+});
+
+test("interrupted POST resumes a running current_generate instead of the interrupted banner over a previous skin", async () => {
+  resetWorkbenchForTests();
+  setWorkbenchPollIntervalForTests(0);
+  const previousUrl = "/api/jobs/job-previous/asset?t=1";
+  patchWorkbench({
+    skinUrl: previousUrl,
+    skinName: "Starting skin",
+    phase: "result",
+    job: job({
+      job_id: "job-previous",
+      job_status: "succeeded",
+      asset_url: "/api/jobs/job-previous/asset",
+      created_at: new Date(Date.now() - 60 * 60_000).toISOString(),
+    }),
+  });
+  const running = job({
+    job_id: "job-live-interrupt",
+    created_at: new Date().toISOString(),
+  });
+  const done = job({
+    job_id: "job-live-interrupt",
+    job_status: "succeeded",
+    asset_url: "/api/jobs/job-live-interrupt/asset",
+    created_at: running.created_at,
+    raw_asset_url: "/api/jobs/job-live-interrupt/raw",
+  });
+  let posts = 0;
+  let polls = 0;
+  let releasePoll!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    releasePoll = resolve;
+  });
+  setWorkbenchGenerateFnForTests(async () => {
+    posts += 1;
+    throw new ApiError(502, "service_interrupted", SERVICE_INTERRUPTED_MESSAGE);
+  });
+  setWorkbenchGetSessionFnForTests(async () => session(running));
+  setWorkbenchGetJobFnForTests(async (jobId) => {
+    assert.equal(jobId, "job-live-interrupt");
+    polls += 1;
+    if (polls === 1) {
+      await gate;
+      return status(running);
+    }
+    return status(done);
+  });
+
+  const first = startGenerate({ source: "text" });
+  await flush();
+  const mid = getWorkbenchState();
+  assert.equal(mid.phase, "generating", "must resume progress, not the interrupted banner");
+  assert.equal(mid.errorText, "");
+  assert.notEqual(mid.errorText, SERVICE_INTERRUPTED_MESSAGE);
+  assert.equal(mid.job?.job_id, "job-live-interrupt");
+  assert.equal(mid.skinUrl, null, "previous skin must not remain as this generate");
+  assert.equal(readCurrentGenerateJobId(), "job-live-interrupt");
+  assert.equal(posts, 1);
+
+  const second = startGenerate({ source: "text" });
+  assert.equal(second, first);
+  assert.equal(posts, 1, "must not POST again while the recovered job is running");
+
+  releasePoll();
+  await first;
+  const after = getWorkbenchState();
+  assert.equal(after.phase, "result");
+  assert.ok(after.skinUrl?.includes("/api/jobs/job-live-interrupt/asset"));
+  assert.equal(after.errorText, "");
+  assert.equal(after.job?.raw_asset_url, "/api/jobs/job-live-interrupt/raw");
+  resetWorkbenchForTests();
+});
+
+test("interrupted POST applies a just-succeeded current_generate and clears the interrupted banner", async () => {
+  resetWorkbenchForTests();
+  patchWorkbench({
+    skinUrl: "/api/jobs/job-previous/asset?t=1",
+    phase: "result",
+  });
+  const done = job({
+    job_id: "job-just-done",
+    job_status: "succeeded",
+    asset_url: "/api/jobs/job-just-done/asset",
+    created_at: new Date().toISOString(),
+    raw_asset_url: "/api/jobs/job-just-done/raw",
+  });
+  setWorkbenchGenerateFnForTests(async () => {
+    throw new ApiError(530, "service_interrupted", SERVICE_INTERRUPTED_MESSAGE);
+  });
+  setWorkbenchGetSessionFnForTests(async () => session(done));
+  setWorkbenchGetJobFnForTests(async () => {
+    throw new Error("should not need a job poll when session already has the success");
+  });
+  await startGenerate({ source: "text" });
+  const after = getWorkbenchState();
+  assert.equal(after.phase, "result");
+  assert.ok(after.skinUrl?.includes("/api/jobs/job-just-done/asset"));
+  assert.equal(after.errorText, "");
+  assert.notEqual(after.errorText, SERVICE_INTERRUPTED_MESSAGE);
+  assert.equal(after.job?.job_id, "job-just-done");
+  resetWorkbenchForTests();
+});
+
+test("interrupted POST shows the real failure when this attempt already failed", async () => {
+  resetWorkbenchForTests();
+  patchWorkbench({
+    skinUrl: "/api/jobs/job-previous/asset?t=1",
+    phase: "result",
+  });
+  const failed = job({
+    job_id: "job-just-failed",
+    job_status: "failed",
+    error_code: "job_failed",
+    error_message: "This generate did not finish. You can try again.",
+    created_at: new Date().toISOString(),
+    raw_asset_url: "/api/jobs/job-just-failed/raw",
+  });
+  setWorkbenchGenerateFnForTests(async () => {
+    throw new ApiError(502, "service_interrupted", SERVICE_INTERRUPTED_MESSAGE);
+  });
+  setWorkbenchGetSessionFnForTests(async () => session(failed));
+  await startGenerate({ source: "text" });
+  const after = getWorkbenchState();
+  assert.equal(after.phase, "failure");
+  assert.equal(after.errorText, "This generate did not finish. You can try again.");
+  assert.notEqual(after.errorText, SERVICE_INTERRUPTED_MESSAGE);
+  assert.equal(after.skinUrl, null);
+  assert.equal(after.job?.raw_asset_url, "/api/jobs/job-just-failed/raw");
+  resetWorkbenchForTests();
+});
+
+test("interrupted POST keeps the interrupted banner when no job was created for this attempt", async () => {
+  resetWorkbenchForTests();
+  const previousUrl = "/api/jobs/job-old/asset?t=1";
+  const old = job({
+    job_id: "job-old",
+    job_status: "succeeded",
+    asset_url: "/api/jobs/job-old/asset",
+    created_at: new Date(Date.now() - 60 * 60_000).toISOString(),
+  });
+  patchWorkbench({ skinUrl: previousUrl, phase: "result", job: old, skinName: "Starting skin" });
+  setWorkbenchGenerateFnForTests(async () => {
+    throw new ApiError(502, "service_interrupted", SERVICE_INTERRUPTED_MESSAGE);
+  });
+  setWorkbenchGetSessionFnForTests(async () => session(old));
+  await startGenerate({ source: "text" });
+  const after = getWorkbenchState();
+  assert.equal(after.phase, "failure");
+  assert.equal(after.errorText, SERVICE_INTERRUPTED_MESSAGE);
+  assert.equal(after.skinUrl, previousUrl, "no new job: previous skin may remain; banner is the interrupt copy");
+  assert.equal(readCurrentGenerateJobId(), null);
+  resetWorkbenchForTests();
+});
+
+test("interrupted POST with no current_generate and no stored job id shows the interrupted banner", async () => {
+  resetWorkbenchForTests();
+  setWorkbenchGenerateFnForTests(async () => {
+    throw new ApiError(502, "service_interrupted", SERVICE_INTERRUPTED_MESSAGE);
+  });
+  setWorkbenchGetSessionFnForTests(async () => session(null));
+  await startGenerate({ source: "text" });
+  const after = getWorkbenchState();
+  assert.equal(after.phase, "failure");
+  assert.equal(after.errorText, SERVICE_INTERRUPTED_MESSAGE);
   resetWorkbenchForTests();
 });
