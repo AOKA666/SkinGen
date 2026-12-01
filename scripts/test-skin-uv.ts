@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import test from "node:test";
 import { decodePng, encodePng, resizeNearest, type RgbaImage } from "../worker/image-codec.ts";
@@ -13,6 +14,8 @@ import {
   isSkinTone,
   looksLikeOfficialUv,
   looksLikeUvChart,
+  unusedLooksLikeBackdrop,
+  uvMask,
   packFrontViewToSkin,
   paintHatOverlay,
   resizeArea,
@@ -168,6 +171,17 @@ function countGreen(img: RgbaImage, x: number, y: number, w: number, h: number):
       if (img.data[i + 3] < 16) continue;
       const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2];
       if (g > 40 && g > r + 10 && g > b) n++;
+    }
+  }
+  return n;
+}
+
+function countPixels(img: RgbaImage, x: number, y: number, w: number, h: number, pred: (r: number, g: number, b: number, a: number) => boolean): number {
+  let n = 0;
+  for (let yy = y; yy < y + h; yy++) {
+    for (let xx = x; xx < x + w; xx++) {
+      const i = (yy * img.width + xx) * 4;
+      if (pred(img.data[i], img.data[i + 1], img.data[i + 2], img.data[i + 3])) n++;
     }
   }
   return n;
@@ -1327,4 +1341,101 @@ test("a padded non-multiple-of-64 full atlas is extracted as the large sheet, no
   }
   assert.ok(same >= n * 0.8, `torso must match the full atlas, not a head-row crop (${same}/${n})`);
   save("padded-1254-extracted-64.png", conv.skin);
+});
+
+
+const PACKED_SLIM_V41_SHA = "75ae9b5129d8a1e0311e2686962646ff0234452e40e22039b810b5d00dd0eb62";
+const EVIDENCE_UV_ATLAS = "/workspace/minecraft-skin-maker/frontend/screenshots/uv-atlas-prompt-2026-12-01";
+
+function paintUnused(src: RgbaImage, model: "classic" | "slim", painter: (x: number, y: number) => [number, number, number, number]): RgbaImage {
+  const mask = uvMask(model, true);
+  const out: RgbaImage = { width: src.width, height: src.height, data: new Uint8Array(src.data) };
+  const scale = src.width / 64;
+  for (let y = 0; y < 64; y++) {
+    for (let x = 0; x < 64; x++) {
+      if (mask[y * 64 + x]) continue;
+      const [r, g, b, a] = painter(x, y);
+      for (let yy = 0; yy < scale; yy++) {
+        for (let xx = 0; xx < scale; xx++) {
+          const i = ((y * scale + yy) * src.width + (x * scale + xx)) * 4;
+          out.data[i] = r;
+          out.data[i + 1] = g;
+          out.data[i + 2] = b;
+          out.data[i + 3] = a;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function sha256Hex(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+test("an official atlas with opaque checkerboard or flat near-white unused gaps is accepted as uv, not packed", () => {
+  const miner = load("remix/remix-pit-miner-64.png");
+  const checker = paintUnused(miner, "classic", (x, y) => ((x + y) & 1) === 0 ? [255, 255, 255, 255] : [226, 226, 226, 255]);
+  const flat = paintUnused(miner, "classic", () => [248, 248, 248, 255]);
+  for (const [name, img] of [["checker", checker], ["flat", flat]] as const) {
+    assert.equal(unusedLooksLikeBackdrop(img, "classic"), true, `${name} unused should look like a backdrop`);
+    assert.equal(looksLikeOfficialUv(img, "classic") || looksLikeUvChart(img, "classic"), true, `${name} must still be a UV chart`);
+    const conv = convertModelImageToSkin(img, "classic", null, { preferPack: true });
+    assert.equal(conv.method, "uv", `${name} must be method uv, not packed`);
+    assert.equal(skinLooksWearable(conv.skin, "classic"), true);
+    // Used islands should still match the miner head front.
+    let same = 0, n = 0;
+    for (let y = 8; y < 16; y++) {
+      for (let x = 8; x < 16; x++) {
+        const i = (y * 64 + x) * 4;
+        n++;
+        if (
+          Math.abs(conv.skin.data[i] - miner.data[i]) +
+            Math.abs(conv.skin.data[i + 1] - miner.data[i + 1]) +
+            Math.abs(conv.skin.data[i + 2] - miner.data[i + 2]) <
+          24
+        ) same++;
+      }
+    }
+    assert.ok(same >= n * 0.8, `${name} head front should match the original atlas (${same}/${n})`);
+    save(`opaque-unused-${name}-64.png`, conv.skin);
+  }
+});
+
+test("slim v41 opaque-unused official atlas converts as uv and is not the packed 64", () => {
+  const raw = decodePng(new Uint8Array(readFileSync(`${EVIDENCE_UV_ATLAS}/proof-slim-text-v41-raw.png`)));
+  assert.equal(raw.width, 1254);
+  assert.equal(raw.height, 1254);
+  const found = extractUvAtlasRegion(raw, "slim");
+  assert.ok(found, "a padded 64-multiple atlas window must be extracted");
+  assert.ok(found!.size >= 1024, `must extract the large atlas, not a small crop (size=${found!.size})`);
+  const conv = convertModelImageToSkin(raw, "slim", null, { preferPack: true });
+  assert.equal(conv.method, "uv");
+  assert.equal(skinLooksWearable(conv.skin, "slim"), true);
+  const png = encodePng(conv.skin);
+  const sha = sha256Hex(png);
+  assert.notEqual(sha, PACKED_SLIM_V41_SHA, "must not reproduce the packed 64");
+  // Visible official islands: black hair, navy jacket, slim arms, dark pants, brown shoes.
+  const hair = countDarkOpaque(conv.skin, 8, 0, 16, 16);
+  const jacket = countPixels(conv.skin, 20, 20, 8, 12, (r, g, b, a) => a > 16 && b > r + 20 && b > g && b > 40);
+  const slimArm = countPixels(conv.skin, 44, 20, 3, 12, (r, g, b, a) => a > 16);
+  const pants = countPixels(conv.skin, 4, 20, 4, 10, (r, g, b, a) => a > 16 && (0.299 * r + 0.587 * g + 0.114 * b) < 120 && b <= r + 40);
+  const shoes = countPixels(conv.skin, 0, 20, 64, 44, (r, g, b, a) => a > 16 && r > 60 && r > g + 8 && r > b + 8 && g > 20 && g < 180);
+  assert.ok(hair >= 20, `black hair on head islands (${hair})`);
+  assert.ok(jacket >= 20, `navy jacket on body (${jacket})`);
+  assert.ok(slimArm >= 12, `slim arm island is painted (${slimArm})`);
+  assert.ok(pants >= 6, `dark pants on legs (${pants})`);
+  assert.ok(shoes >= 2, `brown shoes on the atlas (${shoes})`);
+  save("slim-v41-opaque-unused-uv-64.png", conv.skin);
+});
+
+test("classic and image transparent-unused proofs stay method uv", () => {
+  const classic = decodePng(new Uint8Array(readFileSync(`${EVIDENCE_UV_ATLAS}/proof-classic-text-raw.png`)));
+  const image = decodePng(new Uint8Array(readFileSync(`${EVIDENCE_UV_ATLAS}/proof-image-v41-raw.png`)));
+  const classicConv = convertModelImageToSkin(classic, "classic", null, { preferPack: true });
+  const imageConv = convertModelImageToSkin(image, "classic", null, { preferPack: true });
+  assert.equal(classicConv.method, "uv");
+  assert.equal(imageConv.method, "uv");
+  assert.equal(skinLooksWearable(classicConv.skin, "classic"), true);
+  assert.equal(skinLooksWearable(imageConv.skin, "classic"), true);
 });

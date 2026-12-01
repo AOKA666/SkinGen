@@ -1258,7 +1258,12 @@ export function looksLikeOfficialUv(img: RgbaImage, model: SkinModel): boolean {
   const sample = downscaleTo64(img);
   if (uvLayoutScore(sample, model) < UV_ACCEPT_THRESHOLD) return false;
   const unused = varianceAndOpaque(sample, unusedRects(model), 1);
-  if (unused.opaque / Math.max(1, unused.pixels) > 0.3) return false;
+  const unusedFill = unused.opaque / Math.max(1, unused.pixels);
+  if (unusedFill > 0.3) {
+    // Opaque unused is allowed only when it is a backdrop (not portrait/scene)
+    // and the official used islands still hold character paint.
+    if (!unusedLooksLikeBackdrop(sample, model) || !coreIslandsHaveContent(sample, model)) return false;
+  }
   const armW = model === "slim" ? 3 : 4;
   const core: Rect[] = [
     [8, 8, 8, 8],
@@ -1607,6 +1612,107 @@ function unusedFillOf(img: RgbaImage, model: SkinModel): number {
   return unused.opaque / Math.max(1, unused.pixels);
 }
 
+const BACKDROP_LUMA_MIN = 200;
+const BACKDROP_CHROMA_MAX = 28;
+const BACKDROP_FRACTION = 0.65;
+
+/** Transparent, near-white/light-gray, or similar low-chroma light pixels — not character content. */
+export function isLightBackdropPixel(r: number, g: number, b: number, a: number): boolean {
+  if (a <= 16) return true;
+  const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+  const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+  return luma >= BACKDROP_LUMA_MIN && chroma <= BACKDROP_CHROMA_MAX;
+}
+
+/**
+ * Official unused gaps are a backdrop rather than body/scene/portrait content:
+ * transparent or near-transparent, flat near-white / light-gray, or a regular
+ * two-color light checkerboard baked into unused pixels.
+ */
+export function unusedLooksLikeBackdrop(img: RgbaImage, model: SkinModel): boolean {
+  const sample = img.width === 64 && img.height === 64 ? img : downscaleTo64(img);
+  if (sample.width !== 64 || sample.height !== 64) return false;
+  const mask = uvMask(model, true);
+  let unused = 0;
+  let backdrop = 0;
+  let opaque = 0;
+  for (let i = 0; i < mask.length; i++) {
+    if (mask[i]) continue;
+    unused++;
+    const p = i * 4;
+    const r = sample.data[p], g = sample.data[p + 1], b = sample.data[p + 2], a = sample.data[p + 3];
+    if (a > 16) opaque++;
+    if (isLightBackdropPixel(r, g, b, a)) backdrop++;
+  }
+  if (!unused) return false;
+  if (opaque / unused <= 0.3) return true;
+  return backdrop / unused >= BACKDROP_FRACTION;
+}
+
+function unusedIsAcceptable(img: RgbaImage, model: SkinModel, fillLimit = 0.3): boolean {
+  return unusedFillOf(img, model) <= fillLimit || unusedLooksLikeBackdrop(img, model);
+}
+
+function colorDist(r1: number, g1: number, b1: number, r2: number, g2: number, b2: number): number {
+  return Math.abs(r1 - r2) + Math.abs(g1 - g2) + Math.abs(b1 - b2);
+}
+
+/** Dominant unused colors (light backdrop or transparent). Used to tell character paint from page background. */
+function unusedBackdropPalette(sample: RgbaImage, model: SkinModel): Array<[number, number, number]> {
+  const mask = uvMask(model, true);
+  const counts = new Map<number, { c: [number, number, number]; n: number }>();
+  for (let i = 0; i < mask.length; i++) {
+    if (mask[i]) continue;
+    const p = i * 4;
+    const a = sample.data[p + 3];
+    if (a <= 16) continue;
+    const r = sample.data[p], g = sample.data[p + 1], b = sample.data[p + 2];
+    // Quantize so near-white checkerboard cells cluster.
+    const qr = r >> 3, qg = g >> 3, qb = b >> 3;
+    const key = (qr << 10) | (qg << 5) | qb;
+    const hit = counts.get(key);
+    if (hit) hit.n++;
+    else counts.set(key, { c: [r, g, b], n: 1 });
+  }
+  return [...counts.values()].sort((a, b) => b.n - a.n).slice(0, 3).map((x) => x.c);
+}
+
+function isNearBackdrop(r: number, g: number, b: number, a: number, palette: Array<[number, number, number]>): boolean {
+  if (a <= 16) return true;
+  if (isLightBackdropPixel(r, g, b, a) && palette.length === 0) return true;
+  for (const [pr, pg, pb] of palette) {
+    if (colorDist(r, g, b, pr, pg, pb) <= 36) return true;
+  }
+  return false;
+}
+
+/** Core used islands must contain character paint, not just the unused backdrop / page background. */
+function coreIslandsHaveContent(sample: RgbaImage, model: SkinModel): boolean {
+  const palette = unusedBackdropPalette(sample, model);
+  const armW = model === "slim" ? 3 : 4;
+  const core: Rect[] = [
+    [8, 8, 8, 8],
+    [20, 20, 8, 12],
+    [4, 20, 4, 12],
+    [44, 20, armW, 12],
+    [20, 52, 4, 12],
+    [36, 52, armW, 12],
+  ];
+  for (const [x, y, w, h] of core) {
+    let content = 0;
+    const need = Math.ceil(w * h * 0.5);
+    for (let yy = 0; yy < h; yy++) {
+      for (let xx = 0; xx < w; xx++) {
+        const i = ((y + yy) * sample.width + (x + xx)) * 4;
+        const r = sample.data[i], g = sample.data[i + 1], b = sample.data[i + 2], a = sample.data[i + 3];
+        if (a > 16 && !isNearBackdrop(r, g, b, a, palette)) content++;
+      }
+    }
+    if (content < need) return false;
+  }
+  return true;
+}
+
 /** Square atlas / already-folded skin with official unused gaps — not a portrait. */
 export function looksLikeUvChart(img: RgbaImage, model: SkinModel): boolean {
   if (!(img.width === img.height && img.width % 64 === 0 && img.width >= 64)) return false;
@@ -1615,12 +1721,15 @@ export function looksLikeUvChart(img: RgbaImage, model: SkinModel): boolean {
   if (secondFaceOnTorso(sample)) return false;
   const unusedFill = unusedFillOf(sample, model);
   const score = uvLayoutScore(sample, model);
+  // Backdrop unused (light/checkerboard) is only a chart when official island
+  // content is present — looksLikeOfficialUv already covers that. Do not treat
+  // a front-view figure on a light canvas as a UV chart.
   return unusedFill <= 0.3 && score >= UV_ACCEPT_THRESHOLD * 0.7;
 }
 
-function uvWindowQuality(img: RgbaImage, model: SkinModel): { official: boolean; score: number; unusedFill: number; wearable: boolean } {
+function uvWindowQuality(img: RgbaImage, model: SkinModel): { official: boolean; score: number; unusedFill: number; wearable: boolean; backdrop: boolean } {
   if (!(img.width === img.height && img.width >= 64)) {
-    return { official: false, score: 0, unusedFill: 1, wearable: false };
+    return { official: false, score: 0, unusedFill: 1, wearable: false, backdrop: false };
   }
   const official = looksLikeOfficialUv(img, model);
   const scaled = downscaleTo64(img);
@@ -1628,11 +1737,12 @@ function uvWindowQuality(img: RgbaImage, model: SkinModel): { official: boolean;
   const unusedFill = unusedFillOf(scaled, model);
   const keepOverlay = overlayWorthKeeping(scaled, model);
   const skin = applyUvMask(scaled, model, keepOverlay);
+  const backdrop = unusedLooksLikeBackdrop(scaled, model);
   const wearable = skinLooksWearable(skin, model) && !secondFaceOnTorso(skin) && unusedFill <= 0.35;
-  return { official, score, unusedFill, wearable };
+  return { official, score, unusedFill, wearable, backdrop };
 }
 
-function isExtractableUvWindow(q: { official: boolean; score: number; unusedFill: number; wearable: boolean }): boolean {
+function isExtractableUvWindow(q: { official: boolean; score: number; unusedFill: number; wearable: boolean; backdrop?: boolean }): boolean {
   if (q.official) return true;
   return q.wearable && q.unusedFill <= 0.3 && q.score >= UV_ACCEPT_THRESHOLD * 0.8;
 }
@@ -1820,9 +1930,9 @@ function acceptUvIfPossible(
   if (!(source.width === source.height && source.width % 64 === 0 && source.width >= 64)) return null;
   const scaled = downscaleTo64(source);
   const unusedFill = unusedFillOf(scaled, model);
-  // Only accept a square as a UV atlas when unused official gaps stay mostly empty.
-  // A front-view portrait downscaled onto 64×64 will fill those gaps and must not
-  // be treated as method "uv".
+  // Slightly messy square atlases with mostly empty unused gaps. Do not treat
+  // a light-background portrait as a UV just because unused gaps are a backdrop;
+  // that path requires official island structure (looksLikeOfficialUv above).
   if (unusedFill <= 0.3 && !secondFaceOnTorso(scaled)) {
     return finalizeUvSkin(source, model, template64, score, true);
   }
@@ -1841,9 +1951,27 @@ export function convertModelImageToSkin(
     extracted &&
     (extracted.x !== 0 || extracted.y !== 0 || extracted.size !== generated.width || generated.height !== generated.width)
   );
+  const minDim = Math.min(generated.width, generated.height);
+  const extractedIsNearFull = !!(extracted && extracted.size >= Math.floor(minDim * 0.85));
 
   // ChatGPT-style composed sheet: extract only the UV atlas region.
   // Do not downscale or packFrontViewToSkin the entire composition.
+  // A near-full padded atlas (e.g. 1216 on a 1254 canvas) wins over a 256 crop.
+  if (extractedIsSubregion && extracted && extractedIsNearFull) {
+    const accepted = acceptUvIfPossible(extracted.region, model, template64, uvLayoutScore(extracted.region, model));
+    if (accepted) return accepted;
+  }
+
+  // Full-canvas official atlas, including non-64-multiple squares such as 1254×1254
+  // with checkerboard unused. Prefer this over a small official-looking island crop.
+  if (generated.width === generated.height && generated.width >= 64) {
+    const scaledWhole = downscaleTo64(generated);
+    if (looksLikeOfficialUv(scaledWhole, model)) {
+      const accepted = finalizeUvSkin(generated, model, template64, uvLayoutScore(scaledWhole, model), true);
+      if (accepted) return accepted;
+    }
+  }
+
   if (extractedIsSubregion && extracted) {
     const accepted = acceptUvIfPossible(extracted.region, model, template64, uvLayoutScore(extracted.region, model));
     if (accepted) return accepted;
