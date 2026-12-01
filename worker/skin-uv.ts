@@ -1668,7 +1668,7 @@ export function extractUvAtlasRegion(img: RgbaImage, model: SkinModel): UvAtlasR
   const found: { best: { x: number; y: number; size: number; official: boolean; score: number } | null } = { best: null };
   const consider = (x: number, y: number, size: number) => {
     if (size < 64 || x < 0 || y < 0 || x + size > img.width || y + size > img.height) return;
-    const sample = size === 64 ? cropRect(img, x, y, 64, 64) : sampleWindowTo64(img, x, y, size);
+    const sample = cropRect(img, x, y, size, size);
     const q = uvWindowQuality(sample, model);
     if (!isExtractableUvWindow(q)) return;
     const best = found.best;
@@ -1683,34 +1683,66 @@ export function extractUvAtlasRegion(img: RgbaImage, model: SkinModel): UvAtlasR
   };
 
   const minDim = Math.min(img.width, img.height);
-  const maxSize = Math.floor(minDim / 64) * 64;
-  const sizes: number[] = [];
-  for (let s = maxSize; s >= 64; s -= 64) sizes.push(s);
+  // Bounded size set — scanning every 64px size on a 1024–2048 sheet exceeds Worker CPU (1102).
+  // Try common ChatGPT sheet sizes first so a padded 256/512 atlas is found
+  // before the evaluation budget is spent on large coarse windows.
+  const preferred = [256, 512, 384, 320, 192, 128, 768, 640, 1024, 64];
+  const sizesUnique: number[] = [];
+  for (const s of preferred) {
+    if (s <= minDim && s >= 64) sizesUnique.push(s);
+  }
+  const maxMultiple = Math.floor(minDim / 64) * 64;
+  if (maxMultiple >= 64 && !sizesUnique.includes(maxMultiple)) sizesUnique.unshift(maxMultiple);
 
-  for (const size of sizes) {
-    const coarse = Math.max(8, Math.floor(size / 16));
+  let evaluates = 0;
+  const budget = 280;
+  const considerBudgeted = (x: number, y: number, size: number) => {
+    if (evaluates >= budget) return;
+    evaluates++;
+    consider(x, y, size);
+  };
+
+  for (const size of sizesUnique) {
+    if (evaluates >= budget) break;
+    const coarse = size >= 512 ? Math.max(32, Math.floor(size / 4)) : size >= 256 ? Math.max(16, Math.floor(size / 8)) : Math.max(16, Math.floor(size / 4));
     const xs: number[] = [];
     const ys: number[] = [];
     for (let x = 0; x + size <= img.width; x += coarse) xs.push(x);
     for (let y = 0; y + size <= img.height; y += coarse) ys.push(y);
+    // Evaluate padded / corner / edge positions first so a ChatGPT sheet in the
+    // bottom-right is not dropped when the coarse grid exhausts the CPU budget.
+    const priority: Array<[number, number]> = [];
+    const grid: Array<[number, number]> = [];
     const lastX = img.width - size;
     const lastY = img.height - size;
-    if (!xs.includes(lastX)) xs.push(lastX);
-    if (!ys.includes(lastY)) ys.push(lastY);
-    // Common paddings from the bottom-right (ChatGPT sheet margins).
+    const seen = new Set<string>();
+    const push = (list: Array<[number, number]>, x: number, y: number) => {
+      if (x < 0 || y < 0 || x + size > img.width || y + size > img.height) return;
+      const k = `${x},${y}`;
+      if (seen.has(k)) return;
+      seen.add(k);
+      list.push([x, y]);
+    };
+    push(priority, 0, 0);
+    push(priority, lastX, 0);
+    push(priority, 0, lastY);
+    push(priority, lastX, lastY);
+    push(priority, Math.floor((img.width - size) / 2), lastY);
+    push(priority, lastX, Math.floor((img.height - size) / 2));
     for (const pad of [8, 16, 24, 32, 40, 48, 64]) {
-      const px = img.width - size - pad;
-      const py = img.height - size - pad;
-      if (px >= 0 && !xs.includes(px)) xs.push(px);
-      if (py >= 0 && !ys.includes(py)) ys.push(py);
+      push(priority, img.width - size - pad, img.height - size - pad);
+      push(priority, img.width - size - pad, lastY);
+      push(priority, lastX, img.height - size - pad);
     }
     for (const y of ys) {
-      for (const x of xs) consider(x, y, size);
+      for (const x of xs) push(grid, x, y);
     }
+    for (const [x, y] of priority) considerBudgeted(x, y, size);
+    for (const [x, y] of grid) considerBudgeted(x, y, size);
     if (found.best?.official && size >= 128) break;
   }
 
-  if (found.best) {
+  if (found.best && !found.best.official) {
     const size = found.best.size;
     const fine = 8;
     const y0 = Math.max(0, found.best.y - 32);
@@ -1719,11 +1751,6 @@ export function extractUvAtlasRegion(img: RgbaImage, model: SkinModel): UvAtlasR
     const x1 = Math.min(img.width - size, found.best.x + 32);
     for (let y = y0; y <= y1; y += fine) {
       for (let x = x0; x <= x1; x += fine) consider(x, y, size);
-    }
-    // Exact one-pixel refine around the best official/messy hit.
-    const bx = found.best.x, by = found.best.y;
-    for (let y = Math.max(0, by - 8); y <= Math.min(img.height - size, by + 8); y++) {
-      for (let x = Math.max(0, bx - 8); x <= Math.min(img.width - size, bx + 8); x++) consider(x, y, size);
     }
   }
 
