@@ -611,6 +611,8 @@ function applyOfficialUvOverlays(scaled: RgbaImage, model: SkinModel): RgbaImage
   const keep = decideOverlays(work, model);
   if (!keep.body) remapOverlaySkirtToBase(work, model);
   forcePaintedBaseOpaque(work, model);
+  // Run before applyUvMask so unusedBackdropPalette still sees the page.
+  clearPageBackdropOnHatOverlayBottom(work, model);
   return applyUvMask(work, model, keep);
 }
 
@@ -1906,6 +1908,59 @@ function unusedIsAcceptable(img: RgbaImage, model: SkinModel, fillLimit = 0.3): 
 
 function colorDist(r1: number, g1: number, b1: number, r2: number, g2: number, b2: number): number {
   return Math.abs(r1 - r2) + Math.abs(g1 - g2) + Math.abs(b1 - b2);
+}
+
+/**
+ * Leftover canvas color on the official hat-overlay underside [48,0,8,8]
+ * paints a thin white plate under the chin in 3D (packed-hat already leaves
+ * this face clear). Clear those pixels only when they match the unused page
+ * *and* the island still has a real painted underside (at least two
+ * full-height chromatic columns). A 1-column paint sliver next to an almost
+ * entirely page-colored underside is left untouched so locked official 64s
+ * such as t238u are not rewritten. Does not touch the sailor shirt or other
+ * garments. Does not fill official unused gaps.
+ */
+const HAT_OVERLAY_BOTTOM: Rect = [48, 0, 8, 8];
+const HAT_BTM_PAINTED_COL_MIN = 7;
+const HAT_BTM_PAINTED_COLS_MIN = 2;
+const HAT_BTM_PAGE_FRAC_MIN = 0.5;
+
+function clearPageBackdropOnHatOverlayBottom(img: RgbaImage, model: SkinModel): void {
+  if (img.width !== 64 || img.height !== 64) return;
+  const [x, y, w, h] = HAT_OVERLAY_BOTTOM;
+  const palette = unusedBackdropPalette(img, model);
+  const unusedIsLight = unusedLooksLikeBackdrop(img, model)
+    || palette.some(([pr, pg, pb]) => isLightBackdropPixel(pr, pg, pb, 255));
+  if (!unusedIsLight) return;
+  let paintedCols = 0;
+  let pagePixels = 0;
+  const page: boolean[] = new Array(w * h).fill(false);
+  for (let col = 0; col < w; col++) {
+    let painted = 0;
+    for (let row = 0; row < h; row++) {
+      const p = ((y + row) * img.width + (x + col)) * 4;
+      const r = img.data[p], g = img.data[p + 1], b = img.data[p + 2], a = img.data[p + 3];
+      if (a <= 16) continue;
+      // Once unused is a light page, any light-backdrop texel on this face is
+      // leftover canvas (tight RGB distance misses mid-gray 220–240 page rims).
+      const pageLike = isLightBackdropPixel(r, g, b, a);
+      if (pageLike) {
+        page[row * w + col] = true;
+        pagePixels++;
+      } else {
+        painted++;
+      }
+    }
+    if (painted >= HAT_BTM_PAINTED_COL_MIN) paintedCols++;
+  }
+  if (paintedCols < HAT_BTM_PAINTED_COLS_MIN) return;
+  if (pagePixels / (w * h) < HAT_BTM_PAGE_FRAC_MIN) return;
+  for (let row = 0; row < h; row++) {
+    for (let col = 0; col < w; col++) {
+      if (!page[row * w + col]) continue;
+      img.data[((y + row) * img.width + (x + col)) * 4 + 3] = 0;
+    }
+  }
 }
 
 /** Dominant unused colors (light backdrop or transparent). Used to tell character paint from page background. */

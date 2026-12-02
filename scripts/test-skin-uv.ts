@@ -1576,7 +1576,8 @@ const T247U_RAW =
 const T247U_RAW_SHA = "43c62f84239e38b6923cdf538127ad2a458b76c68df962d123e4d0b0dc556f70";
 const T247U_PACKED_SHA = "c4ecc595faf647d1b918936b970061b8e54362079d775c1b951e41898ba68b0a";
 const T247U_BAD_CROWN_SHA = "2478604a7ad024c49985e3a6cd308ff4ace67839d48b88f33cddc060aeb37535";
-const T247U_UV_SHA = "65c26db651163289ca5ba8aeacf501bbe8c44629a9e524ba287ad313f28c29b7";
+const T247U_PREV_UV_SHA = "65c26db651163289ca5ba8aeacf501bbe8c44629a9e524ba287ad313f28c29b7";
+const T247U_UV_SHA = "2acbaabda32a4afc82d9e1ff6bce9570f59dd2b95819b7d446a484975ff44214";
 
 test("523882e3 official padded UV with opaque unused and hat-corner spill converts as uv, not packed", () => {
   const rawBytes = new Uint8Array(readFileSync(T247U_RAW));
@@ -1600,9 +1601,32 @@ test("523882e3 official padded UV with opaque unused and hat-corner spill conver
     assert.equal(skinLooksWearable(conv.skin, "classic"), true);
     const png = encodePng(conv.skin);
     const sha = sha256Hex(png);
-    assert.equal(sha, T247U_UV_SHA, `preferPack=${preferPack} 64 must stay the accepted 1216@(0,19) uv bytes`);
+    assert.equal(sha, T247U_UV_SHA, `preferPack=${preferPack} 64 must stay the hat_btm-cleaned 1216@(0,19) uv bytes`);
+    assert.notEqual(sha, T247U_PREV_UV_SHA, `preferPack=${preferPack} must not be the pre-cleanup 64 with a page plate on hat_btm`);
     assert.notEqual(sha, T247U_PACKED_SHA, `preferPack=${preferPack} must not be the packed 715-byte fold`);
     assert.notEqual(sha, T247U_BAD_CROWN_SHA, `preferPack=${preferPack} must not be the 1216@(38,0) page-edge crown 64`);
+    let hatBtmLight = 0, hatBtmOpaque = 0, hatBtmPainted = 0;
+    for (let y = 0; y < 8; y++) {
+      for (let x = 48; x < 56; x++) {
+        const i = (y * 64 + x) * 4;
+        const r = conv.skin.data[i], g = conv.skin.data[i + 1], b = conv.skin.data[i + 2], a = conv.skin.data[i + 3];
+        if (a <= 16) continue;
+        hatBtmOpaque++;
+        if (r >= 210 && g >= 210 && b >= 210) hatBtmLight++;
+        else hatBtmPainted++;
+      }
+    }
+    assert.ok(hatBtmLight <= 8, `hat_btm must not stay a mostly-opaque near-white page plate (${hatBtmLight} light of ${hatBtmOpaque} opaque)`);
+    assert.ok(hatBtmPainted >= 12, `red hat paint on hat_btm must be kept (${hatBtmPainted} painted)`);
+    for (const [sx, sy] of [[12, 16], [16, 16], [36, 16], [40, 16]] as const) {
+      let seamOpaque = 0;
+      for (let y = sy; y < sy + 4; y++) {
+        for (let x = sx; x < sx + 4; x++) {
+          if (conv.skin.data[(y * 64 + x) * 4 + 3] > 16) seamOpaque++;
+        }
+      }
+      assert.equal(seamOpaque, 0, `official unused 4×4 seam (${sx},${sy}) must stay fully transparent`);
+    }
     assert.ok(png.byteLength !== 715, `preferPack=${preferPack} 64 must not be the 715-byte packed result`);
     if (!firstSha) firstSha = sha;
     else assert.equal(sha, firstSha, "preferPack true and false must agree");
