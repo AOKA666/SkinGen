@@ -24,6 +24,23 @@ export type CompleteFromRawCharge = {
   unlimitedGen?: boolean;
 };
 
+/** Same-isolate lock so waitUntil follow-through and complete-from-raw do not convert twice. */
+const convertingJobs = new Set<string>();
+
+export function beginGenerateFollowThrough(jobId: string): boolean {
+  if (convertingJobs.has(jobId)) return false;
+  convertingJobs.add(jobId);
+  return true;
+}
+
+export function endGenerateFollowThrough(jobId: string): void {
+  convertingJobs.delete(jobId);
+}
+
+export function isGenerateFollowThroughInFlight(jobId: string): boolean {
+  return convertingJobs.has(jobId);
+}
+
 /** Only generated/<job_id>.png may be used as the conversion source. Never uploads/ or skins/. */
 export function generatedRawKey(jobId: string): string | null {
   if (!RAW_JOB_ID_RE.test(jobId)) return null;
@@ -127,6 +144,10 @@ export async function completeGenerateFromRawIfNeeded(
     return { action: "skipped", reason: "not_eligible", row };
   }
   const jobId = String(row.job_id);
+  if (!beginGenerateFollowThrough(jobId)) {
+    return { action: "skipped", reason: "in_flight", row };
+  }
+  try {
   const raw = await loadGeneratedRawOnly(env.BUCKET, jobId);
   if (!raw) {
     return { action: "skipped", reason: "no_generated_raw", row };
@@ -203,6 +224,9 @@ export async function completeGenerateFromRawIfNeeded(
     }
   }
   return { action: "succeeded", row: saved, method, charged: willCharge };
+  } finally {
+    endGenerateFollowThrough(jobId);
+  }
 }
 
 

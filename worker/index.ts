@@ -75,7 +75,7 @@ async function pageAsset(env: Env, request: Request, pathname: string, status = 
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const path = normalizePath(url.pathname);
 
@@ -100,7 +100,7 @@ export default {
 
     if (path.startsWith("/api/")) {
       try {
-        const res = await handleApi(request, env, url);
+        const res = await handleApi(request, env, url, ctx);
         return applyCommonHeaders(res, env, true);
       } catch (err) {
         const message = err instanceof Error ? err.message : "Internal error";

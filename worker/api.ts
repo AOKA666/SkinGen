@@ -1,6 +1,6 @@
 import { PRESET_LOOK_IDS, STUB_LABEL, type GenerateSource, type Job, type SkinModel } from "../contracts/types";
 import { buildMcpack } from "./mcpack";
-import { generateLiveSkin, prepareReference, userFacingGenerateError } from "./generate-live";
+import { prepareReference } from "./generate-live";
 import { decodePng } from "./image-codec";
 import { fromBase64, isPng, readPngSize, sniffImage } from "./png";
 import {
@@ -27,6 +27,7 @@ import {
 } from "./session";
 import { recoverStaleRunningGenerateJobs } from "./jobs-stale";
 import { completeGenerateFromRawIfNeeded } from "./complete-from-raw";
+import { runLiveGenerateFollowThrough } from "./generate-follow-through";
 import { findRawModelObject, rawAssetPath, rawAssetUrlIfPresent } from "./job-raw";
 import { backendMode, isPreview, num, type Env } from "./types";
 
@@ -177,7 +178,11 @@ async function previewPrepareReference(request: Request, env: Env): Promise<Resp
   }
 }
 
-export async function handleApi(request: Request, env: Env, url: URL): Promise<Response> {
+export type WorkerExecutionContext = {
+  waitUntil(promise: Promise<unknown>): void;
+};
+
+export async function handleApi(request: Request, env: Env, url: URL, ctx?: WorkerExecutionContext): Promise<Response> {
   try {
     await recoverStaleRunningGenerateJobs(env);
   } catch (err) {
@@ -196,7 +201,7 @@ export async function handleApi(request: Request, env: Env, url: URL): Promise<R
   if (path === "/api/preview/prepare-reference" && method === "POST") {
     return previewPrepareReference(request, env);
   }
-  if (path === "/api/generate" && method === "POST") return generate(request, env);
+  if (path === "/api/generate" && method === "POST") return generate(request, env, ctx);
   if (path === "/api/export" && method === "POST") return exportJob(request, env);
   if (path === "/api/contact" && method === "POST") return contact(request, env);
 
@@ -223,7 +228,7 @@ async function session(request: Request, env: Env): Promise<Response> {
   return withCookies(json(sessionPayload(env, guest, entitlement, current)), guest.setCookie);
 }
 
-async function generate(request: Request, env: Env): Promise<Response> {
+async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext): Promise<Response> {
   const guest = await resolveSubject(env, request);
   const ip = await ipHash(env, request);
   const now = nowIso();
@@ -367,10 +372,15 @@ async function generate(request: Request, env: Env): Promise<Response> {
       .bind(jobId, guest.subjectId, source, model, prompt || null, lookId, uploadKey, now, now, expires)
       .run();
 
-    try {
-      const template = await loadBlankTemplate(env, request, model);
-      const remixSkin = source === "remix" && lookId ? await loadBundledSkin(env, request, lookId) : null;
-      const live = await generateLiveSkin(env, {
+    const template = await loadBlankTemplate(env, request, model);
+    const remixSkin = source === "remix" && lookId ? await loadBundledSkin(env, request, lookId) : null;
+    const followThrough = runLiveGenerateFollowThrough(env, {
+      jobId,
+      subjectId: guest.subjectId,
+      ipHash: ip,
+      chargeQuota,
+      periodStart: entitlement.period_start,
+      input: {
         source,
         prompt,
         model,
@@ -379,47 +389,50 @@ async function generate(request: Request, env: Env): Promise<Response> {
         template,
         subjectId: guest.subjectId,
         jobId,
-      });
-      const assetKey = `skins/${jobId}.png`;
-      if (!env.BUCKET) throw new Error("R2 bucket is not bound");
-      await putObject(env, assetKey, live.png, "image/png");
-      const done = nowIso();
-      await env.DB.prepare(
-        `UPDATE jobs SET job_status = 'succeeded', entitlement_charged = ?, output_asset_key = ?, conversion_method = ?, updated_at = ? WHERE job_id = ?`,
-      )
-        .bind(chargeQuota ? 1 : 0, assetKey, live.method, done, jobId)
-        .run();
-      if (chargeQuota) {
-        await chargeSuccess(env, guest.subjectId, ip, entitlement.period_start, done);
-      }
-      const saved = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>();
-      const ent = await loadEntitlementForSubject(env, guest);
-      const payload: Record<string, unknown> = {
-        ok: true,
-        backend: "live",
-        job: await withRawAssetUrl(env, jobToDto(saved || {}, "live"), true),
-        entitlement: ent,
-        image_model: live.model_id,
-        conversion_method: live.method,
-      };
-      if (live.usage) payload.image_usage = live.usage;
-      if (live.fallback) payload.image_fallback = true;
-      return withCookies(json(payload), guest.setCookie);
-    } catch (err) {
-      const failedAt = nowIso();
-      const message = userFacingGenerateError(err);
-      await env.DB.prepare(
-        `UPDATE jobs SET job_status = 'failed', error_code = 'job_failed', error_message = ?, updated_at = ? WHERE job_id = ?`,
-      )
-        .bind(message, failedAt, jobId)
-        .run();
-      const failed = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>();
+      },
+    });
+
+    // Return the job id as soon as the running row exists and keep model +
+    // conversion alive under waitUntil so a client disconnect cannot leave a
+    // persisted raw with a stuck running row. Tests without a ctx still await.
+    if (ctx?.waitUntil) {
+      ctx.waitUntil(followThrough.then(() => undefined, (err) => {
+        const detail = err instanceof Error ? err.message : "error";
+        if (/secret|api[_-]?key|bearer|token|password|authorization/i.test(detail)) {
+          console.error("live generate follow-through failed");
+        } else {
+          console.error("live generate follow-through failed", detail);
+        }
+      }));
+      const accepted = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>();
       const ent = await loadEntitlementForSubject(env, guest);
       return withCookies(
-        json({ ok: true, backend: "live", job: await withRawAssetUrl(env, jobToDto(failed || {}, "live")), entitlement: ent }),
+        json({
+          ok: true,
+          backend: "live",
+          job: await withRawAssetUrl(env, jobToDto(accepted || {}, "live")),
+          entitlement: ent,
+        }),
         guest.setCookie,
       );
     }
+
+    const finished = await followThrough;
+    const saved = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>();
+    const ent = await loadEntitlementForSubject(env, guest);
+    const payload: Record<string, unknown> = {
+      ok: true,
+      backend: "live",
+      job: await withRawAssetUrl(env, jobToDto(saved || {}, "live"), finished.action === "succeeded"),
+      entitlement: ent,
+    };
+    if (finished.action === "succeeded") {
+      payload.image_model = finished.model_id;
+      payload.conversion_method = finished.method;
+      if (finished.usage) payload.image_usage = finished.usage;
+      if (finished.fallback) payload.image_fallback = true;
+    }
+    return withCookies(json(payload), guest.setCookie);
   }
 
   // Stub path: return a clearly labeled workshop skin. Do not claim a model ran.

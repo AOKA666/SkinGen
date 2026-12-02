@@ -617,3 +617,111 @@ test("interrupted POST with no current_generate and no stored job id shows the i
   assert.equal(after.errorText, SERVICE_INTERRUPTED_MESSAGE);
   resetWorkbenchForTests();
 });
+
+
+test("an early running POST response attaches to progress polling instead of treating the job as terminal", async () => {
+  resetWorkbenchForTests();
+  setWorkbenchPollIntervalForTests(0);
+  const running = job({
+    job_id: "job-early-id",
+    created_at: new Date().toISOString(),
+  });
+  const done = job({
+    job_id: "job-early-id",
+    job_status: "succeeded",
+    asset_url: "/api/jobs/job-early-id/asset",
+    created_at: running.created_at,
+    raw_asset_url: "/api/jobs/job-early-id/raw",
+  });
+  let polls = 0;
+  setWorkbenchGenerateFnForTests(async () => {
+    return { ok: true, backend: "live", job: running, entitlement: entitlement() } as GenerateSuccess;
+  });
+  setWorkbenchGetJobFnForTests(async (jobId) => {
+    assert.equal(jobId, "job-early-id");
+    polls += 1;
+    if (polls === 1) return status(running);
+    return status(done);
+  });
+  await startGenerate({ source: "text" });
+  const after = getWorkbenchState();
+  assert.equal(after.phase, "result");
+  assert.ok(after.skinUrl?.includes("/api/jobs/job-early-id/asset"));
+  assert.equal(after.errorText, "");
+  assert.ok(polls >= 1, "must poll GET /api/jobs/:id after an early running POST");
+  assert.equal(after.job?.raw_asset_url, "/api/jobs/job-early-id/raw");
+  resetWorkbenchForTests();
+});
+
+test("interrupted POST retries session and attaches once a running job appears", async () => {
+  resetWorkbenchForTests();
+  setWorkbenchPollIntervalForTests(0);
+  const previousUrl = "/api/jobs/job-previous/asset?t=1";
+  patchWorkbench({
+    skinUrl: previousUrl,
+    phase: "result",
+    job: job({
+      job_id: "job-previous",
+      job_status: "succeeded",
+      asset_url: "/api/jobs/job-previous/asset",
+      created_at: new Date(Date.now() - 60 * 60_000).toISOString(),
+      raw_asset_url: "/api/jobs/job-previous/raw",
+    }),
+  });
+  const running = job({
+    job_id: "job-retried",
+    created_at: new Date().toISOString(),
+  });
+  const done = job({
+    job_id: "job-retried",
+    job_status: "succeeded",
+    asset_url: "/api/jobs/job-retried/asset",
+    created_at: running.created_at,
+  });
+  let sessions = 0;
+  let polls = 0;
+  setWorkbenchGenerateFnForTests(async () => {
+    throw new ApiError(502, "service_interrupted", SERVICE_INTERRUPTED_MESSAGE);
+  });
+  setWorkbenchGetSessionFnForTests(async () => {
+    sessions += 1;
+    if (sessions === 1) throw new TypeError("Failed to fetch");
+    return session(running);
+  });
+  setWorkbenchGetJobFnForTests(async (jobId) => {
+    assert.equal(jobId, "job-retried");
+    polls += 1;
+    return polls === 1 ? status(running) : status(done);
+  });
+  await startGenerate({ source: "text" });
+  const after = getWorkbenchState();
+  assert.equal(after.phase, "result");
+  assert.ok(after.skinUrl?.includes("/api/jobs/job-retried/asset"));
+  assert.notEqual(after.errorText, SERVICE_INTERRUPTED_MESSAGE);
+  assert.ok(sessions >= 2, "must retry GET /api/session after a failed recover");
+  resetWorkbenchForTests();
+});
+
+test("interrupted POST with only a previous job clears leftover raw_asset_url and still shows the interrupt banner", async () => {
+  resetWorkbenchForTests();
+  const previousUrl = "/api/jobs/job-old/asset?t=1";
+  const old = job({
+    job_id: "job-old",
+    job_status: "succeeded",
+    asset_url: "/api/jobs/job-old/asset",
+    created_at: new Date(Date.now() - 60 * 60_000).toISOString(),
+    raw_asset_url: "/api/jobs/job-old/raw",
+  });
+  patchWorkbench({ skinUrl: previousUrl, phase: "result", job: old, skinName: "Starting skin" });
+  setWorkbenchGenerateFnForTests(async () => {
+    throw new ApiError(502, "service_interrupted", SERVICE_INTERRUPTED_MESSAGE);
+  });
+  setWorkbenchGetSessionFnForTests(async () => session(old));
+  await startGenerate({ source: "text" });
+  const after = getWorkbenchState();
+  assert.equal(after.phase, "failure");
+  assert.equal(after.errorText, SERVICE_INTERRUPTED_MESSAGE);
+  assert.equal(after.job, null, "Download model PNG must not point at the previous job");
+  assert.equal(after.skinUrl, previousUrl, "the previous skin may remain on the stage");
+  resetWorkbenchForTests();
+});

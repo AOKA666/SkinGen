@@ -37,6 +37,8 @@ export interface LiveGenerateInput {
   subjectId?: string;
   /** Generate job id. Used to persist the raw model image (success and failure); not sent to the image API. */
   jobId?: string;
+  /** Test hook: runs after generated/<job_id>.png is written and before conversion. */
+  afterRawPersisted?: () => Promise<void>;
 }
 
 /** Token usage copied from a successful OpenAI Images response. Numeric fields only. */
@@ -1000,6 +1002,7 @@ export async function generateLiveSkin(env: Env, input: LiveGenerateInput): Prom
   // mid-ctrl can compare gateway paint quality with the accepted 64×64 skin.
   // Never persist the user upload here.
   await persistGeneratedModelOutput(env.BUCKET, input.jobId, generated);
+  if (input.afterRawPersisted) await input.afterRawPersisted();
   // preferPack means packing a clearly single front-view figure is allowed as
   // a last resort. convertModelImageToSkin must still accept a UV atlas, a
   // slightly messy atlas, or a composed sheet that contains a UV region as

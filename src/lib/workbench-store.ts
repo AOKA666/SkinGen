@@ -211,34 +211,54 @@ export function isInterruptedAttemptJob(job: Job, startedAt: number, storedJobId
  * Returns true when a job for this attempt was found and applied.
  */
 async function recoverAfterInterruptedGenerate(id: number, startedAt: number): Promise<boolean> {
+  const storedInitial = readCurrentGenerateJobId();
   let sessionJob: Job | null = null;
-  try {
-    const session = await getSessionFn();
-    if (id !== runId) return true;
-    applySession(session);
-    sessionJob = session.current_generate;
-  } catch {
-    sessionJob = null;
-  }
-
-  const stored = readCurrentGenerateJobId();
   let fetched: Job | null = null;
-  if (stored && stored !== sessionJob?.job_id) {
+  const maxAttempts = 3;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     try {
-      const res = await getJobFn(stored);
+      const session = await getSessionFn();
       if (id !== runId) return true;
-      fetched = res.job;
+      applySession(session);
+      sessionJob = session.current_generate;
     } catch {
-      fetched = null;
+      sessionJob = null;
     }
-  }
 
-  const candidates = [sessionJob, fetched].filter((job): job is Job => Boolean(job));
-  const job =
-    candidates.find((item) => isActiveGenerateStatus(item.job_status)) ??
-    candidates.find((item) => isInterruptedAttemptJob(item, startedAt, stored)) ??
-    null;
-  if (!job || !isInterruptedAttemptJob(job, startedAt, stored)) return false;
+    const stored = readCurrentGenerateJobId();
+    fetched = null;
+    if (stored && stored !== sessionJob?.job_id) {
+      try {
+        const res = await getJobFn(stored);
+        if (id !== runId) return true;
+        fetched = res.job;
+      } catch {
+        fetched = null;
+      }
+    }
+
+    const candidates = [sessionJob, fetched].filter((job): job is Job => Boolean(job));
+    const job =
+      candidates.find((item) => isActiveGenerateStatus(item.job_status)) ??
+      candidates.find((item) => isInterruptedAttemptJob(item, startedAt, stored)) ??
+      null;
+    if (job && isInterruptedAttemptJob(job, startedAt, stored)) {
+      return applyRecoveredInterruptedJob(job, id, startedAt);
+    }
+    if (attempt < maxAttempts - 1) await sleep(200);
+  }
+  const leftover = state.job;
+  const keepJob = Boolean(
+    leftover && isInterruptedAttemptJob(leftover, startedAt, storedInitial || readCurrentGenerateJobId()),
+  );
+  if (!keepJob && leftover) {
+    // Do not leave Download model PNG pointing at a previous job as if it were this attempt.
+    patchWorkbench({ job: null });
+  }
+  return false;
+}
+
+async function applyRecoveredInterruptedJob(job: Job, id: number, startedAt: number): Promise<boolean> {
 
   if (isActiveGenerateStatus(job.job_status)) {
     rememberCurrentGenerateJobId(job.job_id);
@@ -480,6 +500,19 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
         });
       }
       if (res.job.job_id) rememberCurrentGenerateJobId(res.job.job_id);
+      if (isActiveGenerateStatus(res.job.job_status)) {
+        patchWorkbench({
+          job: res.job,
+          errorText: "",
+          phase: "generating",
+          skinName: nameForLook(res.job.look_id) ?? "Starting skin",
+          startedAt: startedAtFromJob(res.job, startedAt),
+          skinUrl: null,
+          dirty: false,
+        });
+        await watchGenerateJob(res.job, id);
+        return;
+      }
       applyTerminalJob(res.job, res.entitlement, res.backend);
     } catch (err) {
       if (id !== runId) return;
