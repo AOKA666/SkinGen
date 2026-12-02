@@ -131,7 +131,7 @@ test("public error message stays guest-safe when a relay error is classified", (
     }),
   );
   // Use a real ParamRelayError via generate path below; this documents the public sentence.
-  assert.equal(PARAM_MODEL_UNAVAILABLE, "The bound text model could not design this skin. Presets, random, and JSON edit still work.");
+  assert.equal(PARAM_MODEL_UNAVAILABLE, "绑定的文本模型暂时无法设计这张皮肤。你仍可以使用预设或随机形象，也可以导入皮肤后自行编辑。");
   void err;
 });
 

@@ -293,7 +293,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
 
   if (source === "text" && !prompt) {
     return withCookies(
-      apiError(400, "invalid_input", "Describe a character you have the right to request, or choose a file."),
+      apiError(400, "invalid_input", "请先描述一个你有权使用的角色，或选择一张图片。"),
       guest.setCookie,
     );
   }

@@ -133,11 +133,11 @@ function flush(): Promise<void> {
 
 installMemorySessionStorage();
 
-test("concurrent limit message is not the generating 'Stay on this page' copy", () => {
+test("concurrent limit message is not the generating '请留在本页' copy", () => {
   assert.equal(CONCURRENT_LIMIT_MESSAGE, "A generation is already in progress.");
-  assert.equal(CONCURRENT_LIMIT_MESSAGE.includes("Stay on this page"), false);
-  assert.match(GENERATING_COPY_STILL_WORKING, /Stay on this page/);
-  assert.match(GENERATING_COPY_LONGER, /Stay on this page/);
+  assert.equal(CONCURRENT_LIMIT_MESSAGE.includes("请留在本页"), false);
+  assert.match(GENERATING_COPY_STILL_WORKING, /请留在本页/);
+  assert.match(GENERATING_COPY_LONGER, /请留在本页/);
 });
 
 test("jobFromErrorDetails reads the running job off a 409 body", () => {

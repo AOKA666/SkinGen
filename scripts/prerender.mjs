@@ -37,30 +37,30 @@ const homeBody = `
       <div class="bench-left">
         <div class="bench-intro">
           <div class="sticker-row">
-            <span class="sticker sticker-peach">No account required</span>
+            <span class="sticker sticker-peach">无需账号</span>
             <span class="sticker sticker-sage">64×64 PNG</span>
           </div>
           <h1><span class="h1-brand">SkinGen</span> — Minecraft AI <span class="h1-accent">skin generator</span> from image</h1>
-          <p class="subhead">Describe a character, or upload a photo or drawing you have the right to use.</p>
+          <p class="subhead">描述一个角色，或上传你有权使用的照片或绘画。</p>
         </div>
         <form class="gen-card" aria-label="Text to skin and image to skin" action="/" method="get">
-          <label for="prerender-skin-prompt">Describe a character</label>
-          <textarea id="prerender-skin-prompt" class="prompt-input" name="prompt" rows="3" placeholder="Describe a character you have the right to request"></textarea>
+          <label for="prerender-skin-prompt">描述一个角色</label>
+          <textarea id="prerender-skin-prompt" class="prompt-input" name="prompt" rows="3" placeholder="请描述一个你有权使用的角色"></textarea>
           <div class="gen-actions">
-            <button type="submit" class="btn btn-primary">Generate skin</button>
-            <button type="button" class="btn btn-upload">Choose a file</button>
+            <button type="submit" class="btn btn-primary">生成皮肤</button>
+            <button type="button" class="btn btn-upload">选择文件</button>
           </div>
-          <p class="upload-hint">Upload a photo or drawing you have the right to use.</p>
+          <p class="upload-hint">上传你有权使用的照片或绘画。</p>
         </form>
       </div>
       <div class="bench-right">
         <div class="stage-frame is-empty">
           <div class="stage-floor" aria-hidden="true"><div class="stage-shadow"></div></div>
           <div class="stage-space">
-            <p class="stage-hint">Your skin will appear on this stage after you generate or import one.</p>
+            <p class="stage-hint">生成或导入后，皮肤会出现在这个舞台上。</p>
           </div>
           <div class="stage-bar">
-            <span class="stage-name">No skin yet · 64×64</span>
+            <span class="stage-name">还没有皮肤 · 64×64</span>
             <span class="stage-actions"></span>
           </div>
         </div>
@@ -70,8 +70,8 @@ const homeBody = `
 </div>
 <section id="prerender-studio-edit" class="studio-secondary">
   <div class="wrap">
-    <h2>Edit this skin</h2>
-    <p class="edit-lead">Pixel tools, the unwrapped 64×64 sheet, Slim or Classic, import, and the optional .mcpack live here — under the stage, not beside it.</p>
+    <h2>编辑这张皮肤</h2>
+    <p class="edit-lead">像素工具、展开的 64×64 贴图、纤细或经典模型、导入和可选的 .mcpack 都在这里——在舞台下方，而不是旁边。</p>
   </div>
 </section>
 <p class="keyword-lead">SkinGen is a minecraft ai skin generator from image. You upload a photo or drawing, get a starting 64×64 wearable skin, then preview and edit it in the same tool before you download a clean PNG. No account is required.</p>

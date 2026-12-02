@@ -171,7 +171,7 @@ export async function completeGenerateFromRawIfNeeded(
     if (looksLikeParamRaw(raw)) {
       const spec = parseParamRaw(raw);
       if (!spec) {
-        const message = "The stored parameter JSON could not be read.";
+        const message = "保存的皮肤参数无法读取。";
         const failed = await markGenerateFailed(env, jobId, message);
         return { action: "failed", row: failed || row, message };
       }

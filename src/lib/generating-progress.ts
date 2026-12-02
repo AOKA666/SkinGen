@@ -1,9 +1,9 @@
 /** Elapsed-time copy while POST /api/generate is in flight. Not a fake percent. */
 
-export const GENERATING_COPY_PREPARING = "Preparing your photo…";
-export const GENERATING_COPY_WAITING = "Waiting for the image model. This usually takes about a minute.";
-export const GENERATING_COPY_STILL_WORKING = "Still working on this skin. Stay on this page.";
-export const GENERATING_COPY_LONGER = "This is taking longer than usual. Stay on this page.";
+export const GENERATING_COPY_PREPARING = "正在准备你的图片…";
+export const GENERATING_COPY_WAITING = "正在等待模型设计，通常大约需要一分钟。";
+export const GENERATING_COPY_STILL_WORKING = "仍在生成这张皮肤，请留在本页。";
+export const GENERATING_COPY_LONGER = "这次比平时更久，请留在本页。";
 
 /** Thresholds in whole seconds. Inclusive lower bounds. */
 export const GENERATING_COPY_WAITING_AT = 2;

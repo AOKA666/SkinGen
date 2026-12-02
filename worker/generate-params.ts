@@ -25,10 +25,10 @@ export const PARAM_REQUEST_TIMEOUT_MS = 90_000;
 export const PARAM_RAW_FORMAT = "skingen-param-v1";
 
 export const IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE =
-  "This preview cannot yet turn a photo into a parameter skin on the bound relay. Use a text description, a preset, or edit the JSON.";
+  "当前还不能根据照片在这个中继上生成参数皮肤。请改用文字描述、预设或随机形象。";
 
 export const PARAM_MODEL_UNAVAILABLE =
-  "The bound text model could not design this skin. Presets, random, and JSON edit still work.";
+  "绑定的文本模型暂时无法设计这张皮肤。你仍可以使用预设或随机形象，也可以导入皮肤后自行编辑。";
 
 export function paramModel(env?: Pick<Env, "IMAGE_PARAM_MODEL"> | Env): string {
   const raw = env && typeof env.IMAGE_PARAM_MODEL === "string" ? env.IMAGE_PARAM_MODEL.trim() : "";
@@ -337,7 +337,7 @@ export async function generateParamSkin(env: Env, input: LiveGenerateInput): Pro
     usage = ran.usage;
   } else {
     if (!input.prompt.trim()) {
-      throw new Error("Describe a character you have the right to request, or choose a file.");
+      throw new Error("请先描述一个你有权使用的角色，或选择一张图片。");
     }
     const ran = await designSpecFromPrompt(env, input.prompt);
     spec = ran.spec;

@@ -26,20 +26,20 @@ export function Nav({ current }: { current?: string }) {
   void current;
   return (
     <header className="wrap">
-      <nav className="nav" aria-label="Primary">
+      <nav className="nav" aria-label="主导航">
         <Link className="brand" to="/">
           <img src="/assets/logo/mark-16.png" width={16} height={16} alt="" />
           <span className="brand-name">SkinGen</span>
         </Link>
         <div className="nav-links">
-          <NavLink to="/how-to-apply">How to apply</NavLink>
-          <NavLink to="/faq">FAQ</NavLink>
-          <NavLink to="/contact">Contact</NavLink>
+          <NavLink to="/how-to-apply">如何使用</NavLink>
+          <NavLink to="/faq">常见问题</NavLink>
+          <NavLink to="/contact">联系我们</NavLink>
           {signedIn ? (
             <AccountMenu userLabel={userLabel} onSignedOut={() => setSignedIn(false)} />
           ) : (
             <NavLink to="/login" className="login">
-              Log in
+              登录
             </NavLink>
           )}
         </div>

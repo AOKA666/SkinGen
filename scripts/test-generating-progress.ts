@@ -33,8 +33,8 @@ test("generating copy changes at 0s, 2s, 45s, and 120s", () => {
   assert.equal(generatingCopyForElapsed(119), GENERATING_COPY_STILL_WORKING);
   assert.equal(generatingCopyForElapsed(120), GENERATING_COPY_LONGER);
   assert.equal(generatingCopyForElapsed(180), GENERATING_COPY_LONGER);
-  assert.equal(GENERATING_COPY_PREPARING, "Preparing your photo…");
-  assert.equal(GENERATING_COPY_WAITING, "Waiting for the image model. This usually takes about a minute.");
-  assert.equal(GENERATING_COPY_STILL_WORKING, "Still working on this skin. Stay on this page.");
-  assert.equal(GENERATING_COPY_LONGER, "This is taking longer than usual. Stay on this page.");
+  assert.equal(GENERATING_COPY_PREPARING, "正在准备你的图片…");
+  assert.equal(GENERATING_COPY_WAITING, "正在等待模型设计，通常大约需要一分钟。");
+  assert.equal(GENERATING_COPY_STILL_WORKING, "仍在生成这张皮肤，请留在本页。");
+  assert.equal(GENERATING_COPY_LONGER, "这次比平时更久，请留在本页。");
 });

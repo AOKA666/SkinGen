@@ -48,7 +48,7 @@ test("signed-in nav is not a link to /account and Sign out is in the username me
   const html = renderMenu("Ada", true);
   assert.equal(/href\s*=\s*["']\/account["']/.test(html), false, "username menu must not link to /account");
   assert.equal(/href\s*=\s*["']\/account\?/.test(html), false);
-  assert.match(html, /Sign out/);
+  assert.match(html, /退出登录/);
   assert.match(html, /Ada/);
   assert.match(html, /role="menu"/);
   assert.match(html, /nav-account-trigger/);
@@ -57,7 +57,7 @@ test("signed-in nav is not a link to /account and Sign out is in the username me
 test("closed username control still has no /account href", () => {
   const html = renderMenu("Ada", false);
   assert.equal(/href\s*=\s*["']\/account["']/.test(html), false);
-  assert.equal(html.includes("Sign out"), false);
+  assert.equal(html.includes("退出登录"), false);
   assert.match(html, /Ada/);
 });
 
