@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Env } from "../worker/types.ts";
-import { PARAM_MODEL_UNAVAILABLE, generateParamSkin, persistRelayDiagnostics, relayDiagnosticsFromError, RELAY_ENDPOINT_FORM, RELAY_ACTOR_HEADER_NAME, RELAY_ACTOR_HEADER_VALUE, classifyRelayErrorBody, sanitizeRelayErrorText } from "../worker/generate-params.ts";
+import { PARAM_MODEL_UNAVAILABLE, generateParamSkin, persistRelayDiagnostics, relayDiagnosticsFromError, RELAY_ENDPOINT_FORM, classifyRelayErrorBody, sanitizeRelayErrorText } from "../worker/generate-params.ts";
 import { runLiveGenerateFollowThrough } from "../worker/generate-follow-through.ts";
 import { userFacingGenerateError } from "../worker/generate-live.ts";
 
@@ -77,6 +77,9 @@ function makeEnv() {
     OPENAI_API_KEY: "test-openai-key",
     IMAGE_BASE_URL: "https://zapi.deuo.top/v1",
     IMAGE_PARAM_MODEL: "gpt-6.1-sol",
+    DEEPSEEK_API_KEY: "test-deepseek-key",
+    DEEPSEEK_BASE_URL: "https://api.deepseek.com",
+    DEEPSEEK_MODEL: "deepseek-chat",
     BUCKET: bucket as unknown as Env["BUCKET"],
     DB: {
       prepare(sql: string) {
@@ -110,17 +113,18 @@ test("persistRelayDiagnostics writes status, model, and endpoint form only", asy
   jobs.set(JOB, runningJob());
   await persistRelayDiagnostics(env, JOB, {
     http_status: 404,
-    model: "gpt-6.1-sol",
+    model: "deepseek-chat",
     endpoint: RELAY_ENDPOINT_FORM,
     outcome: "http_error",
   });
   const row = jobs.get(JOB)!;
   assert.equal(row.relay_http_status, 404);
-  assert.equal(row.relay_model, "gpt-6.1-sol");
-  assert.equal(row.relay_endpoint, "POST /responses");
+  assert.equal(row.relay_model, "deepseek-chat");
+  assert.equal(row.relay_endpoint, "POST /chat/completions");
   assert.equal(row.relay_outcome, "http_error");
   assert.equal("authorization" in row, false);
   assert.equal(JSON.stringify(row).includes("test-openai-key"), false);
+  assert.equal(JSON.stringify(row).includes("test-deepseek-key"), false);
 });
 
 test("public error message stays guest-safe when a relay error is classified", () => {
@@ -128,8 +132,8 @@ test("public error message stays guest-safe when a relay error is classified", (
     Object.assign(new Error(PARAM_MODEL_UNAVAILABLE), {
       name: "ParamRelayError",
       status: 401,
-      model: "gpt-6.1-sol",
-      endpoint: "POST /responses",
+      model: "deepseek-chat",
+      endpoint: "POST /chat/completions",
       outcome: "http_error",
     }),
   );
@@ -174,23 +178,27 @@ async function withFetch(fn: typeof fetch, run: () => Promise<void>) {
   }
 }
 
-test("Responses calls send only the authorized actor header constant and keep store:false", async () => {
-  assert.equal(RELAY_ACTOR_HEADER_NAME, "x-openai-actor-authorization");
-  assert.equal(RELAY_ACTOR_HEADER_VALUE, "local-image-extension");
+test("text-gen posts Chat Completions to DeepSeek without an actor header or zapi", async () => {
+  assert.equal(RELAY_ENDPOINT_FORM, "POST /chat/completions");
   const { env, jobs } = makeEnv();
   jobs.set(JOB, runningJob());
   let seen = false;
-  await withFetch(async (_input, init) => {
+  await withFetch(async (input, init) => {
     const headers = new Headers((init as RequestInit).headers);
     const body = JSON.parse(String((init as RequestInit).body));
     seen = true;
-    assert.equal(headers.get("x-openai-actor-authorization"), "local-image-extension");
-    assert.equal(headers.get("authorization")?.startsWith("Bearer "), true);
-    assert.equal(body.store, false);
-    assert.equal(typeof body.input, "string");
-    assert.equal(body.model, "gpt-6.1-sol");
+    assert.equal(String(input), "https://api.deepseek.com/chat/completions");
+    assert.equal(headers.get("x-openai-actor-authorization"), null);
+    assert.equal(headers.get("authorization"), "Bearer test-deepseek-key");
+    assert.equal(body.model, "deepseek-chat");
+    assert.equal(Array.isArray(body.messages), true);
+    assert.equal(body.messages[0].role, "user");
+    assert.equal(typeof body.messages[0].content, "string");
+    assert.equal("input" in body, false);
+    assert.equal("store" in body, false);
+    assert.doesNotMatch(String(input), /zapi\.deuo\.top|\/responses|api\.openai\.com/);
     const headerNames = [...headers.keys()].map((k) => k.toLowerCase()).sort();
-    assert.deepEqual(headerNames, ["authorization", "content-type", "x-openai-actor-authorization"]);
+    assert.deepEqual(headerNames, ["authorization", "content-type"]);
     return new Response(JSON.stringify({ error: { type: "invalid_request_error", message: "请求被拒绝" } }), { status: 400 });
   }, async () => {
     try {
@@ -222,8 +230,8 @@ test("follow-through persists HTTP 502 on the job row without changing the publi
   assert.equal(row.job_status, "failed");
   assert.equal(row.error_message, PARAM_MODEL_UNAVAILABLE);
   assert.equal(row.relay_http_status, 502);
-  assert.equal(row.relay_model, "gpt-6.1-sol");
-  assert.equal(row.relay_endpoint, "POST /responses");
+  assert.equal(row.relay_model, "deepseek-chat");
+  assert.equal(row.relay_endpoint, "POST /chat/completions");
   assert.equal(row.relay_outcome, "http_error");
   assert.equal(row.relay_error_summary, "Bad gateway");
   assert.equal(row.error_message, PARAM_MODEL_UNAVAILABLE);
@@ -248,8 +256,8 @@ test("follow-through persists HTTP 401 and 404 as http_error with the same publi
     const row = jobs.get(JOB)!;
     assert.equal(row.relay_http_status, status, String(status));
     assert.equal(row.relay_outcome, "http_error");
-    assert.equal(row.relay_model, "gpt-6.1-sol");
-    assert.equal(row.relay_endpoint, "POST /responses");
+    assert.equal(row.relay_model, "deepseek-chat");
+    assert.equal(row.relay_endpoint, "POST /chat/completions");
     assert.equal(row.error_message, PARAM_MODEL_UNAVAILABLE);
   }
 });
@@ -286,7 +294,7 @@ test("follow-through persists sanitized invalid_request_error class without the 
 test("a 200 with no output text is stored as empty, not as a secret body", async () => {
   const { env, jobs } = makeEnv();
   jobs.set(JOB, runningJob());
-  await withFetch(async () => new Response(JSON.stringify({ output_text: "   " }), { status: 200 }), async () => {
+  await withFetch(async () => new Response(JSON.stringify({ choices: [{ message: { content: "   " } }] }), { status: 200 }), async () => {
     await runLiveGenerateFollowThrough(env, {
       jobId: JOB,
       subjectId: SUBJECT,
@@ -320,7 +328,7 @@ test("a 200 with non-JSON prose is stored as unparseable", async () => {
   assert.equal(row.relay_outcome, "unparseable");
 });
 
-test("an aborted Responses call is stored as timeout with a null HTTP status", async () => {
+test("an aborted Chat Completions call is stored as timeout with a null HTTP status", async () => {
   const { env, jobs } = makeEnv();
   jobs.set(JOB, runningJob());
   await withFetch(async () => {
@@ -340,12 +348,12 @@ test("an aborted Responses call is stored as timeout with a null HTTP status", a
   const row = jobs.get(JOB)!;
   assert.equal(row.relay_http_status, null);
   assert.equal(row.relay_outcome, "timeout");
-  assert.equal(row.relay_model, "gpt-6.1-sol");
-  assert.equal(row.relay_endpoint, "POST /responses");
+  assert.equal(row.relay_model, "deepseek-chat");
+  assert.equal(row.relay_endpoint, "POST /chat/completions");
   assert.equal(row.error_message, PARAM_MODEL_UNAVAILABLE);
 });
 
-test("a successful Responses JSON persists outcome ok and status 200", async () => {
+test("a successful Chat Completions JSON persists outcome ok and status 200", async () => {
   const { env, jobs } = makeEnv();
   jobs.set(JOB, runningJob());
   const objects: string[] = [];
@@ -355,13 +363,18 @@ test("a successful Responses JSON persists outcome ok and status 200", async () 
   await withFetch(async () => {
     return new Response(
       JSON.stringify({
-        output_text: JSON.stringify({
-          slim: false,
-          skin: "#c98f66",
-          top: { style: "jacket", color: "#7a4a2a", accent: "#e8dcc0" },
-          bottom: { style: "jeans", color: "#3a4a63" },
-          shoes: { style: "boot", color: "#3a2a1e" },
-        }),
+        model: "deepseek-chat",
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              slim: false,
+              skin: "#c98f66",
+              top: { style: "jacket", color: "#7a4a2a", accent: "#e8dcc0" },
+              bottom: { style: "jeans", color: "#3a4a63" },
+              shoes: { style: "boot", color: "#3a2a1e" },
+            }),
+          },
+        }],
       }),
       { status: 200 },
     );
@@ -381,15 +394,15 @@ test("a successful Responses JSON persists outcome ok and status 200", async () 
   assert.equal(row.job_status, "succeeded");
   assert.equal(row.relay_http_status, 200);
   assert.equal(row.relay_outcome, "ok");
-  assert.equal(row.relay_model, "gpt-6.1-sol");
-  assert.equal(row.relay_endpoint, "POST /responses");
+  assert.equal(row.relay_model, "deepseek-chat");
+  assert.equal(row.relay_endpoint, "POST /chat/completions");
   assert.equal(row.error_message, undefined);
 });
 
 test("generateParamSkin 404 throws a classified error without leaking the key", async () => {
   const { env } = makeEnv();
   await withFetch(async (input) => {
-    assert.equal(String(input), "https://zapi.deuo.top/v1/responses");
+    assert.equal(String(input), "https://api.deepseek.com/chat/completions");
     return new Response("{}", { status: 404 });
   }, async () => {
     await assert.rejects(
@@ -399,7 +412,8 @@ test("generateParamSkin 404 throws a classified error without leaking the key", 
         const diag = relayDiagnosticsFromError(err);
         assert.equal(diag?.http_status, 404);
         assert.equal(diag?.outcome, "http_error");
-        assert.equal(diag?.endpoint, "POST /responses");
+        assert.equal(diag?.endpoint, "POST /chat/completions");
+        assert.equal(JSON.stringify(err).includes("test-deepseek-key"), false);
         assert.equal(JSON.stringify(err).includes("test-openai-key"), false);
         return true;
       },

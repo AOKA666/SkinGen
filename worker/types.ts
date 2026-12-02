@@ -19,8 +19,14 @@ export interface Env {
   IMAGE_BASE_URL?: string;
   /** Compatible image model id, default gpt-image-2. Plain var, not a secret. Legacy image path only. */
   IMAGE_MODEL?: string;
-  /** Responses API model for parameter JSON, default gpt-6.1-sol. Plain var, not a secret. */
+  /** Responses API model for the unused image-to-params / rollback path, default gpt-6.1-sol. Plain var, not a secret. */
   IMAGE_PARAM_MODEL?: string;
+  /** Official DeepSeek API secret for the live text-to-parameter path. Never log or commit the value. */
+  DEEPSEEK_API_KEY?: string;
+  /** Official DeepSeek API base, default https://api.deepseek.com. Plain var, not a secret. */
+  DEEPSEEK_BASE_URL?: string;
+  /** DeepSeek Chat Completions model, default deepseek-chat. Plain var, not a secret. */
+  DEEPSEEK_MODEL?: string;
   GA4_MEASUREMENT_ID?: string;
   TURNSTILE_SITE_KEY?: string;
   PAYMENTS_CLOSED?: string;
@@ -80,6 +86,16 @@ export function hasOpenAiImage(env: Env): boolean {
   if (primary) return true;
   const alias = typeof env.IMAGE_GEN_API_KEY === "string" ? env.IMAGE_GEN_API_KEY.trim() : "";
   return Boolean(alias);
+}
+
+/**
+ * True when DEEPSEEK_API_KEY is bound. Does not return the secret value.
+ * The live text-to-parameter path requires this key and must not fall back
+ * to OPENAI_API_KEY or IMAGE_GEN_API_KEY.
+ */
+export function hasDeepSeek(env: Env): boolean {
+  const key = typeof env.DEEPSEEK_API_KEY === "string" ? env.DEEPSEEK_API_KEY.trim() : "";
+  return Boolean(key);
 }
 
 /**

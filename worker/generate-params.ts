@@ -9,7 +9,7 @@ import {
   type LiveGenerateInput,
   type LiveGenerateResult,
 } from "./generate-live";
-import { hasOpenAiImage, type Env } from "./types";
+import { hasDeepSeek, hasOpenAiImage, type Env } from "./types";
 import {
   IMAGE_PARAM_PROMPT,
   buildPrompt,
@@ -21,6 +21,8 @@ import {
 } from "../shared/param-skin/index.ts";
 
 export const DEFAULT_PARAM_MODEL = "gpt-6.1-sol";
+export const DEFAULT_DEEPSEEK_BASE_URL = "https://api.deepseek.com";
+export const DEFAULT_DEEPSEEK_MODEL = "deepseek-chat";
 export const PARAM_REQUEST_TIMEOUT_MS = 90_000;
 export const PARAM_RAW_FORMAT = "skingen-param-v1";
 
@@ -35,9 +37,24 @@ export function paramModel(env?: Pick<Env, "IMAGE_PARAM_MODEL"> | Env): string {
   return raw || DEFAULT_PARAM_MODEL;
 }
 
+export function deepseekModel(env?: Pick<Env, "DEEPSEEK_MODEL"> | Env): string {
+  const raw = env && typeof env.DEEPSEEK_MODEL === "string" ? env.DEEPSEEK_MODEL.trim() : "";
+  return raw || DEFAULT_DEEPSEEK_MODEL;
+}
+
+export function deepseekBaseUrl(env?: Pick<Env, "DEEPSEEK_BASE_URL"> | Env): string {
+  const raw = env && typeof env.DEEPSEEK_BASE_URL === "string" ? env.DEEPSEEK_BASE_URL.trim().replace(/\/+$/, "") : "";
+  return raw || DEFAULT_DEEPSEEK_BASE_URL;
+}
+
 export function responsesUrl(baseUrl?: string): string {
   const base = (baseUrl || DEFAULT_IMAGE_BASE_URL).trim().replace(/\/+$/, "") || DEFAULT_IMAGE_BASE_URL;
   return `${base}/responses`;
+}
+
+export function chatCompletionsUrl(baseUrl?: string): string {
+  const base = (baseUrl || DEFAULT_DEEPSEEK_BASE_URL).trim().replace(/\/+$/, "") || DEFAULT_DEEPSEEK_BASE_URL;
+  return `${base}/chat/completions`;
 }
 
 export function generatedParamRawKey(jobId: string): string {
@@ -89,6 +106,11 @@ function relayKey(env: Env): string {
   return normalizeCompatibleApiKey(primary || alias || "");
 }
 
+function deepseekKey(env: Env): string {
+  const primary = typeof env.DEEPSEEK_API_KEY === "string" ? env.DEEPSEEK_API_KEY : "";
+  return normalizeCompatibleApiKey(primary || "");
+}
+
 function extractUsage(body: unknown): ImageUsage | undefined {
   if (!body || typeof body !== "object") return undefined;
   const usage = (body as { usage?: unknown }).usage;
@@ -96,7 +118,9 @@ function extractUsage(body: unknown): ImageUsage | undefined {
   const u = usage as Record<string, unknown>;
   const out: ImageUsage = {};
   if (typeof u.input_tokens === "number") out.input_tokens = u.input_tokens;
+  else if (typeof u.prompt_tokens === "number") out.input_tokens = u.prompt_tokens;
   if (typeof u.output_tokens === "number") out.output_tokens = u.output_tokens;
+  else if (typeof u.completion_tokens === "number") out.output_tokens = u.completion_tokens;
   if (typeof u.total_tokens === "number") out.total_tokens = u.total_tokens;
   return Object.keys(out).length ? out : undefined;
 }
@@ -110,9 +134,11 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
-export const RELAY_ENDPOINT_FORM = "POST /responses";
+export const RELAY_ENDPOINT_FORM = "POST /chat/completions";
+/** Left in place for the unused image-to-params / rollback Responses path only. */
+export const RELAY_RESPONSES_ENDPOINT_FORM = "POST /responses";
 
-/** Source constant from the read-only local zip default, not a Worker secret. */
+/** Source constant kept for the unused image-to-params Responses path. Live text-gen must not send this header. */
 export const RELAY_ACTOR_HEADER_NAME = "x-openai-actor-authorization";
 export const RELAY_ACTOR_HEADER_VALUE = "local-image-extension";
 
@@ -289,6 +315,7 @@ async function postResponses(
   if (!key) throw new Error("model_unavailable");
   const model = paramModel(env);
   const endpoint = responsesUrl(imageBaseUrl(env));
+  const endpointForm = RELAY_RESPONSES_ENDPOINT_FORM;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), PARAM_REQUEST_TIMEOUT_MS);
   let res: Response;
@@ -301,6 +328,76 @@ async function postResponses(
         [RELAY_ACTOR_HEADER_NAME]: RELAY_ACTOR_HEADER_VALUE,
       },
       body: JSON.stringify({ model, input, store: false }),
+      signal: ctrl.signal,
+    });
+  } catch (err) {
+    clearTimeout(timer);
+    const aborted =
+      (err instanceof Error && (err.name === "AbortError" || /aborted|timed out|timeout/i.test(err.message))) ||
+      (typeof err === "object" && err !== null && (err as { name?: string }).name === "AbortError");
+    throw new ParamRelayError(PARAM_MODEL_UNAVAILABLE, {
+      model,
+      endpoint: endpointForm,
+      outcome: aborted ? "timeout" : "network",
+    });
+  }
+  clearTimeout(timer);
+  const rawText = await res.text();
+  let body: unknown = {};
+  let parsed = false;
+  try {
+    body = rawText ? JSON.parse(rawText) : {};
+    parsed = Boolean(rawText);
+  } catch {
+    body = {};
+  }
+  if (!res.ok) {
+    const classified = classifyRelayErrorBody(rawText, res.status);
+    throw new ParamRelayError(PARAM_MODEL_UNAVAILABLE, {
+      status: res.status,
+      model,
+      endpoint: endpointForm,
+      outcome: "http_error",
+      error_type: classified.error_type,
+      error_code: classified.error_code,
+      error_summary: classified.error_summary,
+    });
+  }
+  const text = textOf(body);
+  if (!text.trim()) {
+    throw new ParamRelayError(PARAM_MODEL_UNAVAILABLE, {
+      status: res.status,
+      model,
+      endpoint: endpointForm,
+      outcome: parsed || !rawText.trim() ? "empty" : "unparseable",
+    });
+  }
+  const usedModel = typeof (body as { model?: unknown }).model === "string" ? String((body as { model: string }).model) : model;
+  return { text, model_id: usedModel, usage: extractUsage(body) };
+}
+
+async function postChatCompletions(
+  env: Env,
+  prompt: string,
+): Promise<{ text: string; model_id: string; usage?: ImageUsage }> {
+  const key = deepseekKey(env);
+  if (!key) throw new Error("model_unavailable");
+  const model = deepseekModel(env);
+  const endpoint = chatCompletionsUrl(deepseekBaseUrl(env));
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), PARAM_REQUEST_TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${key}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: "user", content: prompt }],
+      }),
       signal: ctrl.signal,
     });
   } catch (err) {
@@ -350,7 +447,7 @@ async function postResponses(
 }
 
 export async function designSpecFromPrompt(env: Env, prompt: string): Promise<{ spec: SkinSpec; model_id: string; usage?: ImageUsage }> {
-  const ran = await postResponses(env, buildPrompt(prompt));
+  const ran = await postChatCompletions(env, buildPrompt(prompt));
   try {
     const spec = sanitize(extractJsonObject(ran.text));
     return { spec, model_id: ran.model_id, usage: ran.usage };
@@ -394,7 +491,7 @@ export async function designSpecFromImage(
       throw new ParamRelayError(IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE, {
         status: 200,
         model: ran.model_id,
-        endpoint: RELAY_ENDPOINT_FORM,
+        endpoint: RELAY_RESPONSES_ENDPOINT_FORM,
         outcome: "unparseable",
       });
     }
@@ -432,7 +529,13 @@ export async function persistGeneratedParamSpec(
 }
 
 export async function generateParamSkin(env: Env, input: LiveGenerateInput): Promise<LiveGenerateResult> {
-  if (!hasOpenAiImage(env) && input.spec == null) throw new Error("model_unavailable");
+  if (input.spec == null) {
+    if (input.source === "image") {
+      if (!hasOpenAiImage(env)) throw new Error("model_unavailable");
+    } else if (!hasDeepSeek(env)) {
+      throw new Error("model_unavailable");
+    }
+  }
   let spec: SkinSpec;
   let modelId = "param-assembler";
   let usage: ImageUsage | undefined;
@@ -470,6 +573,11 @@ export async function generateParamSkin(env: Env, input: LiveGenerateInput): Pro
     skin_model: spec.slim ? "slim" : "classic",
     relay: input.spec != null
       ? undefined
-      : { http_status: 200, model: modelId, endpoint: RELAY_ENDPOINT_FORM, outcome: "ok" },
+      : {
+          http_status: 200,
+          model: modelId,
+          endpoint: input.source === "image" ? RELAY_RESPONSES_ENDPOINT_FORM : RELAY_ENDPOINT_FORM,
+          outcome: "ok",
+        },
   };
 }
