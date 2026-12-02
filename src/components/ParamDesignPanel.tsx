@@ -27,16 +27,17 @@ export function ParamDesignPanel({
       });
       onApply({ ...result, name });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "这些参数无法应用。");
+      setError(err instanceof Error ? err.message : "Those parameters could not be applied.");
     }
   };
 
   return (
     <div className="param-design">
       <p className="param-design-lead">
-        可以从预设或随机形象开始。64×64 皮肤按官方 Minecraft UV 规则绘制，而不是由 AI 直接画展开贴图。
+        Start from a preset or a random design. The 64×64 skin is painted from official Minecraft UV,
+        not from an AI image atlas.
       </p>
-      <div className="param-preset-row" role="group" aria-label="形象预设">
+      <div className="param-preset-row" role="group" aria-label="Parameter presets">
         {PRESETS.map((preset) => (
           <button
             key={preset.name}
@@ -48,8 +49,8 @@ export function ParamDesignPanel({
             {preset.name}
           </button>
         ))}
-        <button type="button" className="btn" disabled={busy} onClick={() => void apply(randomSpec(), "随机皮肤")}>
-          随机
+        <button type="button" className="btn" disabled={busy} onClick={() => void apply(randomSpec(), "Random skin")}>
+          Random
         </button>
       </div>
       <div className="param-json-actions">
@@ -59,16 +60,16 @@ export function ParamDesignPanel({
             checked={showGuides}
             onChange={(e) => setShowGuides(e.target.checked)}
           />
-          显示 UV 调试图
+          Show UV debug sheet
         </label>
       </div>
       {error ? <p className="param-error">{error}</p> : null}
       {showGuides && debugUrl ? (
         <figure className="param-debug-sheet">
-          <img src={debugUrl} width={256} height={256} alt="带面部颜色和角标的 UV 调试图" />
+          <img src={debugUrl} width={256} height={256} alt="UV debug sheet with face colors and corner marks" />
           <figcaption>
-            这张 UV 调试图仅供对照。面部颜色和品红/青色角标来自与绘制可穿皮肤相同的官方 U.rect
-            映射。下载的始终是可穿皮肤，不是这张调试图。
+            UV debug sheet only. Face colors and magenta/cyan corners come from the same official U.rect mapping used to
+            paint the wearable skin. Downloads stay the real skin, not this sheet.
           </figcaption>
         </figure>
       ) : null}

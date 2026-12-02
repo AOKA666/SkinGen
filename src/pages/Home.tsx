@@ -114,7 +114,7 @@ export default function Home() {
       void runGenerate({ source: "text" });
       return;
     }
-    setErrorText("请先描述一个你有权使用的角色，或选择一张图片。");
+    setErrorText("Describe a character you have the right to request, or choose a file.");
     setPhase("invalid");
   };
 
@@ -125,12 +125,12 @@ export default function Home() {
     const ok = type === "image/png" || type === "image/jpeg" || type === "image/webp" || type === "image/jpg";
     const cap = entitlement?.max_upload_bytes ?? 8388608;
     if (!ok) {
-      setErrorText("请在生成前选择支持的图片。如果文件太大，或不是 PNG、JPEG、WebP，请换一张。确切的格式和大小上限尚待确认【PENDING CONFIRMATION】。");
+      setErrorText("Choose a supported image before you generate. If the file is too large or is not a PNG, JPEG, or WebP, try another image. The exact format list and size cap are 【PENDING CONFIRMATION】.");
       setPhase("invalid");
       return;
     }
     if (file.size > cap) {
-      setErrorText("这个文件超过了当前上传上限。确切大小上限尚待确认【PENDING CONFIRMATION】。");
+      setErrorText("This file is larger than the current upload cap. The exact size cap is 【PENDING CONFIRMATION】.");
       setPhase("invalid");
       return;
     }
@@ -171,7 +171,7 @@ export default function Home() {
       URL.revokeObjectURL(a.href);
       setPhase("download-success");
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : "下载失败。");
+      setErrorText(err instanceof Error ? err.message : "Download failed.");
     }
   };
 
@@ -180,7 +180,7 @@ export default function Home() {
     if (!job?.job_id || !job.raw_asset_url) return;
     try {
       const file = await fetch(jobRawUrl(job.job_id), { credentials: "same-origin" });
-      if (!file.ok) throw new Error("模型输出暂不可用。");
+      if (!file.ok) throw new Error("The model output is not available.");
       const blob = await file.blob();
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
@@ -191,14 +191,14 @@ export default function Home() {
       a.remove();
       URL.revokeObjectURL(a.href);
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : "模型输出暂不可用。");
+      setErrorText(err instanceof Error ? err.message : "The model output is not available.");
     }
   };
 
   const onImport = async (file: File) => {
     const looksLikeSkin = await isStandardSkinPng(file);
     if (!looksLikeSkin) {
-      setErrorText("这个文件看起来不是标准的 64×64 皮肤 PNG。请选择一张皮肤文件，或用照片重新生成起始皮肤。");
+      setErrorText("This file does not look like a standard 64×64 skin PNG. Choose a skin file, or generate a new starting skin from a photo.");
       setPhase("invalid");
       return;
     }
@@ -207,7 +207,7 @@ export default function Home() {
       try {
         await importEditorPng(editorCanvasRef.current, file);
       } catch {
-        setErrorText("这个文件看起来不是标准的 64×64 皮肤 PNG。请选择一张皮肤文件，或用照片重新生成起始皮肤。");
+        setErrorText("This file does not look like a standard 64×64 skin PNG. Choose a skin file, or generate a new starting skin from a photo.");
         setPhase("invalid");
         return;
       }
@@ -227,10 +227,10 @@ export default function Home() {
     showViewer ? (phase === "quota" ? "is-quota" : phase === "download-success" ? "is-success" : "is-result") : phase === "generating" ? "is-generating" : "is-empty",
   ].join(" ");
   const stageLabel = phase === "generating"
-    ? `正在生成 · 64×64 · ${formatElapsed(elapsedSec)}`
+    ? `Generating · 64×64 · ${formatElapsed(elapsedSec)}`
     : hasSkin
       ? `${skinName ?? "Starting skin"} · 64×64`
-      : "还没有皮肤 · 64×64";
+      : "No skin yet · 64×64";
   const showBanner = phase === "failure" || phase === "invalid" || phase === "quota" || phase === "download-success";
   const showStubBanner = (phase === "result" || phase === "download-success" || phase === "quota") && job?.backend === "stub" && Boolean(job.stub_label);
 
@@ -253,7 +253,7 @@ export default function Home() {
           {showStubBanner && (
             <div className="wrap first-screen-banner">
               <div className="callout callout-warn">
-                <p className="title">仅预览接线</p>
+                <p className="title">Preview wiring only</p>
                 <p>{job?.stub_label}</p>
               </div>
             </div>
@@ -262,17 +262,17 @@ export default function Home() {
             <div className="bench-left">
               <div className="bench-intro">
                 <div className="sticker-row">
-                  <span className="sticker sticker-peach">无需账号</span>
+                  <span className="sticker sticker-peach">No account required</span>
                   <span className="sticker sticker-sage">64×64 PNG</span>
                 </div>
                 <h1>
                   <span className="h1-brand">SkinGen</span> — Minecraft AI <span className="h1-accent">skin generator</span> from
                   image
                 </h1>
-                <p className="subhead">描述一个角色，或上传你有权使用的照片或绘画。</p>
+                <p className="subhead">Describe a character, or upload a photo or drawing you have the right to use.</p>
               </div>
-              <form className="gen-card" aria-label="文字生成皮肤和图片生成皮肤" onSubmit={(e) => e.preventDefault()}>
-                <label htmlFor="skin-prompt">描述一个角色</label>
+              <form className="gen-card" aria-label="Text to skin and image to skin" onSubmit={(e) => e.preventDefault()}>
+                <label htmlFor="skin-prompt">Describe a character</label>
                 <textarea
                   id="skin-prompt"
                   className="prompt-input"
@@ -281,7 +281,7 @@ export default function Home() {
                   value={prompt}
                   disabled={busy}
                   aria-disabled={busy}
-                  placeholder="请描述一个你有权使用的角色"
+                  placeholder="Describe a character you have the right to request"
                   onChange={(e) => setPrompt(e.target.value)}
                 />
                 <div className="gen-actions">
@@ -292,7 +292,7 @@ export default function Home() {
                     aria-disabled={busy || quotaExhausted}
                     onClick={onGenerate}
                   >
-                    生成皮肤
+                    Generate skin
                   </button>
                   <button
                     type="button"
@@ -301,10 +301,10 @@ export default function Home() {
                     aria-disabled={busy}
                     onClick={() => fileRef.current?.click()}
                   >
-                    选择文件
+                    Choose a file
                   </button>
                 </div>
-                <p className="upload-hint">上传你有权使用的照片或绘画。</p>
+                <p className="upload-hint">Upload a photo or drawing you have the right to use.</p>
               </form>
               <ParamDesignPanel
                 busy={busy}
@@ -343,7 +343,7 @@ export default function Home() {
                       </div>
                     ) : (
                       <p className="stage-hint">
-                        生成或导入后，皮肤会出现在这个舞台上。
+                        Your skin will appear on this stage after you generate or import one.
                       </p>
                     )
                   )}
@@ -358,16 +358,16 @@ export default function Home() {
                           className="btn btn-spin"
                           onClick={() => setSpinning(!spinning)}
                         >
-                          {spinning ? "暂停旋转" : "旋转"}
+                          {spinning ? "Pause spin" : "Spin"}
                         </button>
                         <button type="button" className="btn btn-primary" onClick={() => void download("png")}>
-                          下载 PNG
+                          Download PNG
                         </button>
                       </>
                     )}
                     {canDownloadRaw && (
                       <button type="button" className="btn" onClick={() => void downloadRaw()}>
-                        下载原始输出
+                        Download raw output
                       </button>
                     )}
                   </span>
@@ -379,29 +379,30 @@ export default function Home() {
       </div>
       <section id="studio-edit" className="studio-secondary">
         <div className="wrap">
-          <h2>编辑这张皮肤</h2>
+          <h2>Edit this skin</h2>
           <p className="edit-lead">
-            像素工具、展开的 64×64 贴图、纤细或经典模型、导入和可选的 .mcpack 都在这里——在舞台下方，而不是旁边。
+            Pixel tools, the unwrapped 64×64 sheet, Slim or Classic, import, and the optional .mcpack live here — under the
+            stage, not beside it.
           </p>
           <div className="edit-toolbar">
             <ModelToggle model={model} setModel={setModel} />
             <div className="btn-row edit-extras">
               <button type="button" className="btn" onClick={() => importRef.current?.click()}>
-                导入皮肤 PNG
+                Import a skin PNG
               </button>
               <Link className="btn" to="/how-to-apply">
-                如何使用
+                How to apply
               </Link>
               <button type="button" className="btn" id="download" onClick={() => void download("mcpack")}>
-                下载 .mcpack
+                Download .mcpack
               </button>
             </div>
           </div>
           <div className="edit-panes">
             <div className="editor-card">
               <div className="panel-head">
-                <span>像素编辑器</span>
-                <span>底层 / 叠加层</span>
+                <span>Pixel editor</span>
+                <span>Base / Overlay</span>
               </div>
               {hasSkin ? (
                 <PixelEditor
@@ -413,20 +414,20 @@ export default function Home() {
                 />
               ) : (
                 <div className="editor-pane">
-                  <div className="preview-empty">生成或导入皮肤后，这里会显示像素格子</div>
+                  <div className="preview-empty">Pixel grid waits for a skin</div>
                 </div>
               )}
             </div>
             <div className="sheet-card">
               <div className="panel-head">
-                <span>展开的 64×64 贴图</span>
-                <span>{model === "slim" ? "纤细 UV" : "经典 UV"}</span>
+                <span>Unwrapped 64×64 sheet</span>
+                <span>{model === "slim" ? "Slim UV" : "Classic UV"}</span>
               </div>
               <div className="sheet-pane">
                 {hasSkin && skinUrl ? (
-                  <img className="sheet-skin" src={skinUrl} width={512} height={512} alt={`为「${skinName ?? "这张皮肤"}」展开的 64×64 贴图`} />
+                  <img className="sheet-skin" src={skinUrl} width={512} height={512} alt={`Unwrapped 64 by 64 skin sheet for ${skinName ?? "this skin"}`} />
                 ) : (
-                  <div className="preview-empty">生成或导入皮肤后，这里会显示 64×64 贴图。</div>
+                  <div className="preview-empty">The 64×64 sheet appears here after you generate or import a skin.</div>
                 )}
               </div>
             </div>
@@ -459,10 +460,10 @@ export default function Home() {
 function ModelToggle({ model, setModel }: { model: SkinModel; setModel: (m: SkinModel) => void }) {
   return (
     <div className="toggle">
-      <div className="toggle-label">纤细或经典</div>
-      <div className="chips" role="group" aria-label="纤细或经典">
+      <div className="toggle-label">Slim or Classic</div>
+      <div className="chips" role="group" aria-label="Slim or Classic">
         <button type="button" className={`chip${model === "slim" ? " is-on" : ""}`} aria-pressed={model === "slim"} onClick={() => setModel("slim")}>
-          纤细
+          Slim
         </button>
         <button
           type="button"
@@ -470,7 +471,7 @@ function ModelToggle({ model, setModel }: { model: SkinModel; setModel: (m: Skin
           aria-pressed={model === "classic"}
           onClick={() => setModel("classic")}
         >
-          经典
+          Classic
         </button>
       </div>
     </div>
@@ -493,22 +494,22 @@ function renderBanner(
       <div className="callout callout-error">
         <p>
           {errorText ||
-            "这次生成没有完成。失败的尝试不会消耗一次成功额度。你可以再试一次，或导入一张皮肤 PNG 后自己修改。"}
+            "We could not finish this generation. A failed attempt does not use a successful generation. You can try again, or import a skin PNG and edit it by hand."}
         </p>
         <div className="btn-row">
           <button type="button" className="btn btn-primary" onClick={actions.onGenerate}>
-            再试一次
+            Try again
           </button>
           <button type="button" className="btn" onClick={actions.onImport}>
-            导入皮肤 PNG
+            Import a skin PNG
           </button>
           {actions.onDownloadRaw && (
             <button type="button" className="btn" onClick={actions.onDownloadRaw}>
-              下载原始输出
+              Download raw output
             </button>
           )}
           <Link className="btn" to="/contact">
-            联系我们
+            Contact
           </Link>
         </div>
       </div>
@@ -519,11 +520,11 @@ function renderBanner(
       <div className="callout callout-error">
         <p>
           {errorText ||
-            "请在生成前选择支持的图片。如果文件太大，或不是 PNG、JPEG、WebP，请换一张。确切的格式和大小上限尚待确认【PENDING CONFIRMATION】。"}
+            "Choose a supported image before you generate. If the file is too large or is not a PNG, JPEG, or WebP, try another image. The exact format list and size cap are 【PENDING CONFIRMATION】."}
         </p>
         <div className="btn-row">
           <button type="button" className="btn btn-primary" onClick={() => actions.setPhase("empty")}>
-            换一张文件
+            Choose a different file
           </button>
         </div>
       </div>
@@ -532,19 +533,20 @@ function renderBanner(
   if (phase === "quota") {
     return (
       <div className="callout callout-warn">
-        <p className="title">本月的免费生成次数已用完</p>
+        <p className="title">You’ve used this month’s free generations</p>
         <p>
-          付费方案尚未开放。你仍可以编辑和重新下载已经做好的皮肤，或在联系/等候名单页留下邮箱。
+          Paid plans are not available yet. You can still edit and re-download skins you already made, or leave your email
+          on the contact / waitlist page.
         </p>
         <div className="btn-row">
           <Link className="btn btn-primary" to="/contact">
-            联系 / 等候名单
+            Contact / waitlist
           </Link>
           <button type="button" className="btn" onClick={() => actions.setPhase(hasSkin ? "result" : "empty")}>
-            继续编辑
+            Keep editing
           </button>
           <Link className="btn" to="/how-to-apply">
-            如何使用
+            How to apply
           </Link>
         </div>
       </div>
@@ -553,10 +555,10 @@ function renderBanner(
   if (phase === "download-success") {
     return (
       <div className="callout callout-ok">
-        <p>接下来可以查看如何使用这个文件。Xbox、PlayStation 和 Switch 无法导入自定义皮肤。</p>
+        <p>Next, see how to apply the file. Xbox, PlayStation, and Switch cannot import custom skins.</p>
         <div className="btn-row">
           <Link className="btn btn-primary" to="/how-to-apply">
-            如何使用
+            How to apply
           </Link>
         </div>
       </div>

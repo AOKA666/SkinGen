@@ -70,6 +70,9 @@ function jobToDto(row: Record<string, unknown>, backend: "stub" | "live"): Job {
     relay_model: typeof row.relay_model === "string" && row.relay_model ? row.relay_model : null,
     relay_endpoint: typeof row.relay_endpoint === "string" && row.relay_endpoint ? row.relay_endpoint : null,
     relay_outcome: typeof row.relay_outcome === "string" && row.relay_outcome ? row.relay_outcome : null,
+    relay_error_type: typeof row.relay_error_type === "string" && row.relay_error_type ? row.relay_error_type : null,
+    relay_error_code: typeof row.relay_error_code === "string" && row.relay_error_code ? row.relay_error_code : null,
+    relay_error_summary: typeof row.relay_error_summary === "string" && row.relay_error_summary ? row.relay_error_summary : null,
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
     expires_at: (row.expires_at as string) ?? null,
@@ -293,7 +296,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
 
   if (source === "text" && !prompt) {
     return withCookies(
-      apiError(400, "invalid_input", "请先描述一个你有权使用的角色，或选择一张图片。"),
+      apiError(400, "invalid_input", "Describe a character you have the right to request, or choose a file."),
       guest.setCookie,
     );
   }

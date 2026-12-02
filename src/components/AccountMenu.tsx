@@ -109,7 +109,7 @@ export function AccountMenu({
             onClick={() => void onSignOut()}
             disabled={busy}
           >
-            {busy ? "正在退出…" : "退出登录"}
+            {busy ? "Signing out…" : "Sign out"}
           </button>
         </div>
       )}

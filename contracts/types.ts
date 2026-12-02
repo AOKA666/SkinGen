@@ -178,6 +178,12 @@ export interface Job {
   relay_endpoint?: string | null;
   /** Short class: ok, http_error, timeout, network, empty, unparseable. Not a response body. */
   relay_outcome?: string | null;
+  /** Sanitized relay error.type when present. Never a raw body or secret. */
+  relay_error_type?: string | null;
+  /** Sanitized relay error.code when present. Never a raw body or secret. */
+  relay_error_code?: string | null;
+  /** Sanitized short relay error message (capped). Never a raw body or secret. */
+  relay_error_summary?: string | null;
   created_at: string;
   updated_at: string;
   expires_at: string | null;

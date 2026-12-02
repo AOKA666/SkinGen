@@ -247,20 +247,20 @@ export function PixelEditor({ skinUrl, onPixelsChange }: Props) {
   return (
     <div className="editor-pane">
       <p className="helper">
-        在这里编辑像素——画笔、橡皮擦、填充、吸管和水平对称，以及底层和叠加层。
+        Edit pixels here — pencil, eraser, fill, eyedropper, and horizontal symmetry, plus base and overlay layers.
       </p>
-      <div className="tool-row" role="toolbar" aria-label="像素工具">
+      <div className="tool-row" role="toolbar" aria-label="Pixel tools">
         <button type="button" className={`tool${tool === "pencil" ? " is-on" : ""}`} onClick={() => setTool("pencil")}>
-          画笔
+          Pencil
         </button>
         <button type="button" className={`tool${tool === "eraser" ? " is-on" : ""}`} onClick={() => setTool("eraser")}>
-          橡皮擦
+          Eraser
         </button>
         <button type="button" className={`tool${tool === "fill" ? " is-on" : ""}`} onClick={() => setTool("fill")}>
-          填充
+          Fill
         </button>
         <button type="button" className={`tool${tool === "eyedropper" ? " is-on" : ""}`} onClick={() => setTool("eyedropper")}>
-          吸管
+          Eyedropper
         </button>
         <button
           type="button"
@@ -268,7 +268,7 @@ export function PixelEditor({ skinUrl, onPixelsChange }: Props) {
           aria-pressed={symmetry}
           onClick={() => setSymmetry((v) => !v)}
         >
-          水平对称
+          Horizontal symmetry
         </button>
       </div>
       <div className="layer-row">
@@ -280,7 +280,7 @@ export function PixelEditor({ skinUrl, onPixelsChange }: Props) {
             setShowBase(true);
           }}
         >
-          底层
+          Base
         </button>
         <button
           type="button"
@@ -290,10 +290,11 @@ export function PixelEditor({ skinUrl, onPixelsChange }: Props) {
             setShowOverlay(true);
           }}
         >
-          叠加层
+          Overlay
         </button>
         <label className="helper" style={{ margin: 0 }}>
-          <input type="checkbox" checked={showBase} onChange={(e) => { setShowBase(e.target.checked); queueMicrotask(redraw); }} /> 显示底层
+          <input type="checkbox" checked={showBase} onChange={(e) => { setShowBase(e.target.checked); queueMicrotask(redraw); }} /> Show
+          base
         </label>
         <label className="helper" style={{ margin: 0 }}>
           <input
@@ -304,12 +305,12 @@ export function PixelEditor({ skinUrl, onPixelsChange }: Props) {
               queueMicrotask(redraw);
             }}
           />{" "}
-          显示叠加层
+          Show overlay
         </label>
       </div>
       <div className="color-row">
         <label>
-          颜色 <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
+          Color <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
         </label>
       </div>
       <div className="editor-canvas-wrap">

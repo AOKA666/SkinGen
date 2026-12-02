@@ -131,7 +131,7 @@ export const PRESETS: Preset[] = [
     },
   },
   {
-    name: "学者",
+    name: "戴眼镜的学者",
     spec: {
       skin: "#d9a982",
       hair: { style: "bob", color: "#2a2f4a" },

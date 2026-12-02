@@ -102,7 +102,7 @@ function makeEnv(): {
         return { meta: { changes: 1 } };
       }
       if (/UPDATE jobs[\s\S]*SET relay_http_status/.test(sql)) {
-        const id = String(bind[4]);
+        const id = String(bind[bind.length - 1]);
         const row = jobs.get(id);
         if (!row) return { meta: { changes: 0 } };
         jobs.set(id, {
@@ -111,6 +111,9 @@ function makeEnv(): {
           relay_model: bind[1],
           relay_endpoint: bind[2],
           relay_outcome: bind[3],
+          relay_error_type: bind[4] ?? null,
+          relay_error_code: bind[5] ?? null,
+          relay_error_summary: bind[6] ?? null,
         });
         return { meta: { changes: 1 } };
       }

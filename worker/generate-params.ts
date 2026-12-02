@@ -25,10 +25,10 @@ export const PARAM_REQUEST_TIMEOUT_MS = 90_000;
 export const PARAM_RAW_FORMAT = "skingen-param-v1";
 
 export const IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE =
-  "当前还不能根据照片在这个中继上生成参数皮肤。请改用文字描述、预设或随机形象。";
+  "This preview cannot yet turn a photo into a parameter skin on the bound relay. Use a text description or a preset.";
 
 export const PARAM_MODEL_UNAVAILABLE =
-  "绑定的文本模型暂时无法设计这张皮肤。你仍可以使用预设或随机形象，也可以导入皮肤后自行编辑。";
+  "The bound text model could not design this skin. Presets and random still work.";
 
 export function paramModel(env?: Pick<Env, "IMAGE_PARAM_MODEL"> | Env): string {
   const raw = env && typeof env.IMAGE_PARAM_MODEL === "string" ? env.IMAGE_PARAM_MODEL.trim() : "";
@@ -119,20 +119,106 @@ export type RelayDiagnostics = {
   model: string;
   endpoint: string;
   outcome: RelayOutcome;
+  error_type?: string | null;
+  error_code?: string | null;
+  error_summary?: string | null;
 };
+
+const RELAY_SUMMARY_MAX = 180;
+
+/** Strip secrets and cap length. Never a raw relay body. */
+export function sanitizeRelayErrorText(value: unknown): string | null {
+  if (value == null) return null;
+  let t = typeof value === "string" ? value : typeof value === "number" || typeof value === "boolean" ? String(value) : "";
+  if (!t) return null;
+  t = t.replace(/Bearer\s+\S+/gi, "[omitted]");
+  t = t.replace(/\bsk-[A-Za-z0-9_\-]{8,}\b/g, "[omitted]");
+  t = t.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[omitted]");
+  t = t.replace(/subject_id["']?\s*[:=]\s*["']?[^"'\s,}]+/gi, "subject_id=[omitted]");
+  t = t.replace(/authorization["']?\s*[:=]\s*["']?[^"'\s,}]+/gi, "authorization=[omitted]");
+  t = t.replace(/api[_-]?key["']?\s*[:=]\s*["']?[^"'\s,}]+/gi, "api_key=[omitted]");
+  t = t.replace(/[A-Fa-f0-9]{32,}/g, (m) => (m.length >= 32 ? "[omitted]" : m));
+  t = t.replace(/\s+/g, " ").trim();
+  if (!t) return null;
+  if (t.length > RELAY_SUMMARY_MAX) t = t.slice(0, RELAY_SUMMARY_MAX);
+  return t;
+}
+
+export function classifyRelayErrorBody(rawText: string | null | undefined, status?: number): {
+  error_type: string | null;
+  error_code: string | null;
+  error_summary: string | null;
+  mentions_actor_header: boolean;
+  mentions_model_unavailable: boolean;
+} {
+  const empty = {
+    error_type: null as string | null,
+    error_code: null as string | null,
+    error_summary: status ? `HTTP ${status}` : null,
+    mentions_actor_header: false,
+    mentions_model_unavailable: false,
+  };
+  const text = String(rawText || "");
+  if (!text.trim()) return empty;
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return { ...empty, error_summary: sanitizeRelayErrorText(text) || empty.error_summary };
+  }
+  const rec = body && typeof body === "object" ? (body as Record<string, unknown>) : null;
+  const err = rec && rec.error !== undefined ? rec.error : rec;
+  let error_type: string | null = null;
+  let error_code: string | null = null;
+  let summary: string | null = empty.error_summary;
+  if (typeof err === "string") {
+    summary = sanitizeRelayErrorText(err) || summary;
+  } else if (err && typeof err === "object") {
+    const e = err as Record<string, unknown>;
+    error_type = sanitizeRelayErrorText(typeof e.type === "string" ? e.type : null);
+    error_code = sanitizeRelayErrorText(typeof e.code === "string" ? e.code : typeof e.error_code === "string" ? e.error_code : null);
+    const msg = e.message ?? e.msg ?? (typeof e.error === "string" ? e.error : null);
+    summary = sanitizeRelayErrorText(msg) || summary;
+  }
+  const blob = `${error_type || ""} ${error_code || ""} ${summary || ""}`.toLowerCase();
+  return {
+    error_type,
+    error_code,
+    error_summary: summary,
+    mentions_actor_header: /actor[-_ ]authorization|x-openai-actor|actor header/.test(blob),
+    mentions_model_unavailable: /model[_ ]?(not[_ ]found|unavailable)|unknown model|does not exist|no such model/.test(blob),
+  };
+}
 
 export class ParamRelayError extends Error {
   status?: number;
   model: string;
   endpoint: string;
   outcome: RelayOutcome;
-  constructor(message: string, opts: { status?: number; model: string; endpoint: string; outcome: RelayOutcome }) {
+  error_type?: string | null;
+  error_code?: string | null;
+  error_summary?: string | null;
+  constructor(
+    message: string,
+    opts: {
+      status?: number;
+      model: string;
+      endpoint: string;
+      outcome: RelayOutcome;
+      error_type?: string | null;
+      error_code?: string | null;
+      error_summary?: string | null;
+    },
+  ) {
     super(message);
     this.name = "ParamRelayError";
     this.status = opts.status;
     this.model = opts.model;
     this.endpoint = opts.endpoint;
     this.outcome = opts.outcome;
+    this.error_type = opts.error_type ?? null;
+    this.error_code = opts.error_code ?? null;
+    this.error_summary = opts.error_summary ?? null;
   }
 }
 
@@ -143,6 +229,9 @@ export function relayDiagnosticsFromError(err: unknown, fallbackModel?: string):
       model: err.model,
       endpoint: err.endpoint || RELAY_ENDPOINT_FORM,
       outcome: err.outcome,
+      error_type: err.error_type ?? null,
+      error_code: err.error_code ?? null,
+      error_summary: err.error_summary ?? null,
     };
   }
   return fallbackModel
@@ -153,18 +242,30 @@ export function relayDiagnosticsFromError(err: unknown, fallbackModel?: string):
 export async function persistRelayDiagnostics(
   env: Pick<Env, "DB">,
   jobId: string,
-  diag: { http_status: number | null; model: string; endpoint: string; outcome: string } | null | undefined,
+  diag: {
+    http_status: number | null;
+    model: string;
+    endpoint: string;
+    outcome: string;
+    error_type?: string | null;
+    error_code?: string | null;
+    error_summary?: string | null;
+  } | null | undefined,
 ): Promise<void> {
   if (!env.DB || !jobId || !diag) return;
   const allowed: RelayOutcome[] = ["ok", "http_error", "timeout", "network", "empty", "unparseable"];
   const outcome: RelayOutcome = allowed.includes(diag.outcome as RelayOutcome) ? (diag.outcome as RelayOutcome) : "network";
+  const errorType = sanitizeRelayErrorText(diag.error_type ?? null);
+  const errorCode = sanitizeRelayErrorText(diag.error_code ?? null);
+  const errorSummary = sanitizeRelayErrorText(diag.error_summary ?? null);
   try {
     await env.DB.prepare(
       `UPDATE jobs
-          SET relay_http_status = ?, relay_model = ?, relay_endpoint = ?, relay_outcome = ?
+          SET relay_http_status = ?, relay_model = ?, relay_endpoint = ?, relay_outcome = ?,
+              relay_error_type = ?, relay_error_code = ?, relay_error_summary = ?
         WHERE job_id = ? AND job_type = 'generate'`,
     )
-      .bind(diag.http_status, diag.model, diag.endpoint, outcome, jobId)
+      .bind(diag.http_status, diag.model, diag.endpoint, outcome, errorType, errorCode, errorSummary, jobId)
       .run();
   } catch (persistErr) {
     const detail = persistErr instanceof Error ? persistErr.message : "error";
@@ -219,11 +320,15 @@ async function postResponses(
     body = {};
   }
   if (!res.ok) {
+    const classified = classifyRelayErrorBody(rawText, res.status);
     throw new ParamRelayError(PARAM_MODEL_UNAVAILABLE, {
       status: res.status,
       model,
       endpoint: RELAY_ENDPOINT_FORM,
       outcome: "http_error",
+      error_type: classified.error_type,
+      error_code: classified.error_code,
+      error_summary: classified.error_summary,
     });
   }
   const text = textOf(body);
@@ -337,7 +442,7 @@ export async function generateParamSkin(env: Env, input: LiveGenerateInput): Pro
     usage = ran.usage;
   } else {
     if (!input.prompt.trim()) {
-      throw new Error("请先描述一个你有权使用的角色，或选择一张图片。");
+      throw new Error("Describe a character you have the right to request, or choose a file.");
     }
     const ran = await designSpecFromPrompt(env, input.prompt);
     spec = ran.spec;

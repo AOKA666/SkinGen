@@ -613,7 +613,7 @@ async function runCompatibleGenerate(
   prompt: string,
 ): Promise<{ raw: Uint8Array; model_id: string; usage?: ImageUsage }> {
   const apiKey = compatibleApiKey(env);
-  if (!prompt.trim()) throw new Error("请先描述一个你有权使用的角色，或选择一张图片。");
+  if (!prompt.trim()) throw new Error("Describe a character you have the right to request, or choose a file.");
   const model = imageModel(env);
   const url = generationsUrl(imageBaseUrl(env));
   const body = buildCompatibleGenerationsBody(model, prompt);
@@ -661,7 +661,7 @@ async function runCompatibleEdit(
   image: { bytes: Uint8Array; type: string; filename?: string },
 ): Promise<{ raw: Uint8Array; model_id: string; usage?: ImageUsage }> {
   const apiKey = compatibleApiKey(env);
-  if (!prompt.trim()) throw new Error("请先描述一个你有权使用的角色，或选择一张图片。");
+  if (!prompt.trim()) throw new Error("Describe a character you have the right to request, or choose a file.");
   const model = imageModel(env);
   const url = editsUrl(imageBaseUrl(env));
   const encoded = encodeMultipart(buildCompatibleEditsFields(model, prompt, image));
@@ -853,7 +853,7 @@ async function runModel(
   modelId: WorkersAiImageModel,
 ): Promise<Uint8Array> {
   if (!hasWorkersAi(env) || !env.AI) throw new Error("model_unavailable");
-  if (!prompt.trim()) throw new Error("请先描述一个你有权使用的角色，或选择一张图片。");
+  if (!prompt.trim()) throw new Error("Describe a character you have the right to request, or choose a file.");
   const fields: Array<{ name: string; value: string | Uint8Array; filename?: string; type?: string }> = [
     { name: "prompt", value: prompt },
     { name: "width", value: String(OUT_SIZE) },

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Env } from "../worker/types.ts";
-import { PARAM_MODEL_UNAVAILABLE, generateParamSkin, persistRelayDiagnostics, relayDiagnosticsFromError, RELAY_ENDPOINT_FORM } from "../worker/generate-params.ts";
+import { PARAM_MODEL_UNAVAILABLE, generateParamSkin, persistRelayDiagnostics, relayDiagnosticsFromError, RELAY_ENDPOINT_FORM, classifyRelayErrorBody, sanitizeRelayErrorText } from "../worker/generate-params.ts";
 import { runLiveGenerateFollowThrough } from "../worker/generate-follow-through.ts";
 import { userFacingGenerateError } from "../worker/generate-live.ts";
 
@@ -42,7 +42,7 @@ function makeEnv() {
       }
       if (/UPDATE jobs[\s\S]*SET relay_http_status/.test(sql) || /UPDATE jobs SET model = \?/.test(sql)) {
         const isModelOnly = /UPDATE jobs SET model = \?/.test(sql);
-        const id = String(isModelOnly ? bind[1] : bind[4]);
+        const id = String(isModelOnly ? bind[1] : bind[bind.length - 1]);
         const row = jobs.get(id);
         if (!row) return { meta: { changes: 0 } };
         if (isModelOnly) {
@@ -54,6 +54,9 @@ function makeEnv() {
             relay_model: bind[1],
             relay_endpoint: bind[2],
             relay_outcome: bind[3],
+            relay_error_type: bind[4] ?? null,
+            relay_error_code: bind[5] ?? null,
+            relay_error_summary: bind[6] ?? null,
           });
         }
         return { meta: { changes: 1 } };
@@ -131,9 +134,35 @@ test("public error message stays guest-safe when a relay error is classified", (
     }),
   );
   // Use a real ParamRelayError via generate path below; this documents the public sentence.
-  assert.equal(PARAM_MODEL_UNAVAILABLE, "绑定的文本模型暂时无法设计这张皮肤。你仍可以使用预设或随机形象，也可以导入皮肤后自行编辑。");
+  assert.equal(PARAM_MODEL_UNAVAILABLE, "The bound text model could not design this skin. Presets and random still work.");
   void err;
 });
+
+test("sanitizeRelayErrorText strips secrets and caps length", () => {
+  assert.equal(sanitizeRelayErrorText("Bearer sk-abcdefghijklmnopqrstuvwxyz 401"), "[omitted] 401");
+  assert.equal(sanitizeRelayErrorText("user@example.com failed"), "[omitted] failed");
+  const long = "x".repeat(500);
+  assert.equal((sanitizeRelayErrorText(long) || "").length, 180);
+  assert.equal(sanitizeRelayErrorText("请求被拒绝"), "请求被拒绝");
+});
+
+test("classifyRelayErrorBody reads type and message without keeping the raw body", () => {
+  const classified = classifyRelayErrorBody(
+    JSON.stringify({ error: { type: "invalid_request_error", message: "请求被拒绝" } }),
+    400,
+  );
+  assert.equal(classified.error_type, "invalid_request_error");
+  assert.equal(classified.error_code, null);
+  assert.equal(classified.error_summary, "请求被拒绝");
+  assert.equal(classified.mentions_actor_header, false);
+  assert.equal(classified.mentions_model_unavailable, false);
+  const actorish = classifyRelayErrorBody(
+    JSON.stringify({ error: { type: "invalid_request_error", message: "missing x-openai-actor-authorization" } }),
+    400,
+  );
+  assert.equal(actorish.mentions_actor_header, true);
+});
+
 
 async function withFetch(fn: typeof fetch, run: () => Promise<void>) {
   const original = globalThis.fetch;
@@ -167,7 +196,9 @@ test("follow-through persists HTTP 502 on the job row without changing the publi
   assert.equal(row.relay_model, "gpt-6.1-sol");
   assert.equal(row.relay_endpoint, "POST /responses");
   assert.equal(row.relay_outcome, "http_error");
-  assert.equal(JSON.stringify(row).includes("Bad gateway"), false);
+  assert.equal(row.relay_error_summary, "Bad gateway");
+  assert.equal(row.error_message, PARAM_MODEL_UNAVAILABLE);
+  assert.equal(JSON.stringify(row).includes("Authorization"), false);
 });
 
 test("follow-through persists HTTP 401 and 404 as http_error with the same public sentence", async () => {
@@ -192,6 +223,35 @@ test("follow-through persists HTTP 401 and 404 as http_error with the same publi
     assert.equal(row.relay_endpoint, "POST /responses");
     assert.equal(row.error_message, PARAM_MODEL_UNAVAILABLE);
   }
+});
+
+test("follow-through persists sanitized invalid_request_error class without the raw body", async () => {
+  const { env, jobs } = makeEnv();
+  jobs.set(JOB, runningJob());
+  const raw = JSON.stringify({
+    error: { type: "invalid_request_error", message: "请求被拒绝", unused: "Bearer sk-abcdefghijklmnopqrstuvwxyz" },
+  });
+  await withFetch(async () => new Response(raw, { status: 400 }), async () => {
+    const result = await runLiveGenerateFollowThrough(env, {
+      jobId: JOB,
+      subjectId: SUBJECT,
+      ipHash: "ip-hash-diag",
+      chargeQuota: false,
+      periodStart: "2026-12-01T00:00:00.000Z",
+      input: { source: "text", prompt: "a red apple", model: "classic", jobId: JOB },
+    });
+    assert.equal(result.message, PARAM_MODEL_UNAVAILABLE);
+  });
+  const row = jobs.get(JOB)!;
+  assert.equal(row.relay_http_status, 400);
+  assert.equal(row.relay_outcome, "http_error");
+  assert.equal(row.relay_error_type, "invalid_request_error");
+  assert.equal(row.relay_error_code, null);
+  assert.equal(row.relay_error_summary, "请求被拒绝");
+  assert.equal(row.error_message, PARAM_MODEL_UNAVAILABLE);
+  const dumped = JSON.stringify(row);
+  assert.equal(dumped.includes("Bearer"), false);
+  assert.equal(dumped.includes("sk-abcdefghijklmnopqrstuvwxyz"), false);
 });
 
 test("a 200 with no output text is stored as empty, not as a secret body", async () => {
