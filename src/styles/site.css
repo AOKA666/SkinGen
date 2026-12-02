@@ -1416,3 +1416,64 @@ textarea { min-height: 140px; resize: vertical; }
   .first-tool > .wrap.workbench,
   .workbench { width: calc(100% - 24px); }
 }
+
+.param-design {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.param-design-lead {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text-muted, var(--text));
+  max-width: 46em;
+}
+.param-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.param-preset { font-size: 13px; }
+.param-design .param-json {
+  display: block;
+  width: 100%;
+  min-height: 140px;
+  margin: 6px 0 10px;
+  padding: 10px 12px;
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text);
+  background: var(--bg-elevated);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  resize: vertical;
+  white-space: pre;
+}
+.param-json-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+}
+.param-guides {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+}
+.param-error { color: var(--danger, #a13322); font-size: 14px; margin: 8px 0 0; }
+.param-debug-sheet { margin: 12px 0 0; }
+.param-debug-sheet img {
+  width: 256px;
+  height: 256px;
+  image-rendering: pixelated;
+  background:
+    linear-gradient(45deg, #d0d0d0 25%, transparent 25%) 0 0 / 16px 16px,
+    linear-gradient(45deg, transparent 75%, #d0d0d0 75%) 0 0 / 16px 16px,
+    linear-gradient(45deg, #d0d0d0 25%, transparent 25%) 8px 8px / 16px 16px,
+    linear-gradient(45deg, transparent 75%, #d0d0d0 75%) 8px 8px / 16px 16px,
+    #fff;
+  border: 1px solid var(--line-strong);
+}
+.param-debug-sheet figcaption { font-size: 13px; margin-top: 6px; max-width: 46em; }

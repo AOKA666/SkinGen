@@ -7,7 +7,7 @@ import {
   resizeNearest,
 } from "./image-codec";
 
-export type PackMethod = "uv" | "packed";
+export type PackMethod = "uv" | "packed" | "param";
 
 export type ConvertOptions = {
   /** Text path asks for a front-view character and must always be packed onto official islands. */

@@ -37,8 +37,10 @@ export interface LiveGenerateInput {
   subjectId?: string;
   /** Generate job id. Used to persist the raw model image (success and failure); not sent to the image API. */
   jobId?: string;
-  /** Test hook: runs after generated/<job_id>.png is written and before conversion. */
+  /** Test hook: runs after generated/<job_id>.png or .json is written and before assembly. */
   afterRawPersisted?: () => Promise<void>;
+  /** Pre-sanitized or raw parameter object. When set, skip the relay and assemble locally. */
+  spec?: unknown;
 }
 
 /** Token usage copied from a successful OpenAI Images response. Numeric fields only. */
@@ -58,6 +60,8 @@ export interface LiveGenerateResult {
   usage?: ImageUsage;
   /** True only when Flux ran after a transient OpenAI 5xx/timeout. */
   fallback?: boolean;
+  /** Arm model implied by the assembled spec (or the request model). */
+  skin_model?: "classic" | "slim";
 }
 
 /** Official Image API models for this preview pass. Do not use shutdown ids. */
@@ -922,105 +926,21 @@ export async function generateLiveSkin(env: Env, input: LiveGenerateInput): Prom
   const provider = selectImageProvider(env);
   if (provider === "none") throw new Error("model_unavailable");
 
-  // Compatible remix is still blocked: the documented edits API is a single
-  // photo/drawing `image` field, and a workshop UV atlas is a poor fit without
-  // inventing extra fields. Image uses POST /images/edits (multipart).
-  if (provider === "compatible" && input.source === "remix") {
+  // Remix stays blocked: the compatible contract has no documented remix method.
+  if (input.source === "remix") {
     throw new Error(IMAGE_REMIX_UNAVAILABLE);
   }
 
-  const refs: Array<{ bytes: Uint8Array; type: string; name: string }> = [];
-  let template64: RgbaImage | null = null;
-  let preparedImage: { bytes: Uint8Array; type: string } | null = null;
-
-  if (input.template) {
-    template64 = decodePng(input.template);
+  // Authorized parameter-JSON path. AI returns only sanitized params; the 64×64
+  // is painted in-Worker from official U.parts / U.rect / U.mask. Do not fall
+  // back to the retired "image model paints an unfolded atlas, then fold" path.
+  const { generateParamSkin } = await import("./generate-params");
+  const live = await generateParamSkin(env, input);
+  if (!live.skin_model && input.spec && typeof input.spec === "object" && input.spec !== null) {
+    const slim = (input.spec as { slim?: unknown }).slim === true;
+    return { ...live, skin_model: slim ? "slim" : "classic" };
   }
-  if (input.source === "image") {
-    if (!input.upload) throw new Error("Choose a supported image before you generate.");
-    preparedImage = await prepareReference(input.upload);
-  }
-  // Flux-only image/remix still send a UV template plus the user/workshop image.
-  if (provider !== "compatible") {
-    if (input.source === "remix") {
-      if (!input.remixSkin) throw new Error("A workshop look is required to remix.");
-      if (input.template) {
-        refs.push({ bytes: await loadTemplateImage(input.template, TEMPLATE_SIZE), type: "image/png", name: "uv-template.png" });
-      }
-      const decoded = decodePng(input.remixSkin);
-      const upscaled = resizeNearest(decoded, TEMPLATE_SIZE, TEMPLATE_SIZE);
-      refs.push({ bytes: encodePng(upscaled), type: "image/png", name: "remix-source.png" });
-    } else if (input.source === "image") {
-      if (input.template) {
-        refs.push({ bytes: await loadTemplateImage(input.template, TEMPLATE_SIZE), type: "image/png", name: "uv-template.png" });
-      }
-      refs.push({ ...preparedImage!, name: referenceFilename(preparedImage!.type) });
-    }
-  } else if (input.source === "image" && preparedImage) {
-    // Compatible edits: one user image only. Do not attach a UV template.
-    refs.push({ ...preparedImage, name: referenceFilename(preparedImage.type) });
-  }
-  // source=text sends JSON to /images/generations. source=image sends multipart to /images/edits.
-
-  let raw: Uint8Array;
-  let modelId: string;
-  let usage: ImageUsage | undefined;
-  let fallback = false;
-  let preferPack = input.source === "text" || (provider === "compatible" && input.source === "image");
-
-  if (provider === "compatible") {
-    try {
-      const ran = input.source === "image"
-        ? await runCompatibleEdit(env, buildCompatibleImagePrompt(input), preparedImage!)
-        : await runCompatibleGenerate(env, buildPrompt(input));
-      raw = ran.raw;
-      modelId = ran.model_id;
-      usage = ran.usage;
-      preferPack = true;
-    } catch (err) {
-      if (err instanceof CompatibleImageError && isTransientOpenAiFailure(err.status, err.message) && hasWorkersAi(env)) {
-        const prompt = input.source === "image" ? buildCompatibleImagePrompt(input) : buildPrompt(input);
-        const ran = await runPreferredModel(env, prompt, refs, true);
-        raw = ran.raw;
-        modelId = ran.model_id;
-        fallback = true;
-        preferPack = true;
-      } else if (err instanceof CompatibleImageError) {
-        throw compatiblePublicError(err);
-      } else {
-        throw err;
-      }
-    }
-  } else {
-    const ran = await runPreferredModel(env, buildPrompt(input), refs, input.source === "text");
-    raw = ran.raw;
-    modelId = ran.model_id;
-  }
-
-  const generated = await decodeGenerated(raw);
-  // Persist the raw model PNG on every live attempt (success and failure) so
-  // mid-ctrl can compare gateway paint quality with the accepted 64×64 skin.
-  // Never persist the user upload here.
-  await persistGeneratedModelOutput(env.BUCKET, input.jobId, generated);
-  if (input.afterRawPersisted) await input.afterRawPersisted();
-  // preferPack means packing a clearly single front-view figure is allowed as
-  // a last resort. convertModelImageToSkin must still accept a UV atlas, a
-  // slightly messy atlas, or a composed sheet that contains a UV region as
-  // method "uv", including when this flag is set.
-  try {
-    const converted = imageToSkin(generated, input.model, template64, { preferPack });
-    return {
-      png: converted.png,
-      method: converted.method,
-      model_id: modelId,
-      uv_score: converted.score,
-      usage,
-      fallback: fallback || undefined,
-    };
-  } catch (err) {
-    await persistFailedModelOutput(env.BUCKET, input.jobId, generated, err);
-    throw err;
-  }
+  return live;
 }
 
 /** Raw model output (not the user upload) on success and failure. Parallel to failed-generated/. */

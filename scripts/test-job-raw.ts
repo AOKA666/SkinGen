@@ -14,9 +14,14 @@ const JOB = "c8bc8308-0d47-4c44-9dbe-2cd96f2f676c";
 
 test("raw model keys are only generated/ or failed-generated/ for a UUID job id", () => {
   const keys = rawModelObjectKeys(JOB);
-  assert.deepEqual(keys, [`${GENERATED_PREFIX}${JOB}.png`, `${FAILED_GENERATED_PREFIX}${JOB}.png`]);
-  assert.equal(keys![0], `generated/${JOB}.png`);
-  assert.equal(keys![1], `failed-generated/${JOB}.png`);
+  assert.deepEqual(keys, [
+    `${GENERATED_PREFIX}${JOB}.json`,
+    `${GENERATED_PREFIX}${JOB}.png`,
+    `${FAILED_GENERATED_PREFIX}${JOB}.png`,
+  ]);
+  assert.equal(keys![0], `generated/${JOB}.json`);
+  assert.equal(keys![1], `generated/${JOB}.png`);
+  assert.equal(keys![2], `failed-generated/${JOB}.png`);
   for (const key of keys!) {
     assert.equal(isAllowedRawModelKey(key, JOB), true);
     assert.equal(keyLooksLikeUpload(key), false);
@@ -34,6 +39,7 @@ test("raw model keys reject non-UUID ids and never allow uploads/ or skins/", ()
   assert.equal(isAllowedRawModelKey(`uploads/${JOB}`, JOB), false);
   assert.equal(isAllowedRawModelKey(`uploads/someone/${JOB}`, JOB), false);
   assert.equal(isAllowedRawModelKey(`skins/${JOB}.png`, JOB), false);
+  assert.equal(isAllowedRawModelKey(`generated/${JOB}.json`, JOB), true);
   assert.equal(isAllowedRawModelKey(`generated/${JOB}-packed.png`, JOB), false);
   assert.equal(isAllowedRawModelKey(`failed-generated/${JOB}-packed.png`, JOB), false);
   assert.equal(keyLooksLikeUpload(`uploads/${JOB}`), true);
@@ -96,4 +102,26 @@ test("findRawModelObject falls back to failed-generated/ when generated/ is abse
   const found = await findRawModelObject(bucket, JOB);
   assert.ok(found);
   assert.equal(found.key, `failed-generated/${JOB}.png`);
+});
+
+test("findRawModelObject prefers generated parameter JSON over a leftover PNG", async () => {
+  const hits: string[] = [];
+  const bucket = {
+    async get(key: string) {
+      hits.push(key);
+      if (key.startsWith("uploads/") || key.startsWith("skins/")) throw new Error("must not read " + key);
+      if (key === `generated/${JOB}.json`) {
+        return { arrayBuffer: async () => new TextEncoder().encode('{"format":"skingen-param-v1"}').buffer };
+      }
+      if (key === `generated/${JOB}.png`) {
+        return { arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer };
+      }
+      return null;
+    },
+  } as unknown as R2Bucket;
+  const found = await findRawModelObject(bucket, JOB);
+  assert.ok(found);
+  assert.equal(found.key, `generated/${JOB}.json`);
+  assert.equal(hits.some((h) => h.includes("uploads/")), false);
+  assert.equal(hits.some((h) => h.includes("skins/")), false);
 });

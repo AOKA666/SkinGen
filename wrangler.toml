@@ -45,6 +45,8 @@ GOOGLE_REDIRECT_URI = "https://skingen-preview.yanweijie2781.workers.dev/api/aut
 # OpenAI-compatible image gateway (plain vars, not secrets). Do not put the API key here.
 IMAGE_BASE_URL = "https://zapi.deuo.top/v1"
 IMAGE_MODEL = "gpt-image-2"
+# Responses API model for the parameter-JSON generate path.
+IMAGE_PARAM_MODEL = "gpt-6.1-sol"
 # Preview-only Worker secret PREVIEW_UNLIMITED_GEN_EMAILS may be set on this
 # Worker (default empty: nobody is unlimited). Do not put an address here or
 # copy a filled value to production.

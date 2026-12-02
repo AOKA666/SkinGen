@@ -277,75 +277,72 @@ function toBase64(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("base64");
 }
 
-test("compatible source=image posts one-image multipart to /images/edits, not generations", async () => {
+test("compatible source=image posts to /responses for the same parameter schema, not /images/edits", async () => {
   const { generateLiveSkin } = await import("../worker/generate-live.ts");
   const upload = solidPng(32, 48, 200, 160, 120);
-  const modelPng = frontViewPng(128);
-  const seen: Array<{ url: string; contentType: string; body: Uint8Array }> = [];
+  const seen: Array<{ url: string; contentType: string; body: string }> = [];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
     const raw = init?.body;
-    let body = new Uint8Array();
-    if (raw instanceof Uint8Array) body = raw;
-    else if (raw instanceof ArrayBuffer) body = new Uint8Array(raw);
-    else if (typeof raw === "string") body = new TextEncoder().encode(raw);
+    const body = typeof raw === "string" ? raw : raw instanceof Uint8Array ? new TextDecoder().decode(raw) : "";
     const headers = init?.headers as Record<string, string> | undefined;
-    seen.push({ url, contentType: String(headers?.["Content-Type"] || headers?.["content-type"] || ""), body });
-    return new Response(JSON.stringify({ model: "gpt-image-2", data: [{ b64_json: toBase64(modelPng) }] }), {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    });
+    seen.push({ url: String(input), contentType: String(headers?.["Content-Type"] || headers?.["content-type"] || ""), body });
+    return new Response(JSON.stringify({ output_text: JSON.stringify({ slim: true, skin: "#f6d3bd", top: { style: "sailor", color: "#eef0f8", accent: "#1f4d9a", extra: "#c62d2d" }, bottom: { style: "skirt", color: "#1f4d9a" } }) }), { status: 200, headers: { "content-type": "application/json" } });
   }) as typeof fetch;
   try {
     const env = envOf({ OPENAI_API_KEY: "test-openai-key" });
     const result = await generateLiveSkin(env, { source: "image", prompt: "", model: "classic", upload });
     assert.equal(seen.length, 1);
-    assert.equal(seen[0].url, "https://zapi.deuo.top/v1/images/edits");
-    assert.match(seen[0].contentType, /^multipart\/form-data; boundary=/);
-    const text = new TextDecoder().decode(seen[0].body);
-    for (const name of ["model", "prompt", "size", "quality", "output_format", "image"]) {
-      assert.match(text, new RegExp(`name="${name}"`));
-    }
-    assert.match(text, /filename="reference.png"/);
-    assert.ok(text.includes("\r\n\r\ngpt-image-2\r\n"), "model field value");
-    assert.ok(text.includes("\r\n\r\nauto\r\n"), "size/quality auto");
-    assert.ok(text.includes("\r\n\r\npng\r\n"), "output_format png");
-    assert.doesNotMatch(text, /input_image_0/);
-    assert.doesNotMatch(text, /uv-template/);
-    assert.match(text, /official 64x64 UV layout/i);
-    assert.match(text, /unfolded game texture map/i);
-    assert.doesNotMatch(text, /front view only/i);
-    assert.doesNotMatch(text, /根据图片生成一个MC皮肤效果/);
-    assert.equal(result.model_id, "gpt-image-2");
-    assert.equal(result.fallback, undefined);
-    assert.equal(result.method, "packed");
+    assert.equal(seen[0].url, "https://zapi.deuo.top/v1/responses");
+    assert.match(seen[0].contentType, /application\/json/);
+    assert.doesNotMatch(seen[0].url, /images\/edits/);
+    assert.doesNotMatch(seen[0].url, /images\/generations/);
+    const payload = JSON.parse(seen[0].body) as { model: string; store: boolean; input: unknown };
+    assert.equal(payload.model, "gpt-6.1-sol");
+    assert.equal(payload.store, false);
+    assert.equal(result.method, "param");
+    assert.equal(result.skin_model, "slim");
     assert.ok(result.png.byteLength > 0);
+    assert.equal(result.fallback, undefined);
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
-test("compatible remix stays unavailable; text still uses /images/generations", async () => {
+
+test("compatible remix stays unavailable; text uses POST /responses", async () => {
   const { generateLiveSkin } = await import("../worker/generate-live.ts");
   const env = envOf({ OPENAI_API_KEY: "test-openai-key", AI: { run: async () => ({}) } });
   await assert.rejects(
     generateLiveSkin(env, { source: "remix", prompt: "a variation", model: "classic", remixSkin: new Uint8Array([1, 2, 3]) }),
     (err: unknown) => err instanceof Error && err.message === IMAGE_REMIX_UNAVAILABLE,
   );
-  const seen: string[] = [];
+  const seen: Array<{ url: string; body: string }> = [];
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    seen.push(String(input));
-    return new Response(JSON.stringify({ model: "gpt-image-2", data: [{ b64_json: toBase64(frontViewPng(128)) }] }), { status: 200 });
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const body = typeof init?.body === "string" ? init.body : "";
+    seen.push({ url: String(input), body });
+    return new Response(JSON.stringify({ output_text: JSON.stringify({ slim: false, skin: "#c98f66", top: { style: "jacket", color: "#7a4a2a", accent: "#e8dcc0" }, bottom: { style: "jeans", color: "#3a4a63" }, shoes: { style: "boot", color: "#3a2a1e" } }) }), { status: 200 });
   }) as typeof fetch;
   try {
-    await generateLiveSkin(env, { source: "text", prompt: "a red apple", model: "classic" });
-    assert.deepEqual(seen, ["https://zapi.deuo.top/v1/images/generations"]);
+    const result = await generateLiveSkin(env, { source: "text", prompt: "a red apple", model: "classic" });
+    assert.deepEqual(seen.map((s) => s.url), ["https://zapi.deuo.top/v1/responses"]);
+    const payload = JSON.parse(seen[0]!.body) as { model: string; store: boolean; input: string };
+    assert.equal(payload.model, "gpt-6.1-sol");
+    assert.equal(payload.store, false);
+    assert.equal(typeof payload.input, "string");
+    assert.match(payload.input, /只输出一个 JSON 对象/);
+    assert.doesNotMatch(payload.input, /unfolded game texture map/i);
+    const headers = undefined;
+    void headers;
+    assert.equal(result.method, "param");
+    assert.ok(result.png.byteLength > 0);
+    assert.equal(result.skin_model, "classic");
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
+
 
 
 import { mkdirSync, readFileSync } from "node:fs";
@@ -585,8 +582,8 @@ test("3030 flagged output maps to a stable message without the raw provider text
 });
 
 
-test("success-path raw model PNG is persisted under generated/<job_id>.png and not as an upload", async () => {
-  const { generateLiveSkin } = await import("../worker/generate-live.ts");
+test("success-path raw parameter JSON is persisted under generated/<job_id>.json and not as an upload", async () => {
+  const { generateLiveSkin, persistGeneratedModelOutput } = await import("../worker/generate-live.ts");
   const stored = new Map<string, Uint8Array>();
   const bucket = {
     put: async (key: string, data: Uint8Array) => {
@@ -596,24 +593,27 @@ test("success-path raw model PNG is persisted under generated/<job_id>.png and n
   const jobId = "12345678-aaaa-bbbb-cccc-ddddeeeeffff";
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (async () => {
-    return new Response(JSON.stringify({ model: "gpt-image-2", data: [{ b64_json: toBase64(frontViewPng(128)) }] }), { status: 200 });
+    return new Response(JSON.stringify({ output_text: JSON.stringify({ slim: false, skin: "#c98f66", top: { style: "jacket", color: "#7a4a2a", accent: "#e8dcc0" }, bottom: { style: "jeans", color: "#3a4a63" }, shoes: { style: "boot", color: "#3a2a1e" } }) }), { status: 200 });
   }) as typeof fetch;
   try {
     const env = envOf({ OPENAI_API_KEY: "test-openai-key", BUCKET: bucket });
     const result = await generateLiveSkin(env, { source: "text", prompt: "a red apple", model: "classic", jobId });
-    assert.equal(result.method, "packed");
-    assert.equal(stored.has(`${GENERATED_PREFIX}${jobId}.png`), true);
+    assert.equal(result.method, "param");
+    assert.equal(stored.has(`${GENERATED_PREFIX}${jobId}.json`), true);
+    assert.equal(stored.has(`${GENERATED_PREFIX}${jobId}.png`), false);
     assert.equal([...stored.keys()].some((k) => k.startsWith("uploads/")), false);
-    assert.equal([...stored.keys()].every((k) => k === `${GENERATED_PREFIX}${jobId}.png`), true);
-    const persisted = decodePng(stored.get(`${GENERATED_PREFIX}${jobId}.png`)!);
-    assert.equal(persisted.width, 128);
-    assert.equal(persisted.height, 128);
-    await persistGeneratedModelOutput(bucket, "not-a-job-id", persisted);
+    assert.equal([...stored.keys()].every((k) => k === `${GENERATED_PREFIX}${jobId}.json`), true);
+    const persisted = JSON.parse(new TextDecoder().decode(stored.get(`${GENERATED_PREFIX}${jobId}.json`)!)) as { format: string; spec: { slim: boolean } };
+    assert.equal(persisted.format, "skingen-param-v1");
+    assert.equal(persisted.spec.slim, false);
+    // Legacy PNG helper still refuses a non-UUID key.
+    await persistGeneratedModelOutput(bucket, "not-a-job-id", { width: 2, height: 2, data: new Uint8Array(16) });
     assert.equal(stored.has("generated/not-a-job-id.png"), false);
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
+
 
 test("live text and image atlas builders require hat-crown and full garment coverage", () => {
   const coverage = [
@@ -642,8 +642,9 @@ test("live text and image atlas builders require hat-crown and full garment cove
   assert.match(fluxImagePrompt, /Slim 3-pixel-wide sleeves/);
 });
 
-test("transient compatible failure falls back to Flux with the atlas prompt, not a front-view prompt", async () => {
+test("transient compatible Responses failure does not fall back to Flux or the retired atlas path", async () => {
   const { generateLiveSkin } = await import("../worker/generate-live.ts");
+  const { PARAM_MODEL_UNAVAILABLE } = await import("../worker/generate-params.ts");
   const captured: string[] = [];
   const env = envOf({
     OPENAI_API_KEY: "test-openai-key",
@@ -658,18 +659,13 @@ test("transient compatible failure falls back to Flux with the atlas prompt, not
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (async () => new Response(JSON.stringify({ error: { message: "Bad gateway" } }), { status: 502 })) as typeof fetch;
   try {
-    const result = await generateLiveSkin(env, { source: "text", prompt: "a red apple", model: "classic" });
-    assert.equal(result.fallback, true);
-    assert.ok(captured.length >= 1, "Workers AI Flux must be invoked");
-    const prompt = captured.join("\n");
-    assert.match(prompt, /official 64x64 UV layout/i);
-    assert.match(prompt, /unfolded game texture map/i);
-    assert.match(prompt, /head-top island \(8,0\)/);
-    assert.match(prompt, /Do not leave the crown as bare skin or hair/);
-    assert.match(prompt, /official hat overlay layer/);
-    assert.match(prompt, /not a single stripe or belt in place of a skirt/);
-    assert.doesNotMatch(prompt, /front view only/i);
+    await assert.rejects(
+      generateLiveSkin(env, { source: "text", prompt: "a red apple", model: "classic" }),
+      (err: unknown) => err instanceof Error && err.message === PARAM_MODEL_UNAVAILABLE,
+    );
+    assert.equal(captured.length, 0, "Workers AI Flux must not be invoked");
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
+

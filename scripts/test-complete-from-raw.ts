@@ -192,6 +192,14 @@ function makeEnv(opts?: { unlimitedEmails?: string }): {
         if (idx >= 0) rateEvents.splice(idx, 1);
         return { meta: { changes: 1 } };
       }
+      if (/UPDATE jobs SET model = \? WHERE job_id = \?/.test(sql)) {
+        const model = String(bind[0]);
+        const id = String(bind[1]);
+        const row = jobs.get(id);
+        if (!row) return { meta: { changes: 0 } };
+        jobs.set(id, { ...row, model });
+        return { meta: { changes: 1 } };
+      }
       throw new Error(`unhandled sql: ${sql}`);
     };
     return { first, all, run };
@@ -239,7 +247,7 @@ function baseJob(id: string, status: string, extra: Partial<JobRow> = {}): JobRo
   };
 }
 
-test("generated raw key is only generated/<uuid>.png", () => {
+test("generated raw key still names generated/<uuid>.png for leftover UV jobs", () => {
   assert.equal(generatedRawKey(JOB_RUNNING), `${GENERATED_PREFIX}${JOB_RUNNING}.png`);
   assert.equal(generatedRawKey("uploads/please-no"), null);
   assert.equal(generatedRawKey("not-a-uuid"), null);
@@ -266,7 +274,12 @@ test("loadGeneratedRawOnly reads only generated/ and never uploads/ or skins/", 
   assert.equal(gets.some((k) => k.includes("uploads/")), false);
   assert.equal(gets.some((k) => k.includes("skins/")), false);
   assert.equal(gets.some((k) => k.includes("failed-generated/")), false);
-  assert.deepEqual(gets, [`generated/${JOB_RUNNING}.png`]);
+  assert.equal(gets.includes(`generated/${JOB_RUNNING}.json`), true);
+  assert.equal(gets.includes(`generated/${JOB_RUNNING}.png`), true);
+  assert.deepEqual(gets.filter((k) => !k.includes("uploads/") && !k.includes("skins/") && !k.includes("failed-generated/")), [
+    `generated/${JOB_RUNNING}.json`,
+    `generated/${JOB_RUNNING}.png`,
+  ]);
 });
 
 test("running job with generated raw completes to succeeded as method uv on session/job-style call", async () => {
@@ -407,4 +420,29 @@ test("releaseGenerateHourSlotForJob deletes only one matching generate rate even
   assert.equal(rateEvents.some((e) => e.id === 2), false);
   assert.equal(rateEvents.some((e) => e.id === 1), true);
   assert.equal(rateEvents.some((e) => e.id === 3), true);
+});
+
+test("running job with generated parameter JSON completes as method param and does not convert a PNG atlas", async () => {
+  const { encodeParamRaw } = await import("../worker/generate-params.ts");
+  const { sanitize, PRESETS, render } = await import("../shared/param-skin/index.ts");
+  const { env, jobs, objects, gets, puts } = makeEnv();
+  const spec = sanitize(PRESETS[1]!.spec);
+  const raw = encodeParamRaw(spec);
+  jobs.set(JOB_RUNNING, baseJob(JOB_RUNNING, "running", { model: "classic" }));
+  objects.set(`generated/${JOB_RUNNING}.json`, raw);
+  const result = await completeGenerateFromRawIfNeeded(env, jobs.get(JOB_RUNNING)!, { ipHash: IP, unlimitedGen: false });
+  assert.equal(result.action, "succeeded");
+  assert.equal(result.method, "param");
+  const row = jobs.get(JOB_RUNNING)!;
+  assert.equal(row.job_status, "succeeded");
+  assert.equal(row.output_asset_key, `skins/${JOB_RUNNING}.png`);
+  assert.equal(row.conversion_method, "param");
+  const skin = objects.get(`skins/${JOB_RUNNING}.png`);
+  assert.ok(skin);
+  assert.ok(skin.byteLength > 0);
+  assert.deepEqual([...objects.get(`generated/${JOB_RUNNING}.json`)!], [...raw]);
+  assert.equal(gets.some((k) => k.includes("uploads/")), false);
+  assert.equal(puts.some((k) => k.startsWith("uploads/")), false);
+  assert.equal(objects.has(`generated/${JOB_RUNNING}.png`), false);
+  void render;
 });

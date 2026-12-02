@@ -11,7 +11,11 @@ export const RAW_JOB_ID_RE =
  */
 export function rawModelObjectKeys(jobId: string): string[] | null {
   if (!RAW_JOB_ID_RE.test(jobId)) return null;
-  return [`${GENERATED_PREFIX}${jobId}.png`, `${FAILED_GENERATED_PREFIX}${jobId}.png`];
+  return [
+    `${GENERATED_PREFIX}${jobId}.json`,
+    `${GENERATED_PREFIX}${jobId}.png`,
+    `${FAILED_GENERATED_PREFIX}${jobId}.png`,
+  ];
 }
 
 export function isAllowedRawModelKey(key: string, jobId: string): boolean {

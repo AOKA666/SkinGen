@@ -4,6 +4,7 @@ import { persistFailedModelOutput, userFacingGenerateError, GENERATED_PREFIX } f
 import { RAW_JOB_ID_RE, keyLooksLikeUpload } from "./job-raw";
 import { STALE_RUNNING_GENERATE_MESSAGE } from "./stale-generate";
 import { convertModelImageToSkin } from "./skin-uv";
+import { assembleSkinPng, looksLikeParamRaw, parseParamRaw } from "./generate-params";
 import { calendarMonthUtc, chargeSuccess } from "./session";
 import { emailMatchesPreviewUnlimitedAllowlist } from "./preview-unlimited";
 import { flag, type Env } from "./types";
@@ -41,10 +42,16 @@ export function isGenerateFollowThroughInFlight(jobId: string): boolean {
   return convertingJobs.has(jobId);
 }
 
-/** Only generated/<job_id>.png may be used as the conversion source. Never uploads/ or skins/. */
+/** Legacy PNG raw key for leftover UV-path jobs. Never uploads/ or skins/. */
 export function generatedRawKey(jobId: string): string | null {
   if (!RAW_JOB_ID_RE.test(jobId)) return null;
   return `${GENERATED_PREFIX}${jobId}.png`;
+}
+
+/** Preferred raw keys: parameter JSON first, then leftover model PNG. Never uploads/ or skins/. */
+export function generatedRawKeys(jobId: string): string[] | null {
+  if (!RAW_JOB_ID_RE.test(jobId)) return null;
+  return [`${GENERATED_PREFIX}${jobId}.json`, `${GENERATED_PREFIX}${jobId}.png`];
 }
 
 export function isEligibleToCompleteFromRaw(row: Record<string, unknown> | null | undefined): boolean {
@@ -64,14 +71,16 @@ export async function loadGeneratedRawOnly(
   bucket: R2Bucket | undefined,
   jobId: string,
 ): Promise<Uint8Array | null> {
-  const key = generatedRawKey(jobId);
-  if (!bucket || !key) return null;
-  if (keyLooksLikeUpload(key) || key.startsWith("uploads/") || key.startsWith("skins/") || key.startsWith("failed-generated/")) {
-    return null;
+  const keys = generatedRawKeys(jobId);
+  if (!bucket || !keys) return null;
+  for (const key of keys) {
+    if (keyLooksLikeUpload(key) || key.startsWith("uploads/") || key.startsWith("skins/") || key.startsWith("failed-generated/")) {
+      continue;
+    }
+    const obj = await bucket.get(key);
+    if (obj) return new Uint8Array(await obj.arrayBuffer());
   }
-  const obj = await bucket.get(key);
-  if (!obj) return null;
-  return new Uint8Array(await obj.arrayBuffer());
+  return null;
 }
 
 export function shouldChargeCompletedGenerate(
@@ -130,7 +139,7 @@ async function resolveUnlimitedAndIp(
 }
 
 /**
- * If this generate has no accepted skin and generated/<job_id>.png exists,
+ * If this generate has no accepted skin and generated/<job_id>.json or .png exists,
  * finish conversion with the current v47 gates, write skins/<job_id>.png,
  * set conversion_method, and mark succeeded. Does not overwrite the raw,
  * does not read uploads/, and does not recordRate.
@@ -157,17 +166,31 @@ export async function completeGenerateFromRawIfNeeded(
   const preferPack = preferPackForJob(row);
   let png: Uint8Array;
   let method: string;
+  let assembledModel: "classic" | "slim" | null = null;
   try {
-    const generated = decodePng(raw);
-    try {
-      const converted = convertModelImageToSkin(generated, model, null, { preferPack });
-      png = encodePng(converted.skin);
-      method = converted.method;
-    } catch (err) {
-      await persistFailedModelOutput(env.BUCKET, jobId, generated, err);
-      const message = userFacingGenerateError(err);
-      const failed = await markGenerateFailed(env, jobId, message);
-      return { action: "failed", row: failed || row, message };
+    if (looksLikeParamRaw(raw)) {
+      const spec = parseParamRaw(raw);
+      if (!spec) {
+        const message = "The stored parameter JSON could not be read.";
+        const failed = await markGenerateFailed(env, jobId, message);
+        return { action: "failed", row: failed || row, message };
+      }
+      const assembled = assembleSkinPng(spec);
+      png = assembled.png;
+      method = "param";
+      assembledModel = spec.slim ? "slim" : "classic";
+    } else {
+      const generated = decodePng(raw);
+      try {
+        const converted = convertModelImageToSkin(generated, model, null, { preferPack });
+        png = encodePng(converted.skin);
+        method = converted.method;
+      } catch (err) {
+        await persistFailedModelOutput(env.BUCKET, jobId, generated, err);
+        const message = userFacingGenerateError(err);
+        const failed = await markGenerateFailed(env, jobId, message);
+        return { action: "failed", row: failed || row, message };
+      }
     }
   } catch (err) {
     const message = userFacingGenerateError(err);
@@ -205,6 +228,9 @@ export async function completeGenerateFromRawIfNeeded(
     .bind(willCharge ? 1 : Number(row.entitlement_charged) ? 1 : 0, assetKey, method, now, jobId, STALE_RUNNING_GENERATE_MESSAGE)
     .run();
   const changes = updated?.meta && typeof updated.meta.changes === "number" ? updated.meta.changes : 0;
+  if (changes > 0 && assembledModel) {
+    await env.DB.prepare(`UPDATE jobs SET model = ? WHERE job_id = ? AND job_type = 'generate'`).bind(assembledModel, jobId).run();
+  }
   const saved =
     (await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>()) || row;
   if (changes === 0) {

@@ -1,0 +1,78 @@
+export const ENUM = {
+  hair: ["none", "short", "long", "bob", "spiky"] as const,
+  eyes: ["normal", "anime", "round"] as const,
+  mouth: ["smile", "flat", "open", "none"] as const,
+  hat: ["none", "cap", "beanie"] as const,
+  top: ["tshirt", "hoodie", "sailor", "jacket", "armor"] as const,
+  detail: ["plain", "stripes", "emblem"] as const,
+  bottom: ["jeans", "shorts", "skirt"] as const,
+  socks: ["none", "knee", "ankle"] as const,
+  shoes: ["sneaker", "boot", "loafer", "barefoot"] as const,
+  texture: ["none", "fine", "mid"] as const,
+};
+
+export type HairStyle = (typeof ENUM.hair)[number];
+export type EyesStyle = (typeof ENUM.eyes)[number];
+export type MouthStyle = (typeof ENUM.mouth)[number];
+export type HatStyle = (typeof ENUM.hat)[number];
+export type TopStyle = (typeof ENUM.top)[number];
+export type DetailStyle = (typeof ENUM.detail)[number];
+export type BottomStyle = (typeof ENUM.bottom)[number];
+export type SocksStyle = (typeof ENUM.socks)[number];
+export type ShoesStyle = (typeof ENUM.shoes)[number];
+export type TextureStyle = (typeof ENUM.texture)[number];
+
+export type SkinSpec = {
+  slim: boolean;
+  seed: number;
+  texture: TextureStyle;
+  skin: string;
+  hair: { style: HairStyle; color: string };
+  eyes: { style: EyesStyle; color: string };
+  mouth: MouthStyle;
+  blush: boolean;
+  glasses: boolean;
+  glassesColor: string;
+  hat: { style: HatStyle; color: string; color2: string };
+  top: { style: TopStyle; color: string; accent: string; detail: DetailStyle; extra: string };
+  bottom: { style: BottomStyle; color: string; accent: string };
+  socks: { style: SocksStyle; color: string; stripe: string };
+  shoes: { style: ShoesStyle; color: string };
+};
+
+export const DEFAULT_SPEC: SkinSpec = {
+  slim: false,
+  seed: 7,
+  texture: "fine",
+  skin: "#f1c7a5",
+  hair: { style: "short", color: "#4a3426" },
+  eyes: { style: "normal", color: "#3a6ea5" },
+  mouth: "smile",
+  blush: false,
+  glasses: false,
+  glassesColor: "#222a33",
+  hat: { style: "none", color: "#c62d2d", color2: "#ffffff" },
+  top: { style: "tshirt", color: "#3f7fd0", accent: "#ffffff", detail: "plain", extra: "#c62d2d" },
+  bottom: { style: "jeans", color: "#34425e", accent: "#4b3524" },
+  socks: { style: "none", color: "#f2f4fa", stripe: "#1f3a73" },
+  shoes: { style: "sneaker", color: "#2e2e36" },
+};
+
+export const TEX_AMP: Record<TextureStyle, number> = { none: 0, fine: 3, mid: 6 };
+
+export type MaskReport = {
+  stray: number;
+  partial: number;
+  baseHole: number;
+  colors: number;
+  cover: Record<string, number>;
+};
+
+export type RenderResult = {
+  pixels: Uint8ClampedArray;
+  width: 64;
+  height: 64;
+  rep: MaskReport;
+};
+
+export type Preset = { name: string; spec: Record<string, unknown> };

@@ -14,6 +14,7 @@ import {
 } from "../lib/workbench-store";
 import { formatElapsed, generatingCopyForElapsed } from "../lib/generating-progress";
 import { type PresetLook } from "../lib/presets";
+import { ParamDesignPanel } from "../components/ParamDesignPanel";
 import type { Job, SkinModel } from "@contracts/types";
 import { HomeLower } from "./HomeLower";
 
@@ -183,7 +184,8 @@ export default function Home() {
       const blob = await file.blob();
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = "skingen-model-output.png";
+      const ct = file.headers.get("content-type") || "";
+      a.download = ct.includes("json") ? "skingen-params.json" : "skingen-model-output.png";
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -304,6 +306,20 @@ export default function Home() {
                 </div>
                 <p className="upload-hint">Upload a photo or drawing you have the right to use.</p>
               </form>
+              <ParamDesignPanel
+                busy={busy}
+                onApply={({ worn, name, spec }) => {
+                  const url = URL.createObjectURL(worn);
+                  setSkinUrl(url);
+                  setSkinName(name);
+                  setModel(spec.slim ? "slim" : "classic");
+                  setDirty(false);
+                  setJob(null);
+                  setSpinning(true);
+                  setErrorText("");
+                  setPhase("result");
+                }}
+              />
             </div>
             <div className="bench-right">
               <div className={stageClass}>
@@ -351,7 +367,7 @@ export default function Home() {
                     )}
                     {canDownloadRaw && (
                       <button type="button" className="btn" onClick={() => void downloadRaw()}>
-                        Download model PNG
+                        Download raw output
                       </button>
                     )}
                   </span>
@@ -489,7 +505,7 @@ function renderBanner(
           </button>
           {actions.onDownloadRaw && (
             <button type="button" className="btn" onClick={actions.onDownloadRaw}>
-              Download model PNG
+              Download raw output
             </button>
           )}
           <Link className="btn" to="/contact">

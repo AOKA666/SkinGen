@@ -1,0 +1,70 @@
+import { ENUM } from "./types";
+
+/** AI is a Minecraft skin designer; output only one JSON object; no explanation; no code fence. */
+export function buildPrompt(t: string): string {
+  return `你是 Minecraft 皮肤设计师。根据用户描述，只输出一个 JSON 对象，不要解释，不要代码块。
+字段与可选值：
+slim: true 或 false（纤细手臂，女性角色常用）
+skin: "#rrggbb" 肤色
+hair: {style: ${ENUM.hair.join("|")}, color: "#rrggbb"}
+eyes: {style: ${ENUM.eyes.join("|")}, color: "#rrggbb"}
+mouth: ${ENUM.mouth.join("|")}
+blush: true 或 false
+glasses: true 或 false, glassesColor: "#rrggbb"
+hat: {style: ${ENUM.hat.join("|")}, color: "#rrggbb", color2: "#rrggbb"}
+top: {style: ${ENUM.top.join("|")}, color: "#rrggbb", accent: "#rrggbb", detail: ${ENUM.detail.join("|")}, extra: "#rrggbb"}（extra 是水手服领结或图标的颜色）
+bottom: {style: ${ENUM.bottom.join("|")}, color: "#rrggbb", accent: "#rrggbb"}（accent 用于腰带或裙摆边）
+socks: {style: ${ENUM.socks.join("|")}, color: "#rrggbb", stripe: "#rrggbb"}
+shoes: {style: ${ENUM.shoes.join("|")}, color: "#rrggbb"}
+配色要协调，上衣、下装、鞋之间保持明暗对比。
+用户描述：${t}`;
+}
+
+export const IMAGE_PARAM_PROMPT =
+  "Look at the attached reference image and describe the character as a Minecraft skin using only one JSON object with the same fields and allowed values as a text design. Do not explain and do not use a code fence. Infer slim, skin color, hair, eyes, mouth, clothing, and shoes from what is visible. If something is not visible, use a sensible default that matches the look.";
+
+export function extractJsonObject(text: string): unknown {
+  const s = String(text || "");
+  const a = s.indexOf("{");
+  const b = s.lastIndexOf("}");
+  if (a < 0 || b < a) throw new Error("The model did not return a JSON object.");
+  return JSON.parse(s.slice(a, b + 1));
+}
+
+/** Parse Responses API output_text, output[].content[].text, or chat choices fallback. */
+export function textOf(body: unknown): string {
+  if (!body || typeof body !== "object") return "";
+  const j = body as Record<string, unknown>;
+  if (typeof j.output_text === "string" && j.output_text.trim()) return j.output_text;
+  if (Array.isArray(j.output)) {
+    const parts: string[] = [];
+    for (const item of j.output) {
+      if (!item || typeof item !== "object") continue;
+      const content = (item as { content?: unknown }).content;
+      if (typeof content === "string") parts.push(content);
+      if (Array.isArray(content)) {
+        for (const c of content) {
+          if (!c || typeof c !== "object") continue;
+          const rec = c as Record<string, unknown>;
+          if (typeof rec.text === "string") parts.push(rec.text);
+        }
+      }
+    }
+    if (parts.join("").trim()) return parts.join("");
+  }
+  const choices = j.choices;
+  if (Array.isArray(choices) && choices[0] && typeof choices[0] === "object") {
+    const msg = (choices[0] as { message?: { content?: unknown }; text?: unknown }).message;
+    const content = msg && typeof msg === "object" ? msg.content : undefined;
+    if (typeof content === "string") return content;
+    if (Array.isArray(content)) {
+      return content
+        .map((c) => (c && typeof c === "object" && typeof (c as { text?: unknown }).text === "string" ? (c as { text: string }).text : ""))
+        .join("");
+    }
+    const text = (choices[0] as { text?: unknown }).text;
+    if (typeof text === "string") return text;
+  }
+  if (typeof j.text === "string") return j.text;
+  return "";
+}

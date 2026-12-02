@@ -524,11 +524,14 @@ async function jobRawGet(request: Request, env: Env, jobId: string): Promise<Res
   if (!found) {
     return apiError(404, "not_found", "No model output is available for this job.");
   }
+  const isJson = found.key.endsWith(".json");
   return new Response(found.bytes, {
     headers: {
-      "content-type": "image/png",
+      "content-type": isJson ? "application/json" : "image/png",
       "cache-control": "private, max-age=60",
-      "content-disposition": `attachment; filename="skingen-model-${jobId}.png"`,
+      "content-disposition": isJson
+        ? `attachment; filename="skingen-params-${jobId}.json"`
+        : `attachment; filename="skingen-model-${jobId}.png"`,
     },
   });
 }

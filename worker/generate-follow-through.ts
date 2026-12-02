@@ -59,6 +59,9 @@ export async function runLiveGenerateFollowThrough(
         .bind(chargeQuota ? 1 : 0, assetKey, live.method, done, jobId)
         .run();
       const changes = updated?.meta && typeof updated.meta.changes === "number" ? updated.meta.changes : 0;
+      if (changes > 0 && live.skin_model) {
+        await env.DB.prepare(`UPDATE jobs SET model = ? WHERE job_id = ? AND job_type = 'generate'`).bind(live.skin_model, jobId).run();
+      }
       if (chargeQuota && changes > 0) {
         await chargeSuccess(env, subjectId, ipHash, periodStart, done);
       }

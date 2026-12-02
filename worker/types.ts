@@ -17,8 +17,10 @@ export interface Env {
   OPENAI_API_KEY?: string;
   /** OpenAI-compatible gateway base, default https://zapi.deuo.top/v1. Plain var, not a secret. */
   IMAGE_BASE_URL?: string;
-  /** Compatible image model id, default gpt-image-2. Plain var, not a secret. */
+  /** Compatible image model id, default gpt-image-2. Plain var, not a secret. Legacy image path only. */
   IMAGE_MODEL?: string;
+  /** Responses API model for parameter JSON, default gpt-6.1-sol. Plain var, not a secret. */
+  IMAGE_PARAM_MODEL?: string;
   GA4_MEASUREMENT_ID?: string;
   TURNSTILE_SITE_KEY?: string;
   PAYMENTS_CLOSED?: string;
