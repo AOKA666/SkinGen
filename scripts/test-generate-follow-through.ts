@@ -101,6 +101,19 @@ function makeEnv(): {
         rateEvents.push({ ip: bind[0], subject: bind[1], kind: bind[2] });
         return { meta: { changes: 1 } };
       }
+      if (/UPDATE jobs[\s\S]*SET relay_http_status/.test(sql)) {
+        const id = String(bind[4]);
+        const row = jobs.get(id);
+        if (!row) return { meta: { changes: 0 } };
+        jobs.set(id, {
+          ...row,
+          relay_http_status: bind[0],
+          relay_model: bind[1],
+          relay_endpoint: bind[2],
+          relay_outcome: bind[3],
+        });
+        return { meta: { changes: 1 } };
+      }
       return { meta: { changes: 0 } };
     };
     return {

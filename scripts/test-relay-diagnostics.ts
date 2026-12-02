@@ -1,0 +1,319 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { Env } from "../worker/types.ts";
+import { PARAM_MODEL_UNAVAILABLE, generateParamSkin, persistRelayDiagnostics, relayDiagnosticsFromError, RELAY_ENDPOINT_FORM } from "../worker/generate-params.ts";
+import { runLiveGenerateFollowThrough } from "../worker/generate-follow-through.ts";
+import { userFacingGenerateError } from "../worker/generate-live.ts";
+
+const JOB = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const SUBJECT = "subject-relay-diag-fixture";
+
+function makeEnv() {
+  const jobs = new Map<string, Record<string, unknown>>();
+  function exec(sql: string, bind: unknown[]) {
+    const first = async () => (sql.includes("SELECT * FROM jobs WHERE job_id") ? jobs.get(String(bind[0])) ?? null : null);
+    const run = async () => {
+      if (/UPDATE jobs[\s\S]*SET job_status = 'succeeded'/.test(sql)) {
+        const id = String(bind[4]);
+        const row = jobs.get(id);
+        if (!row || row.job_status !== "running") return { meta: { changes: 0 } };
+        jobs.set(id, {
+          ...row,
+          job_status: "succeeded",
+          entitlement_charged: bind[0],
+          output_asset_key: bind[1],
+          conversion_method: bind[2],
+          updated_at: bind[3],
+        });
+        return { meta: { changes: 1 } };
+      }
+      if (/UPDATE jobs[\s\S]*SET job_status = 'failed'/.test(sql)) {
+        const id = String(bind[2]);
+        const row = jobs.get(id);
+        if (!row) return { meta: { changes: 0 } };
+        jobs.set(id, {
+          ...row,
+          job_status: "failed",
+          error_code: "job_failed",
+          error_message: bind[0],
+          updated_at: bind[1],
+        });
+        return { meta: { changes: 1 } };
+      }
+      if (/UPDATE jobs[\s\S]*SET relay_http_status/.test(sql) || /UPDATE jobs SET model = \?/.test(sql)) {
+        const isModelOnly = /UPDATE jobs SET model = \?/.test(sql);
+        const id = String(isModelOnly ? bind[1] : bind[4]);
+        const row = jobs.get(id);
+        if (!row) return { meta: { changes: 0 } };
+        if (isModelOnly) {
+          jobs.set(id, { ...row, model: bind[0] });
+        } else {
+          jobs.set(id, {
+            ...row,
+            relay_http_status: bind[0],
+            relay_model: bind[1],
+            relay_endpoint: bind[2],
+            relay_outcome: bind[3],
+          });
+        }
+        return { meta: { changes: 1 } };
+      }
+      if (/UPDATE entitlements|INSERT INTO ip_quota|INSERT INTO rate_events/.test(sql)) {
+        return { meta: { changes: 1 } };
+      }
+      return { meta: { changes: 0 } };
+    };
+    return { first, run, all: async () => ({ results: [] }) };
+  }
+  const bucket = {
+    async put() {
+      return;
+    },
+  };
+  const env = {
+    OPENAI_API_KEY: "test-openai-key",
+    IMAGE_BASE_URL: "https://zapi.deuo.top/v1",
+    IMAGE_PARAM_MODEL: "gpt-6.1-sol",
+    BUCKET: bucket as unknown as Env["BUCKET"],
+    DB: {
+      prepare(sql: string) {
+        return {
+          bind(...args: unknown[]) {
+            return exec(sql, args);
+          },
+        };
+      },
+    },
+  } as unknown as Env;
+  return { env, jobs };
+}
+
+function runningJob() {
+  return {
+    job_id: JOB,
+    subject_id: SUBJECT,
+    job_type: "generate",
+    job_status: "running",
+    source: "text",
+    model: "classic",
+    entitlement_charged: 0,
+    created_at: "2026-12-02T09:00:00.000Z",
+    updated_at: "2026-12-02T09:00:00.000Z",
+  };
+}
+
+test("persistRelayDiagnostics writes status, model, and endpoint form only", async () => {
+  const { env, jobs } = makeEnv();
+  jobs.set(JOB, runningJob());
+  await persistRelayDiagnostics(env, JOB, {
+    http_status: 404,
+    model: "gpt-6.1-sol",
+    endpoint: RELAY_ENDPOINT_FORM,
+    outcome: "http_error",
+  });
+  const row = jobs.get(JOB)!;
+  assert.equal(row.relay_http_status, 404);
+  assert.equal(row.relay_model, "gpt-6.1-sol");
+  assert.equal(row.relay_endpoint, "POST /responses");
+  assert.equal(row.relay_outcome, "http_error");
+  assert.equal("authorization" in row, false);
+  assert.equal(JSON.stringify(row).includes("test-openai-key"), false);
+});
+
+test("public error message stays guest-safe when a relay error is classified", () => {
+  const err = relayDiagnosticsFromError(
+    Object.assign(new Error(PARAM_MODEL_UNAVAILABLE), {
+      name: "ParamRelayError",
+      status: 401,
+      model: "gpt-6.1-sol",
+      endpoint: "POST /responses",
+      outcome: "http_error",
+    }),
+  );
+  // Use a real ParamRelayError via generate path below; this documents the public sentence.
+  assert.equal(PARAM_MODEL_UNAVAILABLE, "The bound text model could not design this skin. Presets, random, and JSON edit still work.");
+  void err;
+});
+
+async function withFetch(fn: typeof fetch, run: () => Promise<void>) {
+  const original = globalThis.fetch;
+  globalThis.fetch = fn;
+  try {
+    await run();
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+
+test("follow-through persists HTTP 502 on the job row without changing the public error", async () => {
+  const { env, jobs } = makeEnv();
+  jobs.set(JOB, runningJob());
+  await withFetch(async () => new Response(JSON.stringify({ error: { message: "Bad gateway" } }), { status: 502 }), async () => {
+    const result = await runLiveGenerateFollowThrough(env, {
+      jobId: JOB,
+      subjectId: SUBJECT,
+      ipHash: "ip-hash-diag",
+      chargeQuota: false,
+      periodStart: "2026-12-01T00:00:00.000Z",
+      input: { source: "text", prompt: "a red apple", model: "classic", jobId: JOB, subjectId: SUBJECT },
+    });
+    assert.equal(result.action, "failed");
+    assert.equal(result.message, PARAM_MODEL_UNAVAILABLE);
+  });
+  const row = jobs.get(JOB)!;
+  assert.equal(row.job_status, "failed");
+  assert.equal(row.error_message, PARAM_MODEL_UNAVAILABLE);
+  assert.equal(row.relay_http_status, 502);
+  assert.equal(row.relay_model, "gpt-6.1-sol");
+  assert.equal(row.relay_endpoint, "POST /responses");
+  assert.equal(row.relay_outcome, "http_error");
+  assert.equal(JSON.stringify(row).includes("Bad gateway"), false);
+});
+
+test("follow-through persists HTTP 401 and 404 as http_error with the same public sentence", async () => {
+  for (const status of [401, 404, 400]) {
+    const { env, jobs } = makeEnv();
+    jobs.set(JOB, runningJob());
+    await withFetch(async () => new Response(JSON.stringify({ error: { message: "ignored" } }), { status }), async () => {
+      const result = await runLiveGenerateFollowThrough(env, {
+        jobId: JOB,
+        subjectId: SUBJECT,
+        ipHash: "ip-hash-diag",
+        chargeQuota: false,
+        periodStart: "2026-12-01T00:00:00.000Z",
+        input: { source: "text", prompt: "a red apple", model: "classic", jobId: JOB },
+      });
+      assert.equal(result.message, PARAM_MODEL_UNAVAILABLE);
+    });
+    const row = jobs.get(JOB)!;
+    assert.equal(row.relay_http_status, status, String(status));
+    assert.equal(row.relay_outcome, "http_error");
+    assert.equal(row.relay_model, "gpt-6.1-sol");
+    assert.equal(row.relay_endpoint, "POST /responses");
+    assert.equal(row.error_message, PARAM_MODEL_UNAVAILABLE);
+  }
+});
+
+test("a 200 with no output text is stored as empty, not as a secret body", async () => {
+  const { env, jobs } = makeEnv();
+  jobs.set(JOB, runningJob());
+  await withFetch(async () => new Response(JSON.stringify({ output_text: "   " }), { status: 200 }), async () => {
+    await runLiveGenerateFollowThrough(env, {
+      jobId: JOB,
+      subjectId: SUBJECT,
+      ipHash: "ip-hash-diag",
+      chargeQuota: false,
+      periodStart: "2026-12-01T00:00:00.000Z",
+      input: { source: "text", prompt: "a red apple", model: "classic", jobId: JOB },
+    });
+  });
+  const row = jobs.get(JOB)!;
+  assert.equal(row.relay_http_status, 200);
+  assert.equal(row.relay_outcome, "empty");
+  assert.equal(row.error_message, PARAM_MODEL_UNAVAILABLE);
+});
+
+test("a 200 with non-JSON prose is stored as unparseable", async () => {
+  const { env, jobs } = makeEnv();
+  jobs.set(JOB, runningJob());
+  await withFetch(async () => new Response("not-json sorry", { status: 200 }), async () => {
+    await runLiveGenerateFollowThrough(env, {
+      jobId: JOB,
+      subjectId: SUBJECT,
+      ipHash: "ip-hash-diag",
+      chargeQuota: false,
+      periodStart: "2026-12-01T00:00:00.000Z",
+      input: { source: "text", prompt: "a red apple", model: "classic", jobId: JOB },
+    });
+  });
+  const row = jobs.get(JOB)!;
+  assert.equal(row.relay_http_status, 200);
+  assert.equal(row.relay_outcome, "unparseable");
+});
+
+test("an aborted Responses call is stored as timeout with a null HTTP status", async () => {
+  const { env, jobs } = makeEnv();
+  jobs.set(JOB, runningJob());
+  await withFetch(async () => {
+    const err = new Error("The operation was aborted");
+    err.name = "AbortError";
+    throw err;
+  }, async () => {
+    await runLiveGenerateFollowThrough(env, {
+      jobId: JOB,
+      subjectId: SUBJECT,
+      ipHash: "ip-hash-diag",
+      chargeQuota: false,
+      periodStart: "2026-12-01T00:00:00.000Z",
+      input: { source: "text", prompt: "a red apple", model: "classic", jobId: JOB },
+    });
+  });
+  const row = jobs.get(JOB)!;
+  assert.equal(row.relay_http_status, null);
+  assert.equal(row.relay_outcome, "timeout");
+  assert.equal(row.relay_model, "gpt-6.1-sol");
+  assert.equal(row.relay_endpoint, "POST /responses");
+  assert.equal(row.error_message, PARAM_MODEL_UNAVAILABLE);
+});
+
+test("a successful Responses JSON persists outcome ok and status 200", async () => {
+  const { env, jobs } = makeEnv();
+  jobs.set(JOB, runningJob());
+  const objects: string[] = [];
+  (env.BUCKET as { put: (key: string) => Promise<void> }).put = async (key: string) => {
+    objects.push(key);
+  };
+  await withFetch(async () => {
+    return new Response(
+      JSON.stringify({
+        output_text: JSON.stringify({
+          slim: false,
+          skin: "#c98f66",
+          top: { style: "jacket", color: "#7a4a2a", accent: "#e8dcc0" },
+          bottom: { style: "jeans", color: "#3a4a63" },
+          shoes: { style: "boot", color: "#3a2a1e" },
+        }),
+      }),
+      { status: 200 },
+    );
+  }, async () => {
+    const result = await runLiveGenerateFollowThrough(env, {
+      jobId: JOB,
+      subjectId: SUBJECT,
+      ipHash: "ip-hash-diag",
+      chargeQuota: false,
+      periodStart: "2026-12-01T00:00:00.000Z",
+      input: { source: "text", prompt: "a red apple", model: "classic", jobId: JOB },
+    });
+    assert.equal(result.action, "succeeded");
+    assert.equal(result.method, "param");
+  });
+  const row = jobs.get(JOB)!;
+  assert.equal(row.job_status, "succeeded");
+  assert.equal(row.relay_http_status, 200);
+  assert.equal(row.relay_outcome, "ok");
+  assert.equal(row.relay_model, "gpt-6.1-sol");
+  assert.equal(row.relay_endpoint, "POST /responses");
+  assert.equal(row.error_message, undefined);
+});
+
+test("generateParamSkin 404 throws a classified error without leaking the key", async () => {
+  const { env } = makeEnv();
+  await withFetch(async (input) => {
+    assert.equal(String(input), "https://zapi.deuo.top/v1/responses");
+    return new Response("{}", { status: 404 });
+  }, async () => {
+    await assert.rejects(
+      generateParamSkin(env, { source: "text", prompt: "a red apple", model: "classic" }),
+      (err: unknown) => {
+        assert.equal(userFacingGenerateError(err), PARAM_MODEL_UNAVAILABLE);
+        const diag = relayDiagnosticsFromError(err);
+        assert.equal(diag?.http_status, 404);
+        assert.equal(diag?.outcome, "http_error");
+        assert.equal(diag?.endpoint, "POST /responses");
+        assert.equal(JSON.stringify(err).includes("test-openai-key"), false);
+        return true;
+      },
+    );
+  });
+});

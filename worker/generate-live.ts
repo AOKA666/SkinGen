@@ -62,6 +62,13 @@ export interface LiveGenerateResult {
   fallback?: boolean;
   /** Arm model implied by the assembled spec (or the request model). */
   skin_model?: "classic" | "slim";
+  /** Bound-relay diagnostics when a Responses call ran. Never includes secrets or bodies. */
+  relay?: {
+    http_status: number | null;
+    model: string;
+    endpoint: string;
+    outcome: string;
+  };
 }
 
 /** Official Image API models for this preview pass. Do not use shutdown ids. */

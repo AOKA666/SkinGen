@@ -170,6 +170,14 @@ export interface Job {
   entitlement_charged: boolean;
   error_code: ErrorCode | null;
   error_message: string | null;
+  /** Bound-relay HTTP status when a Responses call was made. Null on timeout/network or when no call ran. */
+  relay_http_status?: number | null;
+  /** Model id sent to the bound relay (name only). Never a secret. */
+  relay_model?: string | null;
+  /** Endpoint form such as `POST /responses`. Never a URL with credentials. */
+  relay_endpoint?: string | null;
+  /** Short class: ok, http_error, timeout, network, empty, unparseable. Not a response body. */
+  relay_outcome?: string | null;
   created_at: string;
   updated_at: string;
   expires_at: string | null;

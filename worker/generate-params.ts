@@ -110,16 +110,69 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
+export const RELAY_ENDPOINT_FORM = "POST /responses";
+
+export type RelayOutcome = "ok" | "http_error" | "timeout" | "network" | "empty" | "unparseable";
+
+export type RelayDiagnostics = {
+  http_status: number | null;
+  model: string;
+  endpoint: string;
+  outcome: RelayOutcome;
+};
+
 export class ParamRelayError extends Error {
   status?: number;
   model: string;
   endpoint: string;
-  constructor(message: string, opts: { status?: number; model: string; endpoint: string }) {
+  outcome: RelayOutcome;
+  constructor(message: string, opts: { status?: number; model: string; endpoint: string; outcome: RelayOutcome }) {
     super(message);
     this.name = "ParamRelayError";
     this.status = opts.status;
     this.model = opts.model;
     this.endpoint = opts.endpoint;
+    this.outcome = opts.outcome;
+  }
+}
+
+export function relayDiagnosticsFromError(err: unknown, fallbackModel?: string): RelayDiagnostics | null {
+  if (err instanceof ParamRelayError) {
+    return {
+      http_status: typeof err.status === "number" ? err.status : null,
+      model: err.model,
+      endpoint: err.endpoint || RELAY_ENDPOINT_FORM,
+      outcome: err.outcome,
+    };
+  }
+  return fallbackModel
+    ? { http_status: null, model: fallbackModel, endpoint: RELAY_ENDPOINT_FORM, outcome: "network" }
+    : null;
+}
+
+export async function persistRelayDiagnostics(
+  env: Pick<Env, "DB">,
+  jobId: string,
+  diag: { http_status: number | null; model: string; endpoint: string; outcome: string } | null | undefined,
+): Promise<void> {
+  if (!env.DB || !jobId || !diag) return;
+  const allowed: RelayOutcome[] = ["ok", "http_error", "timeout", "network", "empty", "unparseable"];
+  const outcome: RelayOutcome = allowed.includes(diag.outcome as RelayOutcome) ? (diag.outcome as RelayOutcome) : "network";
+  try {
+    await env.DB.prepare(
+      `UPDATE jobs
+          SET relay_http_status = ?, relay_model = ?, relay_endpoint = ?, relay_outcome = ?
+        WHERE job_id = ? AND job_type = 'generate'`,
+    )
+      .bind(diag.http_status, diag.model, diag.endpoint, outcome, jobId)
+      .run();
+  } catch (persistErr) {
+    const detail = persistErr instanceof Error ? persistErr.message : "error";
+    if (/secret|api[_-]?key|bearer|token|password|authorization/i.test(detail)) {
+      console.error("relay diagnostics persist failed");
+    } else {
+      console.error("relay diagnostics persist failed", detail);
+    }
   }
 }
 
@@ -144,15 +197,24 @@ async function postResponses(
       body: JSON.stringify({ model, input, store: false }),
       signal: ctrl.signal,
     });
-  } catch {
+  } catch (err) {
     clearTimeout(timer);
-    throw new ParamRelayError(PARAM_MODEL_UNAVAILABLE, { model, endpoint: "/responses" });
+    const aborted =
+      (err instanceof Error && (err.name === "AbortError" || /aborted|timed out|timeout/i.test(err.message))) ||
+      (typeof err === "object" && err !== null && (err as { name?: string }).name === "AbortError");
+    throw new ParamRelayError(PARAM_MODEL_UNAVAILABLE, {
+      model,
+      endpoint: RELAY_ENDPOINT_FORM,
+      outcome: aborted ? "timeout" : "network",
+    });
   }
   clearTimeout(timer);
   const rawText = await res.text();
   let body: unknown = {};
+  let parsed = false;
   try {
     body = rawText ? JSON.parse(rawText) : {};
+    parsed = Boolean(rawText);
   } catch {
     body = {};
   }
@@ -160,12 +222,18 @@ async function postResponses(
     throw new ParamRelayError(PARAM_MODEL_UNAVAILABLE, {
       status: res.status,
       model,
-      endpoint: "/responses",
+      endpoint: RELAY_ENDPOINT_FORM,
+      outcome: "http_error",
     });
   }
   const text = textOf(body);
   if (!text.trim()) {
-    throw new ParamRelayError(PARAM_MODEL_UNAVAILABLE, { status: res.status, model, endpoint: "/responses" });
+    throw new ParamRelayError(PARAM_MODEL_UNAVAILABLE, {
+      status: res.status,
+      model,
+      endpoint: RELAY_ENDPOINT_FORM,
+      outcome: parsed || !rawText.trim() ? "empty" : "unparseable",
+    });
   }
   const usedModel = typeof (body as { model?: unknown }).model === "string" ? String((body as { model: string }).model) : model;
   return { text, model_id: usedModel, usage: extractUsage(body) };
@@ -173,8 +241,17 @@ async function postResponses(
 
 export async function designSpecFromPrompt(env: Env, prompt: string): Promise<{ spec: SkinSpec; model_id: string; usage?: ImageUsage }> {
   const ran = await postResponses(env, buildPrompt(prompt));
-  const spec = sanitize(extractJsonObject(ran.text));
-  return { spec, model_id: ran.model_id, usage: ran.usage };
+  try {
+    const spec = sanitize(extractJsonObject(ran.text));
+    return { spec, model_id: ran.model_id, usage: ran.usage };
+  } catch {
+    throw new ParamRelayError(PARAM_MODEL_UNAVAILABLE, {
+      status: 200,
+      model: ran.model_id,
+      endpoint: RELAY_ENDPOINT_FORM,
+      outcome: "unparseable",
+    });
+  }
 }
 
 export async function designSpecFromImage(
@@ -200,14 +277,24 @@ export async function designSpecFromImage(
   ];
   try {
     const ran = await postResponses(env, input);
-    const spec = sanitize(extractJsonObject(ran.text));
-    return { spec, model_id: ran.model_id, usage: ran.usage };
+    try {
+      const spec = sanitize(extractJsonObject(ran.text));
+      return { spec, model_id: ran.model_id, usage: ran.usage };
+    } catch {
+      throw new ParamRelayError(IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE, {
+        status: 200,
+        model: ran.model_id,
+        endpoint: RELAY_ENDPOINT_FORM,
+        outcome: "unparseable",
+      });
+    }
   } catch (err) {
     if (err instanceof ParamRelayError) {
       throw new ParamRelayError(IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE, {
         status: err.status,
         model: err.model,
         endpoint: err.endpoint,
+        outcome: err.outcome,
       });
     }
     throw err;
@@ -271,5 +358,8 @@ export async function generateParamSkin(env: Env, input: LiveGenerateInput): Pro
     uv_score: assembled.rep.baseHole === 0 && assembled.rep.stray === 0 ? 1 : 0,
     usage,
     skin_model: spec.slim ? "slim" : "classic",
+    relay: input.spec != null
+      ? undefined
+      : { http_status: 200, model: modelId, endpoint: RELAY_ENDPOINT_FORM, outcome: "ok" },
   };
 }

@@ -42,6 +42,12 @@ function hoursAgoIso(h: number): string {
   return new Date(Date.now() - h * 3600 * 1000).toISOString();
 }
 
+function relayHttpStatus(value: unknown): number | null {
+  if (typeof value === "number" && Number.isInteger(value)) return value;
+  if (typeof value === "string" && value.trim() !== "" && Number.isInteger(Number(value))) return Number(value);
+  return null;
+}
+
 function jobToDto(row: Record<string, unknown>, backend: "stub" | "live"): Job {
   const status = String(row.job_status);
   const stub = backend === "stub" && status === "succeeded";
@@ -60,6 +66,10 @@ function jobToDto(row: Record<string, unknown>, backend: "stub" | "live"): Job {
     entitlement_charged: Boolean(row.entitlement_charged),
     error_code: (row.error_code as Job["error_code"]) ?? null,
     error_message: (row.error_message as string) ?? null,
+    relay_http_status: relayHttpStatus(row.relay_http_status),
+    relay_model: typeof row.relay_model === "string" && row.relay_model ? row.relay_model : null,
+    relay_endpoint: typeof row.relay_endpoint === "string" && row.relay_endpoint ? row.relay_endpoint : null,
+    relay_outcome: typeof row.relay_outcome === "string" && row.relay_outcome ? row.relay_outcome : null,
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
     expires_at: (row.expires_at as string) ?? null,

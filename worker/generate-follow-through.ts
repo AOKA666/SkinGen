@@ -1,5 +1,6 @@
 import { chargeSuccess } from "./session";
 import { generateLiveSkin, type LiveGenerateInput, userFacingGenerateError } from "./generate-live";
+import { persistRelayDiagnostics, relayDiagnosticsFromError } from "./generate-params";
 import { beginGenerateFollowThrough, endGenerateFollowThrough } from "./complete-from-raw";
 import type { Env } from "./types";
 
@@ -65,6 +66,9 @@ export async function runLiveGenerateFollowThrough(
       if (chargeQuota && changes > 0) {
         await chargeSuccess(env, subjectId, ipHash, periodStart, done);
       }
+      if (live.relay) {
+        await persistRelayDiagnostics(env, jobId, live.relay);
+      }
       if (changes === 0) {
         return { action: "succeeded", method: live.method, model_id: live.model_id, usage: live.usage, fallback: live.fallback };
       }
@@ -83,6 +87,7 @@ export async function runLiveGenerateFollowThrough(
       )
         .bind(message, failedAt, jobId)
         .run();
+      await persistRelayDiagnostics(env, jobId, relayDiagnosticsFromError(err));
       return { action: "failed", message };
     }
   } finally {
