@@ -850,6 +850,143 @@ export function repairMismatchedArmIdentity(
   return { dest, copied: true, keepDestOverlay: copyOver, roles };
 }
 
+/** Light/medium facial skin, not dark-brown hair and not a near-white/gray page pixel. */
+function isFacialFleshPixel(r: number, g: number, b: number, a: number): boolean {
+  if (a < 16) return false;
+  const L = luma(r, g, b);
+  if (L < 130 || L > 250) return false;
+  if (!(r > 120 && g > 80 && b > 50 && r > g && g > b - 5)) return false;
+  if (Math.max(r, g, b) - Math.min(r, g, b) < 20) return false;
+  return true;
+}
+
+function isCapPaintPixel(r: number, g: number, b: number, a: number): boolean {
+  if (a <= 16 || isFacialFleshPixel(r, g, b, a)) return false;
+  const sat = (Math.max(r, g, b) - Math.min(r, g, b)) / Math.max(1, Math.max(r, g, b));
+  return r > g + 40 && r > b + 40 && r > 80 && sat > 0.35;
+}
+
+function isHairPaintPixel(r: number, g: number, b: number, a: number): boolean {
+  if (a <= 16 || isFacialFleshPixel(r, g, b, a) || isCapPaintPixel(r, g, b, a)) return false;
+  return luma(r, g, b) < 160;
+}
+
+const HAT_FACE_BRIM_MAX = 2;
+const HAT_FACE_WINDOW_FILL_MIN = 0.8;
+const HAT_FACE_WINDOW_PLATE_MIN = 0.85;
+const HAT_FACE_WINDOW_MAX_CLUSTERS = 4;
+const HAT_FACE_WINDOW_FLESH_MAX = 5;
+const HAT_FACE_WINDOW_FLESH_FRAC_MAX = 0.12;
+const HAT_FACE_BASE_FILL_MIN = 0.35;
+const HAT_FACE_BASE_FLESH_MIN = 6;
+const HAT_FACE_CAP_ROW_MIN = 0.6;
+
+type HatFaceName = "front" | "right" | "left" | "back";
+
+function countRectPred(
+  img: RgbaImage,
+  rect: Rect,
+  pred: (r: number, g: number, b: number, a: number) => boolean,
+): number {
+  const [x, y, w, h] = rect;
+  let n = 0;
+  for (let yy = 0; yy < h; yy++) {
+    for (let xx = 0; xx < w; xx++) {
+      const i = ((y + yy) * img.width + (x + xx)) * 4;
+      if (pred(img.data[i], img.data[i + 1], img.data[i + 2], img.data[i + 3])) n++;
+    }
+  }
+  return n;
+}
+
+function hatFaceWindowRect(rect: Rect): Rect {
+  const [x, y, w, h] = rect;
+  return [x, y + HAT_FACE_BRIM_MAX, w, Math.max(0, h - HAT_FACE_BRIM_MAX)];
+}
+
+/**
+ * True when the hat-overlay face below a short brim is a high-fill covering
+ * plate (hair or flat cap continuation, few color clusters, no facial flesh)
+ * and the matching base face is already painted. Uncertain or feature-rich
+ * overlays (painted faces, eye bands, structured copies) are left alone.
+ */
+function hatFaceIsCoveringPlate(img: RgbaImage, overlay: Rect, base: Rect, requireBaseFlesh: boolean): boolean {
+  const windowRect = hatFaceWindowRect(overlay);
+  const over = overlayPaintStats(img, [windowRect], false);
+  if (over.fill < HAT_FACE_WINDOW_FILL_MIN) return false;
+  const flesh = countRectPred(img, windowRect, isFacialFleshPixel);
+  if (flesh > HAT_FACE_WINDOW_FLESH_MAX) return false;
+  if (over.painted > 0 && flesh / over.painted > HAT_FACE_WINDOW_FLESH_FRAC_MAX) return false;
+  const cl = clusterPaintedColors(img, [windowRect]);
+  if (cl.k > HAT_FACE_WINDOW_MAX_CLUSTERS) return false;
+  const hair = countRectPred(img, windowRect, isHairPaintPixel);
+  const cap = countRectPred(img, windowRect, isCapPaintPixel);
+  if (over.painted <= 0 || (hair + cap) / over.painted < HAT_FACE_WINDOW_PLATE_MIN) return false;
+  const baseWindow = hatFaceWindowRect(base);
+  const baseStats = overlayPaintStats(img, [baseWindow], false);
+  if (baseStats.fill < HAT_FACE_BASE_FILL_MIN) return false;
+  if (requireBaseFlesh && countRectPred(img, baseWindow, isFacialFleshPixel) < HAT_FACE_BASE_FLESH_MIN) return false;
+  return true;
+}
+
+function hatFaceBrimRows(img: RgbaImage, rect: Rect): number {
+  const [x, y, w] = rect;
+  let brim = 0;
+  for (let row = 0; row < HAT_FACE_BRIM_MAX; row++) {
+    let opaque = 0, cap = 0;
+    for (let xx = 0; xx < w; xx++) {
+      const i = ((y + row) * img.width + (x + xx)) * 4;
+      const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2], a = img.data[i + 3];
+      if (a <= 16) continue;
+      opaque++;
+      if (isCapPaintPixel(r, g, b, a)) cap++;
+    }
+    if (opaque > 0 && cap / opaque >= HAT_FACE_CAP_ROW_MIN) brim = row + 1;
+    else break;
+  }
+  return brim;
+}
+
+function punchHatOverlayFaceBelowBrim(img: RgbaImage, rect: Rect): void {
+  const [x, y, w, h] = rect;
+  const brim = hatFaceBrimRows(img, rect);
+  for (let yy = brim; yy < h; yy++) {
+    for (let xx = 0; xx < w; xx++) {
+      img.data[((y + yy) * img.width + (x + xx)) * 4 + 3] = 0;
+    }
+  }
+}
+
+/**
+ * Open a face window in a kept hat overlay when the overlay face is a covering
+ * hair/cap plate and the base already has a painted face. Keeps a short cap
+ * brim on upper rows. Does not invent face texels, does not drop the hat, and
+ * does not reuse packing-path clearHatOverlayOverInnerFace (that function
+ * would blindly clear every y>=2 overlay pixel over opaque base).
+ * Side/back plates are windowed only when the front was windowed and the side
+ * itself is the same kind of covering plate (sparse fringes stay).
+ */
+export function openHatOverlayFaceWindow(img: RgbaImage): { punched: HatFaceName[] } {
+  const punched: HatFaceName[] = [];
+  if (img.width !== 64 || img.height !== 64) return { punched };
+  const frontOver = frontRectOf(HEAD_OVERLAY);
+  const frontBase = frontRectOf(HEAD);
+  if (!hatFaceIsCoveringPlate(img, frontOver, frontBase, true)) return { punched };
+  punchHatOverlayFaceBelowBrim(img, frontOver);
+  punched.push("front");
+  const sides: Array<{ name: HatFaceName; over: Rect; base: Rect }> = [
+    { name: "right", over: HEAD_OVERLAY[2], base: HEAD[2] },
+    { name: "left", over: HEAD_OVERLAY[4], base: HEAD[4] },
+    { name: "back", over: HEAD_OVERLAY[5], base: HEAD[5] },
+  ];
+  for (const side of sides) {
+    if (!hatFaceIsCoveringPlate(img, side.over, side.base, false)) continue;
+    punchHatOverlayFaceBelowBrim(img, side.over);
+    punched.push(side.name);
+  }
+  return { punched };
+}
+
 function applyOfficialUvOverlays(scaled: RgbaImage, model: SkinModel): RgbaImage {
   const work: RgbaImage = { width: scaled.width, height: scaled.height, data: new Uint8Array(scaled.data) };
   const keep = decideOverlays(work, model);
@@ -862,6 +999,7 @@ function applyOfficialUvOverlays(scaled: RgbaImage, model: SkinModel): RgbaImage
     if (limb.dest === "left") keep.armLeft = false;
     if (limb.dest === "right") keep.armRight = false;
   }
+  openHatOverlayFaceWindow(work);
   return applyUvMask(work, model, keep);
 }
 

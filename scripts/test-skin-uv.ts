@@ -27,6 +27,7 @@ import {
   decideOverlays,
   classifyArmRole,
   repairMismatchedArmIdentity,
+  openHatOverlayFaceWindow,
 } from "../worker/skin-uv.ts";
 
 const SKIN_DIR = new URL("../public/assets/skins/", import.meta.url);
@@ -1581,7 +1582,9 @@ const T247U_PACKED_SHA = "c4ecc595faf647d1b918936b970061b8e54362079d775c1b951e41
 const T247U_BAD_CROWN_SHA = "2478604a7ad024c49985e3a6cd308ff4ace67839d48b88f33cddc060aeb37535";
 const T247U_PREV_UV_SHA = "65c26db651163289ca5ba8aeacf501bbe8c44629a9e524ba287ad313f28c29b7";
 const T247U_PREV_OVERLAY_SHA = "2acbaabda32a4afc82d9e1ff6bce9570f59dd2b95819b7d446a484975ff44214";
-const T247U_UV_SHA = "d9c53e94ae29f1fcda27606b105a8fcac376195ac16594294eaa6d76dd5464f3";
+const T247U_PREV_WINDOW_SHA = "d9c53e94ae29f1fcda27606b105a8fcac376195ac16594294eaa6d76dd5464f3";
+const T247U_UV_SHA = "d279555fe1b8f7ad61d9576e1ad09e094d3933b99dae41f711caa8589d6b31de";
+const T247U_V54_64 = "/workspace/minecraft-skin-maker/frontend/screenshots/overlay-limb-identity-2026-12-02/523882e3-64.png";
 
 test("523882e3 official padded UV with opaque unused and hat-corner spill converts as uv, not packed", () => {
   const rawBytes = new Uint8Array(readFileSync(T247U_RAW));
@@ -1605,11 +1608,27 @@ test("523882e3 official padded UV with opaque unused and hat-corner spill conver
     assert.equal(skinLooksWearable(conv.skin, "classic"), true);
     const png = encodePng(conv.skin);
     const sha = sha256Hex(png);
-    assert.equal(sha, T247U_UV_SHA, `preferPack=${preferPack} 64 must stay the overlay-sparsity + limb-identity 1216@(0,19) uv bytes`);
+    assert.equal(sha, T247U_UV_SHA, `preferPack=${preferPack} 64 must stay the hat-face-window 1216@(0,19) uv bytes`);
+    assert.notEqual(sha, T247U_PREV_WINDOW_SHA, `preferPack=${preferPack} must not keep the pre-window covering hat_f hair plate`);
     assert.notEqual(sha, T247U_PREV_OVERLAY_SHA, `preferPack=${preferPack} must not keep the pre-repair jacket/sleeve plates or left-arm shoe`);
     assert.notEqual(sha, T247U_PREV_UV_SHA, `preferPack=${preferPack} must not be the pre-cleanup 64 with a page plate on hat_btm`);
     assert.notEqual(sha, T247U_PACKED_SHA, `preferPack=${preferPack} must not be the packed 715-byte fold`);
     assert.notEqual(sha, T247U_BAD_CROWN_SHA, `preferPack=${preferPack} must not be the 1216@(38,0) page-edge crown 64`);
+    const hatFBrimCap = countPixels(conv.skin, 40, 8, 8, 2, (r, g, b, a) => a > 16 && r > g + 40 && r > b + 40 && r > 80);
+    const hatFLowerTrans = countPixels(conv.skin, 40, 12, 8, 4, (_r, _g, _b, a) => a <= 16);
+    const hatFMidTrans = countPixels(conv.skin, 40, 10, 8, 6, (_r, _g, _b, a) => a <= 16);
+    assert.equal(hatFBrimCap, 16, `hat_f cap brim on rows 0–1 must stay (${hatFBrimCap} cap)`);
+    assert.equal(hatFLowerTrans, 32, `hat_f lower covering hair plate must be windowed (${hatFLowerTrans} transparent)`);
+    assert.equal(hatFMidTrans, 48, `hat_f rows 2–7 covering plate must be windowed (${hatFMidTrans} transparent)`);
+    const v54 = decodePng(new Uint8Array(readFileSync(T247U_V54_64)));
+    let headFDiff = 0;
+    for (let y = 8; y < 16; y++) {
+      for (let x = 8; x < 16; x++) {
+        const i = (y * 64 + x) * 4;
+        for (let c = 0; c < 4; c++) if (conv.skin.data[i + c] !== v54.data[i + c]) headFDiff++;
+      }
+    }
+    assert.equal(headFDiff, 0, "head_f pixels must stay unchanged; do not invent a more complete face");
     const jacketOpaque = countPixels(conv.skin, 20, 36, 8, 12, (_r, _g, _b, a) => a > 16);
     const bowRed = countPixels(conv.skin, 20, 20, 8, 12, (r, g, b, a) => a > 16 && r > g + 40 && r > b + 40 && r > 80);
     const sailorLight = countPixels(conv.skin, 20, 20, 8, 12, (r, g, b, a) => a > 16 && r >= 210 && g >= 210 && b >= 210);
@@ -1833,4 +1852,90 @@ test("limb-identity repair does not invent a sleeve when both arms are leg-like 
   // Destination pixels stay as painted (green mid-shaft still present).
   const midGreen = countPixels(weak, 36, 55, 4, 4, (r, g, b, a) => a > 16 && g > r + 40 && g > b);
   assert.ok(midGreen >= 8, "uncertain left arm must keep its original pixels");
+});
+
+
+function paintCapRow(img: RgbaImage, x: number, y: number, w: number, rgb: [number, number, number] = [200, 40, 45]): void {
+  paintRect(img, x, y, w, 1, rgb);
+}
+
+function paintHairRow(img: RgbaImage, x: number, y: number, w: number, rgb: [number, number, number] = [70, 48, 40]): void {
+  paintRect(img, x, y, w, 1, rgb);
+}
+
+function paintFleshPatch(img: RgbaImage, x: number, y: number, w: number, h: number): void {
+  paintRect(img, x, y, w, h, [250, 190, 165]);
+}
+
+test("covering hat_f hair plate is windowed and a short cap brim is kept", () => {
+  const img = blankSkin64();
+  // Base face already has flesh + hair bangs.
+  for (let y = 0; y < 2; y++) paintHairRow(img, 8, 8 + y, 8);
+  paintFleshPatch(img, 8, 10, 8, 6);
+  // Overlay: 2-row cap brim + 6-row dark hair plate, no facial flesh.
+  for (let y = 0; y < 2; y++) paintCapRow(img, 40, 8 + y, 8);
+  for (let y = 2; y < 8; y++) paintHairRow(img, 40, 8 + y, 8);
+  const beforeHead = new Uint8Array(8 * 8 * 4);
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      beforeHead.set(img.data.subarray(((8 + y) * 64 + (8 + x)) * 4, ((8 + y) * 64 + (8 + x)) * 4 + 4), (y * 8 + x) * 4);
+    }
+  }
+  const result = openHatOverlayFaceWindow(img);
+  assert.ok(result.punched.includes("front"), "covering hat_f plate must be windowed");
+  const brimCap = countPixels(img, 40, 8, 8, 2, (r, g, b, a) => a > 16 && r > g + 40 && r > b + 40 && r > 80);
+  const lowerTrans = countPixels(img, 40, 10, 8, 6, (_r, _g, _b, a) => a <= 16);
+  assert.equal(brimCap, 16, "short cap brim on hat_f rows 0–1 must stay");
+  assert.equal(lowerTrans, 48, "hat_f rows 2–7 hair plate must become transparent");
+  let headDiff = 0;
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      const i = ((8 + y) * 64 + (8 + x)) * 4;
+      const s = (y * 8 + x) * 4;
+      for (let c = 0; c < 4; c++) if (img.data[i + c] !== beforeHead[s + c]) headDiff++;
+    }
+  }
+  assert.equal(headDiff, 0, "head_f must be left unchanged");
+});
+
+test("hat overlay that already carries its own facial flesh is left alone", () => {
+  const img = blankSkin64();
+  for (let y = 0; y < 2; y++) paintHairRow(img, 8, 8 + y, 8);
+  paintFleshPatch(img, 8, 10, 8, 6);
+  for (let y = 0; y < 2; y++) paintCapRow(img, 40, 8 + y, 8);
+  for (let y = 2; y < 4; y++) paintHairRow(img, 40, 8 + y, 8);
+  // t238u-style: light flesh and a highlight on the lower overlay face.
+  paintFleshPatch(img, 40, 12, 8, 4);
+  paintRect(img, 42, 13, 2, 1, [250, 249, 250]);
+  const before = new Uint8Array(img.data);
+  const result = openHatOverlayFaceWindow(img);
+  assert.equal(result.punched.length, 0, "overlay with its own flesh must not be punched");
+  assert.deepEqual(img.data, before, "t238u-style hat_f pixels must stay");
+});
+
+test("uncertain or featureless-base hat overlay does not invent a window", () => {
+  // Overlay plate but base front has no facial flesh and is almost empty.
+  const emptyBase = blankSkin64();
+  for (let y = 0; y < 2; y++) paintCapRow(emptyBase, 40, 8 + y, 8);
+  for (let y = 2; y < 8; y++) paintHairRow(emptyBase, 40, 8 + y, 8);
+  const beforeEmpty = new Uint8Array(emptyBase.data);
+  const emptyResult = openHatOverlayFaceWindow(emptyBase);
+  assert.equal(emptyResult.punched.length, 0, "do not punch when the base face is not painted");
+  assert.deepEqual(emptyBase.data, beforeEmpty);
+
+  // Structured overlay (many clusters) over a painted face: uncertain / not a flat plate.
+  const mixed = blankSkin64();
+  paintFleshPatch(mixed, 8, 10, 8, 6);
+  const colors: Array<[number, number, number]> = [
+    [30, 70, 160], [240, 240, 245], [20, 20, 20], [70, 48, 40], [220, 160, 130], [90, 140, 200],
+  ];
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      paintRect(mixed, 40 + x, 8 + y, 1, 1, colors[(y + x * 2) % colors.length]);
+    }
+  }
+  const beforeMixed = new Uint8Array(mixed.data);
+  const mixedResult = openHatOverlayFaceWindow(mixed);
+  assert.equal(mixedResult.punched.length, 0, "structured or uncertain overlay must not invent a window");
+  assert.deepEqual(mixed.data, beforeMixed);
 });
