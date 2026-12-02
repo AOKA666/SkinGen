@@ -80,7 +80,7 @@ export function sanitize(r: unknown): SkinSpec {
 
 export const PRESETS: Preset[] = [
   {
-    name: "水手服少女",
+    name: "Sailor girl",
     spec: {
       slim: true,
       skin: "#f6d3bd",
@@ -96,7 +96,7 @@ export const PRESETS: Preset[] = [
     },
   },
   {
-    name: "冒险者",
+    name: "Adventurer",
     spec: {
       skin: "#c98f66",
       hair: { style: "short", color: "#3d2b1f" },
@@ -107,7 +107,7 @@ export const PRESETS: Preset[] = [
     },
   },
   {
-    name: "街头少年",
+    name: "Street kid",
     spec: {
       skin: "#e9b98f",
       hair: { style: "spiky", color: "#1d1d26" },
@@ -120,7 +120,7 @@ export const PRESETS: Preset[] = [
     },
   },
   {
-    name: "骑士",
+    name: "Knight",
     spec: {
       skin: "#f1c7a5",
       hair: { style: "short", color: "#8a6a3a" },
@@ -131,7 +131,7 @@ export const PRESETS: Preset[] = [
     },
   },
   {
-    name: "戴眼镜的学者",
+    name: "Scholar with glasses",
     spec: {
       skin: "#d9a982",
       hair: { style: "bob", color: "#2a2f4a" },

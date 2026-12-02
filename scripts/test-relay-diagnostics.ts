@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Env } from "../worker/types.ts";
-import { PARAM_MODEL_UNAVAILABLE, generateParamSkin, persistRelayDiagnostics, relayDiagnosticsFromError, RELAY_ENDPOINT_FORM, classifyRelayErrorBody, sanitizeRelayErrorText } from "../worker/generate-params.ts";
+import { PARAM_MODEL_UNAVAILABLE, generateParamSkin, persistRelayDiagnostics, relayDiagnosticsFromError, RELAY_ENDPOINT_FORM, RELAY_ACTOR_HEADER_NAME, RELAY_ACTOR_HEADER_VALUE, classifyRelayErrorBody, sanitizeRelayErrorText } from "../worker/generate-params.ts";
 import { runLiveGenerateFollowThrough } from "../worker/generate-follow-through.ts";
 import { userFacingGenerateError } from "../worker/generate-live.ts";
 
@@ -173,6 +173,35 @@ async function withFetch(fn: typeof fetch, run: () => Promise<void>) {
     globalThis.fetch = original;
   }
 }
+
+test("Responses calls send only the authorized actor header constant and keep store:false", async () => {
+  assert.equal(RELAY_ACTOR_HEADER_NAME, "x-openai-actor-authorization");
+  assert.equal(RELAY_ACTOR_HEADER_VALUE, "local-image-extension");
+  const { env, jobs } = makeEnv();
+  jobs.set(JOB, runningJob());
+  let seen = false;
+  await withFetch(async (_input, init) => {
+    const headers = new Headers((init as RequestInit).headers);
+    const body = JSON.parse(String((init as RequestInit).body));
+    seen = true;
+    assert.equal(headers.get("x-openai-actor-authorization"), "local-image-extension");
+    assert.equal(headers.get("authorization")?.startsWith("Bearer "), true);
+    assert.equal(body.store, false);
+    assert.equal(typeof body.input, "string");
+    assert.equal(body.model, "gpt-6.1-sol");
+    const headerNames = [...headers.keys()].map((k) => k.toLowerCase()).sort();
+    assert.deepEqual(headerNames, ["authorization", "content-type", "x-openai-actor-authorization"]);
+    return new Response(JSON.stringify({ error: { type: "invalid_request_error", message: "请求被拒绝" } }), { status: 400 });
+  }, async () => {
+    try {
+      await generateParamSkin(env, { source: "text", prompt: "a red hat", model: "classic", jobId: JOB });
+      assert.fail("expected ParamRelayError");
+    } catch (err) {
+      assert.equal(err instanceof Error && err.message === PARAM_MODEL_UNAVAILABLE, true);
+    }
+  });
+  assert.equal(seen, true);
+});
 
 test("follow-through persists HTTP 502 on the job row without changing the public error", async () => {
   const { env, jobs } = makeEnv();

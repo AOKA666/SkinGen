@@ -24,7 +24,7 @@ test("classic official mask used texels are 3264 and unused are 832", () => {
 });
 
 test("after rendering a classic preset, unused 832 cells stay fully transparent", () => {
-  const spec = sanitize(PRESETS.find((p) => p.name === "冒险者")!.spec);
+  const spec = sanitize(PRESETS.find((p) => p.name === "Adventurer")!.spec);
   assert.equal(spec.slim, false);
   const P = parts(false);
   const m = mask(P);
@@ -167,11 +167,11 @@ test("random generator returns a sanitized spec that renders cleanly", () => {
   assert.equal(rep.baseHole, 0);
 });
 
-test("水手服少女 is slim sailor and 冒险者 is classic jacket", () => {
+test("Sailor girl is slim sailor and Adventurer is classic jacket", () => {
   const sailor = sanitize(PRESETS[0]!.spec);
   const adventurer = sanitize(PRESETS[1]!.spec);
-  assert.equal(PRESETS[0]!.name, "水手服少女");
-  assert.equal(PRESETS[1]!.name, "冒险者");
+  assert.equal(PRESETS[0]!.name, "Sailor girl");
+  assert.equal(PRESETS[1]!.name, "Adventurer");
   assert.equal(sailor.slim, true);
   assert.equal(sailor.top.style, "sailor");
   assert.equal(sailor.bottom.style, "skirt");

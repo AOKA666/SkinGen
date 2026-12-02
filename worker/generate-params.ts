@@ -112,6 +112,10 @@ function toBase64(bytes: Uint8Array): string {
 
 export const RELAY_ENDPOINT_FORM = "POST /responses";
 
+/** Source constant from the read-only local zip default, not a Worker secret. */
+export const RELAY_ACTOR_HEADER_NAME = "x-openai-actor-authorization";
+export const RELAY_ACTOR_HEADER_VALUE = "local-image-extension";
+
 export type RelayOutcome = "ok" | "http_error" | "timeout" | "network" | "empty" | "unparseable";
 
 export type RelayDiagnostics = {
@@ -294,6 +298,7 @@ async function postResponses(
       headers: {
         authorization: `Bearer ${key}`,
         "content-type": "application/json",
+        [RELAY_ACTOR_HEADER_NAME]: RELAY_ACTOR_HEADER_VALUE,
       },
       body: JSON.stringify({ model, input, store: false }),
       signal: ctrl.signal,
