@@ -234,7 +234,8 @@ Official island positions in 64x64 texture space:
 
 Coverage rules — paint complete garments onto every corresponding official island face:
 - If the character wears a hat, helmet, cap, or similar headwear, paint it on the head-top island (8,0) 8x8 as well as the head front, back, and sides. Do not leave the crown as bare skin or hair. Also paint the same hat on the official hat overlay layer listed above, including overlay top (40,0).
-- Hair, shirts, skirts, pants, shoes, and other worn items must fill the matching torso, arm, and leg island faces (front, back, sides, and tops where they show). Use the requested garment colors for the full item, not a single stripe or belt in place of a skirt, and not a small patch in place of a hat.`;
+- Hair, shirts, skirts, pants, shoes, and other worn items must fill the matching torso, arm, and leg island faces (front, back, sides, and tops where they show). Use the requested garment colors for the full item, not a single stripe or belt in place of a skirt, and not a small patch in place of a hat.
+- Body, arm, and leg overlay islands sit on top of the whole limb in 3D, not underneath the garment in the chart. Paint shirts and skirts on the base torso and limb islands. Leave body and limb overlays empty unless they are a true outer layer, such as a jacket or a bow that extends outside the base. Hats still go on the hat overlay.`;
 
 /**
  * Retired from the live compatible text path and from buildCompatibleImagePrompt.

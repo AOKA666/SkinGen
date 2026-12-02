@@ -1499,3 +1499,65 @@ test("padded official UV with an opaque light-checker backdrop and a white shirt
     if (preferPack) save("t238u-padded-opaque-checker-uv-64.png", conv.skin);
   }
 });
+
+
+const T245U_MODEL =
+  "/workspace/minecraft-skin-maker/frontend/screenshots/t245u-fold-issue-2026-12-02/t245u-model.png";
+const T245U_MODEL_SHA = "3d03d2f59bb37d1202b175f99027574716158b2e9a27bd979f71593748cbb894";
+const T245U_V48_SHA = "8d2f1867ee1f558536b790e939c875496440f92008974a4821917d51271db113";
+
+function isRedPixel(r: number, g: number, b: number, a: number): boolean {
+  return a > 16 && r > 120 && r > g + 40 && r > b + 40;
+}
+
+function isBluePixel(r: number, g: number, b: number, a: number): boolean {
+  return a > 16 && b > r + 15 && b > g && b > 80;
+}
+
+function isWhiteShirtPixel(r: number, g: number, b: number, a: number): boolean {
+  return a > 16 && r > 180 && g > 180 && b > 180;
+}
+
+test("t245u official UV drops the red body/arm covering overlay and keeps the sailor shirt, red skirt, and blue hat", () => {
+  const rawBytes = new Uint8Array(readFileSync(T245U_MODEL));
+  assert.equal(sha256Hex(rawBytes), T245U_MODEL_SHA, "must use the mid-ctrl t245u model, unmodified");
+  const raw = decodePng(rawBytes);
+  assert.equal(raw.width, 1254);
+  assert.equal(raw.height, 1254);
+
+  const found = extractUvAtlasRegion(raw, "classic");
+  assert.ok(found, "t245u must extract a padded UV atlas window");
+  assert.ok(found!.size >= 1024, `must extract the large atlas, not a small crop (size=${found!.size})`);
+
+  let firstSha = "";
+  for (const preferPack of [true, false] as const) {
+    const conv = convertModelImageToSkin(raw, "classic", null, { preferPack });
+    assert.equal(conv.method, "uv", `preferPack=${preferPack} must stay method uv, not packed`);
+    assert.equal(skinLooksWearable(conv.skin, "classic"), true);
+    const png = encodePng(conv.skin);
+    const sha = sha256Hex(png);
+    assert.notEqual(sha, T245U_V48_SHA, `preferPack=${preferPack} must not keep the red covering overlay fold`);
+    if (!firstSha) firstSha = sha;
+    else assert.equal(sha, firstSha, "preferPack true and false must agree");
+
+    const shirtWhite = countPixels(conv.skin, 20, 20, 8, 8, isWhiteShirtPixel);
+    const shirtRedCover = countPixels(conv.skin, 20, 20, 8, 8, isRedPixel);
+    const skirtRed = countPixels(conv.skin, 20, 28, 8, 4, isRedPixel)
+      + countPixels(conv.skin, 4, 20, 4, 6, isRedPixel)
+      + countPixels(conv.skin, 20, 52, 4, 6, isRedPixel);
+    const bodyOverlayPainted = countPixels(conv.skin, 16, 32, 24, 16, (_r, _g, _b, a) => a > 16);
+    const bodyOverlayRed = countPixels(conv.skin, 20, 36, 8, 12, isRedPixel);
+    const rightArmOverlayRed = countPixels(conv.skin, 40, 32, 16, 16, isRedPixel);
+    const hatBlue = countPixels(conv.skin, 32, 0, 32, 16, isBluePixel)
+      + countPixels(conv.skin, 8, 0, 8, 8, isBluePixel);
+
+    assert.ok(shirtWhite >= 6, `body front upper must show a white sailor shirt (${shirtWhite} white)`);
+    assert.ok(shirtRedCover <= 8, `body front upper must not be a red covering wash (${shirtRedCover} red)`);
+    assert.ok(skirtRed >= 8, `lower torso / upper legs must keep the red skirt (${skirtRed} red)`);
+    assert.ok(bodyOverlayRed <= 8, `body overlay front must not stay a high-fill red cover (${bodyOverlayRed} red)`);
+    assert.ok(bodyOverlayPainted <= 32, `body overlay must not remain a high-fill covering layer (${bodyOverlayPainted} painted)`);
+    assert.ok(rightArmOverlayRed <= 8, `right-arm overlay must not stay a red sleeve cover (${rightArmOverlayRed} red)`);
+    assert.ok(hatBlue >= 16, `blue hat overlay / crown must be kept (${hatBlue} blue)`);
+    if (preferPack) save("t245u-overlay-fold-uv-64.png", conv.skin);
+  }
+});

@@ -624,6 +624,8 @@ test("live text and image atlas builders require hat-crown and full garment cove
     /not a single stripe or belt in place of a skirt/,
     /not a small patch in place of a hat/,
     /Hair, shirts, skirts, pants, shoes/,
+    /Leave body and limb overlays empty unless they are a true outer layer/,
+    /Hats still go on the hat overlay/,
   ];
   const textPrompt = buildPrompt({ source: "text", model: "classic", prompt: "a girl with red hat and blue skirt" });
   const imagePrompt = buildCompatibleImagePrompt({ model: "classic", prompt: "a girl with red hat and blue skirt" });

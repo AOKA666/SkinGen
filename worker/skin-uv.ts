@@ -355,8 +355,71 @@ export function fractionMatching(a: RgbaImage, b: RgbaImage, model: SkinModel): 
   return n ? hit / n : 0;
 }
 
-export function applyUvMask(src64: RgbaImage, model: SkinModel, includeOverlay: boolean): RgbaImage {
-  const mask = uvMask(model, includeOverlay);
+export type OverlayKeep = {
+  hat: boolean;
+  body: boolean;
+  armRight: boolean;
+  armLeft: boolean;
+  legRight: boolean;
+  legLeft: boolean;
+};
+
+/** Paint fill below this is treated as empty / leftover. */
+const OVERLAY_EMPTY_FILL = 0.05;
+/** At or below this fill, a body/limb overlay is kept as a sparse accessory. */
+const OVERLAY_SPARSE_KEEP_FILL = 0.35;
+/** At or above this fill, a body/limb overlay may be a covering wash. */
+const OVERLAY_COVER_FILL = 0.45;
+/** Base island must already be this painted before a covering overlay is dropped. */
+const OVERLAY_BASE_PAINTED_FILL = 0.35;
+/** Painted-mean RGB Euclidean distance at which a high-fill overlay hides the base garment. */
+const OVERLAY_COVER_COLOR_DIST = 100;
+/** Base pixels with alpha above this are forced fully opaque; empty texels stay empty. */
+const BASE_OPAQUE_ALPHA_MIN = 16;
+
+function allOverlayKeep(on: boolean): OverlayKeep {
+  return { hat: on, body: on, armRight: on, armLeft: on, legRight: on, legLeft: on };
+}
+
+function armOverlayRects(model: SkinModel): { right: Rect[]; left: Rect[] } {
+  return {
+    right: model === "slim" ? ARM_RIGHT_OVERLAY_SLIM : ARM_RIGHT_OVERLAY_CLASSIC,
+    left: model === "slim" ? ARM_LEFT_OVERLAY_SLIM : ARM_LEFT_OVERLAY_CLASSIC,
+  };
+}
+
+function armBaseRects(model: SkinModel): { right: Rect[]; left: Rect[] } {
+  return {
+    right: model === "slim" ? ARM_RIGHT_SLIM : ARM_RIGHT_CLASSIC,
+    left: model === "slim" ? ARM_LEFT_SLIM : ARM_LEFT_CLASSIC,
+  };
+}
+
+function overlayKeepRects(model: SkinModel, keep: OverlayKeep): Rect[] {
+  const arms = armOverlayRects(model);
+  const rects: Rect[] = [];
+  if (keep.hat) rects.push(...HEAD_OVERLAY);
+  if (keep.body) rects.push(...BODY_OVERLAY);
+  if (keep.legRight) rects.push(...LEG_RIGHT_OVERLAY);
+  if (keep.legLeft) rects.push(...LEG_LEFT_OVERLAY);
+  if (keep.armRight) rects.push(...arms.right);
+  if (keep.armLeft) rects.push(...arms.left);
+  return rects;
+}
+
+function uvMaskWithKeep(model: SkinModel, keep: OverlayKeep): Uint8Array {
+  const mask = uvMask(model, false);
+  for (const [x, y, w, h] of overlayKeepRects(model, keep)) {
+    for (let yy = y; yy < y + h; yy++) {
+      for (let xx = x; xx < x + w; xx++) mask[yy * 64 + xx] = 1;
+    }
+  }
+  return mask;
+}
+
+export function applyUvMask(src64: RgbaImage, model: SkinModel, includeOverlay: boolean | OverlayKeep): RgbaImage {
+  const keep = typeof includeOverlay === "boolean" ? allOverlayKeep(includeOverlay) : includeOverlay;
+  const mask = uvMaskWithKeep(model, keep);
   const out = transparent64();
   for (let i = 0; i < mask.length; i++) {
     if (!mask[i]) continue;
@@ -369,8 +432,17 @@ export function applyUvMask(src64: RgbaImage, model: SkinModel, includeOverlay: 
   return out;
 }
 
-function overlayWorthKeeping(img: RgbaImage, model: SkinModel): boolean {
-  const rects: Rect[] = [...HEAD_OVERLAY, ...BODY_OVERLAY];
+type OverlayPaintStats = {
+  fill: number;
+  painted: number;
+  pixels: number;
+  meanR: number;
+  meanG: number;
+  meanB: number;
+  variance: number;
+};
+
+function overlayPaintStats(img: RgbaImage, rects: Rect[], ignoreLightBackdrop: boolean): OverlayPaintStats {
   let pixels = 0;
   let painted = 0;
   let sumR = 0, sumG = 0, sumB = 0;
@@ -381,8 +453,10 @@ function overlayWorthKeeping(img: RgbaImage, model: SkinModel): boolean {
         const i = ((y + yy) * img.width + (x + xx)) * 4;
         const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2], a = img.data[i + 3];
         pixels++;
-        // Opaque light-checker / near-white unused in overlay gaps is a backdrop, not paint.
-        if (a <= 16 || isLightBackdropPixel(r, g, b, a)) continue;
+        if (a <= 16) continue;
+        // Light-checker in overlay gaps is backdrop, not paint. Do not use this
+        // filter on base islands: a white shirt is a real garment.
+        if (ignoreLightBackdrop && isLightBackdropPixel(r, g, b, a)) continue;
         painted++;
         sumR += r;
         sumG += g;
@@ -391,14 +465,153 @@ function overlayWorthKeeping(img: RgbaImage, model: SkinModel): boolean {
       }
     }
   }
-  if (pixels === 0 || painted / pixels <= 0.05) return false;
-  if (colors.length < 2) return false;
+  if (painted === 0) return { fill: 0, painted: 0, pixels, meanR: 0, meanG: 0, meanB: 0, variance: 0 };
   const n = colors.length;
   const mR = sumR / n, mG = sumG / n, mB = sumB / n;
   let acc = 0;
   for (const [r, g, b] of colors) acc += (r - mR) ** 2 + (g - mG) ** 2 + (b - mB) ** 2;
-  // Keep overlays only when they look intentionally painted (some variance, not a flat full-bleed).
-  return acc / n > 80;
+  return { fill: painted / pixels, painted, pixels, meanR: mR, meanG: mG, meanB: mB, variance: acc / n };
+}
+
+function overlayMeanDist(a: OverlayPaintStats, b: OverlayPaintStats): number {
+  if (a.painted === 0 || b.painted === 0) return 0;
+  return colorDist3(a.meanR, a.meanG, a.meanB, b.meanR, b.meanG, b.meanB);
+}
+
+function isCoveringOverlay(overlay: OverlayPaintStats, base: OverlayPaintStats): boolean {
+  return overlay.fill >= OVERLAY_COVER_FILL
+    && base.fill >= OVERLAY_BASE_PAINTED_FILL
+    && overlayMeanDist(overlay, base) >= OVERLAY_COVER_COLOR_DIST;
+}
+
+/** Official groups are stored as top, underside, right, front, left, back. */
+function frontRectOf(rects: Rect[]): Rect {
+  return rects[3] ?? rects[0];
+}
+
+function hatOverlayWorthKeeping(img: RgbaImage): boolean {
+  const stats = overlayPaintStats(img, HEAD_OVERLAY, true);
+  if (stats.fill <= OVERLAY_EMPTY_FILL || stats.painted < 2) return false;
+  // Keep hat overlays only when they look intentionally painted (some variance, not a flat full-bleed).
+  return stats.variance > 80;
+}
+
+function keepBodyOrLimbOverlay(img: RgbaImage, overlayRects: Rect[], baseRects: Rect[]): boolean {
+  const overAll = overlayPaintStats(img, overlayRects, false);
+  if (overAll.fill <= OVERLAY_EMPTY_FILL) return false;
+  if (overAll.fill <= OVERLAY_SPARSE_KEEP_FILL) return true;
+  const frontOver = overlayPaintStats(img, [frontRectOf(overlayRects)], false);
+  const frontBase = overlayPaintStats(img, [frontRectOf(baseRects)], false);
+  if (isCoveringOverlay(frontOver, frontBase)) return false;
+  const baseAll = overlayPaintStats(img, baseRects, false);
+  if (isCoveringOverlay(overAll, baseAll)) return false;
+  return true;
+}
+
+export function decideOverlays(img: RgbaImage, model: SkinModel): OverlayKeep {
+  const armsOver = armOverlayRects(model);
+  const armsBase = armBaseRects(model);
+  const keep: OverlayKeep = {
+    hat: hatOverlayWorthKeeping(img),
+    body: keepBodyOrLimbOverlay(img, BODY_OVERLAY, BODY),
+    armRight: keepBodyOrLimbOverlay(img, armsOver.right, armsBase.right),
+    armLeft: keepBodyOrLimbOverlay(img, armsOver.left, armsBase.left),
+    legRight: keepBodyOrLimbOverlay(img, LEG_RIGHT_OVERLAY, LEG_RIGHT),
+    legLeft: keepBodyOrLimbOverlay(img, LEG_LEFT_OVERLAY, LEG_LEFT),
+  };
+  // When the body overlay is a covering wash over an already-painted shirt,
+  // the same chart-continuation paint is usually stamped onto limb overlays.
+  // Keep only sparse accessories on those limbs.
+  if (!keep.body) {
+    const tighten = (currentlyKeep: boolean, overlayRects: Rect[]): boolean => {
+      if (!currentlyKeep) return false;
+      const overAll = overlayPaintStats(img, overlayRects, false);
+      const front = overlayPaintStats(img, [frontRectOf(overlayRects)], false);
+      if (Math.max(overAll.fill, front.fill) <= OVERLAY_SPARSE_KEEP_FILL) return true;
+      return false;
+    };
+    keep.armRight = tighten(keep.armRight, armsOver.right);
+    keep.armLeft = tighten(keep.armLeft, armsOver.left);
+    keep.legRight = tighten(keep.legRight, LEG_RIGHT_OVERLAY);
+    keep.legLeft = tighten(keep.legLeft, LEG_LEFT_OVERLAY);
+  }
+  return keep;
+}
+
+function copyPaintedRect(
+  img: RgbaImage,
+  sx: number,
+  sy: number,
+  dx: number,
+  dy: number,
+  w: number,
+  h: number,
+): void {
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const si = ((sy + y) * img.width + (sx + x)) * 4;
+      const di = ((dy + y) * img.width + (dx + x)) * 4;
+      if (img.data[si + 3] <= 16) continue;
+      if (img.data[di + 3] > 16) continue;
+      img.data[di] = img.data[si];
+      img.data[di + 1] = img.data[si + 1];
+      img.data[di + 2] = img.data[si + 2];
+      img.data[di + 3] = img.data[si + 3];
+    }
+  }
+}
+
+/**
+ * If a skirt (or similar lower garment) exists only on the body/leg overlay
+ * and the lower torso / upper-leg base is empty, copy that paint onto the base
+ * before the covering overlay is dropped.
+ */
+function remapOverlaySkirtToBase(img: RgbaImage, model: SkinModel): void {
+  void model;
+  const bodyFront = frontRectOf(BODY);
+  const bodyFrontOver = frontRectOf(BODY_OVERLAY);
+  const lowerH = 4;
+  const lowerBase: Rect = [bodyFront[0], bodyFront[1] + bodyFront[3] - lowerH, bodyFront[2], lowerH];
+  const lowerOver: Rect = [bodyFrontOver[0], bodyFrontOver[1] + bodyFrontOver[3] - lowerH, bodyFrontOver[2], lowerH];
+  if (overlayPaintStats(img, [lowerBase], false).fill < OVERLAY_BASE_PAINTED_FILL
+    && overlayPaintStats(img, [lowerOver], false).fill >= 0.25) {
+    for (let i = 0; i < BODY.length; i++) {
+      const [bx, by, bw, bh] = BODY[i];
+      const [ox, oy] = BODY_OVERLAY[i];
+      if (bh < 8) continue;
+      copyPaintedRect(img, ox, oy + bh - lowerH, bx, by + bh - lowerH, bw, lowerH);
+    }
+  }
+  const legPairs: Array<[Rect[], Rect[]]> = [
+    [LEG_RIGHT, LEG_RIGHT_OVERLAY],
+    [LEG_LEFT, LEG_LEFT_OVERLAY],
+  ];
+  for (const [baseRects, overRects] of legPairs) {
+    const fb = frontRectOf(baseRects);
+    const fo = frontRectOf(overRects);
+    const upperBase: Rect = [fb[0], fb[1], fb[2], 4];
+    const upperOver: Rect = [fo[0], fo[1], fo[2], 4];
+    if (overlayPaintStats(img, [upperBase], false).fill >= OVERLAY_BASE_PAINTED_FILL) continue;
+    if (overlayPaintStats(img, [upperOver], false).fill < 0.25) continue;
+    copyPaintedRect(img, fo[0], fo[1], fb[0], fb[1], fb[2], 4);
+  }
+}
+
+function forcePaintedBaseOpaque(img: RgbaImage, model: SkinModel): void {
+  const mask = uvMask(model, false);
+  for (let i = 0; i < mask.length; i++) {
+    if (!mask[i]) continue;
+    const a = i * 4 + 3;
+    if (img.data[a] > BASE_OPAQUE_ALPHA_MIN) img.data[a] = 255;
+  }
+}
+
+function applyOfficialUvOverlays(scaled: RgbaImage, model: SkinModel): RgbaImage {
+  const work: RgbaImage = { width: scaled.width, height: scaled.height, data: new Uint8Array(scaled.data) };
+  const keep = decideOverlays(work, model);
+  if (!keep.body) remapOverlaySkirtToBase(work, model);
+  forcePaintedBaseOpaque(work, model);
+  return applyUvMask(work, model, keep);
 }
 
 function colorDist3(r1: number, g1: number, b1: number, r2: number, g2: number, b2: number): number {
@@ -1815,8 +2028,7 @@ function uvWindowQuality(img: RgbaImage, model: SkinModel): { official: boolean;
   const scaled = downscaleTo64(img);
   const score = uvLayoutScore(scaled, model);
   const unusedFill = unusedFillOf(scaled, model);
-  const keepOverlay = overlayWorthKeeping(scaled, model);
-  const skin = applyUvMask(scaled, model, keepOverlay);
+  const skin = applyOfficialUvOverlays(scaled, model);
   const backdrop = unusedLooksLikeBackdrop(scaled, model);
   const wearable = skinLooksWearable(skin, model) && !secondFaceOnTorso(skin) && unusedFill <= 0.35;
   const alignment = uvWindowAlignment(scaled, model);
@@ -1989,8 +2201,7 @@ function finalizeUvSkin(
   throwOnBlankTemplate: boolean,
 ): { skin: RgbaImage; method: PackMethod; score: number } | null {
   const scaled = downscaleTo64(source);
-  const keepOverlay = overlayWorthKeeping(scaled, model);
-  const skin = applyUvMask(scaled, model, keepOverlay);
+  const skin = applyOfficialUvOverlays(scaled, model);
   if (template64) {
     const same = fractionMatching(skin, template64, model);
     if (same > 0.55) {
