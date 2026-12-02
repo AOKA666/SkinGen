@@ -24,6 +24,9 @@ import {
   skinLooksWearable,
   tightenPalette,
   uvLayoutScore,
+  decideOverlays,
+  classifyArmRole,
+  repairMismatchedArmIdentity,
 } from "../worker/skin-uv.ts";
 
 const SKIN_DIR = new URL("../public/assets/skins/", import.meta.url);
@@ -1577,7 +1580,8 @@ const T247U_RAW_SHA = "43c62f84239e38b6923cdf538127ad2a458b76c68df962d123e4d0b0d
 const T247U_PACKED_SHA = "c4ecc595faf647d1b918936b970061b8e54362079d775c1b951e41898ba68b0a";
 const T247U_BAD_CROWN_SHA = "2478604a7ad024c49985e3a6cd308ff4ace67839d48b88f33cddc060aeb37535";
 const T247U_PREV_UV_SHA = "65c26db651163289ca5ba8aeacf501bbe8c44629a9e524ba287ad313f28c29b7";
-const T247U_UV_SHA = "2acbaabda32a4afc82d9e1ff6bce9570f59dd2b95819b7d446a484975ff44214";
+const T247U_PREV_OVERLAY_SHA = "2acbaabda32a4afc82d9e1ff6bce9570f59dd2b95819b7d446a484975ff44214";
+const T247U_UV_SHA = "d9c53e94ae29f1fcda27606b105a8fcac376195ac16594294eaa6d76dd5464f3";
 
 test("523882e3 official padded UV with opaque unused and hat-corner spill converts as uv, not packed", () => {
   const rawBytes = new Uint8Array(readFileSync(T247U_RAW));
@@ -1601,10 +1605,41 @@ test("523882e3 official padded UV with opaque unused and hat-corner spill conver
     assert.equal(skinLooksWearable(conv.skin, "classic"), true);
     const png = encodePng(conv.skin);
     const sha = sha256Hex(png);
-    assert.equal(sha, T247U_UV_SHA, `preferPack=${preferPack} 64 must stay the hat_btm-cleaned 1216@(0,19) uv bytes`);
+    assert.equal(sha, T247U_UV_SHA, `preferPack=${preferPack} 64 must stay the overlay-sparsity + limb-identity 1216@(0,19) uv bytes`);
+    assert.notEqual(sha, T247U_PREV_OVERLAY_SHA, `preferPack=${preferPack} must not keep the pre-repair jacket/sleeve plates or left-arm shoe`);
     assert.notEqual(sha, T247U_PREV_UV_SHA, `preferPack=${preferPack} must not be the pre-cleanup 64 with a page plate on hat_btm`);
     assert.notEqual(sha, T247U_PACKED_SHA, `preferPack=${preferPack} must not be the packed 715-byte fold`);
     assert.notEqual(sha, T247U_BAD_CROWN_SHA, `preferPack=${preferPack} must not be the 1216@(38,0) page-edge crown 64`);
+    const jacketOpaque = countPixels(conv.skin, 20, 36, 8, 12, (_r, _g, _b, a) => a > 16);
+    const bowRed = countPixels(conv.skin, 20, 20, 8, 12, (r, g, b, a) => a > 16 && r > g + 40 && r > b + 40 && r > 80);
+    const sailorLight = countPixels(conv.skin, 20, 20, 8, 12, (r, g, b, a) => a > 16 && r >= 210 && g >= 210 && b >= 210);
+    const rsleeveOpaque = countPixels(conv.skin, 44, 36, 4, 12, (_r, _g, _b, a) => a > 16);
+    const rarmCuffWhite = countPixels(conv.skin, 44, 26, 4, 6, (r, g, b, a) => a > 16 && r > 200 && g > 200 && b > 200);
+    const isShoe = (r: number, g: number, b: number, a: number) => {
+      if (a <= 16) return false;
+      const L = 0.299 * r + 0.587 * g + 0.114 * b;
+      if (L > 110 || L < 15) return false;
+      const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+      if (chroma < 8 && L < 70) return true;
+      return r > g && g >= b - 5 && r > b + 10 && g < 100;
+    };
+    const larmWristShoe =
+      countPixels(conv.skin, 32, 61, 4, 3, isShoe) +
+      countPixels(conv.skin, 36, 61, 4, 3, isShoe) +
+      countPixels(conv.skin, 40, 61, 4, 3, isShoe) +
+      countPixels(conv.skin, 44, 61, 4, 3, isShoe);
+    const larmWristWhite =
+      countPixels(conv.skin, 32, 61, 4, 3, (r, g, b, a) => a > 16 && r > 200 && g > 200 && b > 200) +
+      countPixels(conv.skin, 36, 61, 4, 3, (r, g, b, a) => a > 16 && r > 200 && g > 200 && b > 200) +
+      countPixels(conv.skin, 40, 61, 4, 3, (r, g, b, a) => a > 16 && r > 200 && g > 200 && b > 200) +
+      countPixels(conv.skin, 44, 61, 4, 3, (r, g, b, a) => a > 16 && r > 200 && g > 200 && b > 200);
+    assert.equal(jacketOpaque, 0, `jacket plate must be dropped so the bow stays visible (${jacketOpaque} opaque)`);
+    assert.ok(bowRed >= 20, `body front bow must remain visible (${bowRed} red)`);
+    assert.ok(sailorLight >= 20, `sailor shirt must not be chroma-keyed away (${sailorLight} light)`);
+    assert.equal(rsleeveOpaque, 0, `right sleeve plate must be dropped so the cuff stays visible`);
+    assert.ok(rarmCuffWhite >= 16, `right arm white cuff must remain visible (${rarmCuffWhite} white)`);
+    assert.equal(larmWristShoe, 0, `left arm wrist must not keep shoe-brown after sleeve mirroring (${larmWristShoe})`);
+    assert.ok(larmWristWhite >= 32, `left arm wrist must show the mirrored white cuff (${larmWristWhite} white)`);
     let hatBtmLight = 0, hatBtmOpaque = 0, hatBtmPainted = 0;
     for (let y = 0; y < 8; y++) {
       for (let x = 48; x < 56; x++) {
@@ -1643,4 +1678,159 @@ test("523882e3 official padded UV with opaque unused and hat-corner spill conver
     assert.ok(shirtWhite >= 6, `body front must show a white sailor shirt (${shirtWhite} white)`);
     if (preferPack) save("523882e3-uv-accept-64.png", conv.skin);
   }
+});
+
+
+function blankSkin64(): RgbaImage {
+  return { width: 64, height: 64, data: new Uint8Array(64 * 64 * 4) };
+}
+
+function paintRect(img: RgbaImage, x: number, y: number, w: number, h: number, rgb: [number, number, number]): void {
+  fillRect(img, x, y, w, h, rgb[0], rgb[1], rgb[2], 255);
+}
+
+/** Official body / jacket / arm / leg island rects (classic, group order top, underside, right, front, left, back). */
+const TEST_BODY: Array<[number, number, number, number]> = [[20, 16, 8, 4], [28, 16, 8, 4], [16, 20, 4, 12], [20, 20, 8, 12], [28, 20, 4, 12], [32, 20, 8, 12]];
+const TEST_JACKET: Array<[number, number, number, number]> = [[20, 32, 8, 4], [28, 32, 8, 4], [16, 36, 4, 12], [20, 36, 8, 12], [28, 36, 4, 12], [32, 36, 8, 12]];
+const TEST_ARM_R: Array<[number, number, number, number]> = [[44, 16, 4, 4], [48, 16, 4, 4], [40, 20, 4, 12], [44, 20, 4, 12], [48, 20, 4, 12], [52, 20, 4, 12]];
+const TEST_ARM_L: Array<[number, number, number, number]> = [[36, 48, 4, 4], [40, 48, 4, 4], [32, 52, 4, 12], [36, 52, 4, 12], [40, 52, 4, 12], [44, 52, 4, 12]];
+const TEST_LEG_R: Array<[number, number, number, number]> = [[4, 16, 4, 4], [8, 16, 4, 4], [0, 20, 4, 12], [4, 20, 4, 12], [8, 20, 4, 12], [12, 20, 4, 12]];
+const TEST_LEG_L: Array<[number, number, number, number]> = [[20, 48, 4, 4], [24, 48, 4, 4], [16, 52, 4, 12], [20, 52, 4, 12], [24, 52, 4, 12], [28, 52, 4, 12]];
+const TEST_HEAD: Array<[number, number, number, number]> = [[8, 0, 8, 8], [16, 0, 8, 8], [0, 8, 8, 8], [8, 8, 8, 8], [16, 8, 8, 8], [24, 8, 8, 8]];
+
+function paintStructuredShirt(img: RgbaImage, rects: Array<[number, number, number, number]>): void {
+  const colors: Array<[number, number, number]> = [
+    [248, 248, 248],
+    [40, 80, 180],
+    [20, 40, 120],
+    [200, 30, 40],
+    [220, 180, 50],
+    [90, 140, 200],
+  ];
+  for (const [x, y, w, h] of rects) {
+    for (let yy = 0; yy < h; yy++) {
+      for (let xx = 0; xx < w; xx++) {
+        const i = ((y + yy) * img.width + (x + xx)) * 4;
+        const c = colors[(yy + xx * 2) % colors.length];
+        img.data[i] = c[0]; img.data[i + 1] = c[1]; img.data[i + 2] = c[2]; img.data[i + 3] = 255;
+      }
+    }
+  }
+}
+
+function paintFlatPlate(img: RgbaImage, rects: Array<[number, number, number, number]>): void {
+  for (const [x, y, w, h] of rects) {
+    for (let yy = 0; yy < h; yy++) {
+      const c: [number, number, number] = yy < 2 ? [250, 250, 250] : [30, 70, 170];
+      paintRect(img, x, y + yy, w, 1, c);
+    }
+  }
+}
+
+function paintSleeve(img: RgbaImage, rects: Array<[number, number, number, number]>): void {
+  for (const [x, y, w, h] of rects) {
+    for (let yy = 0; yy < h; yy++) {
+      const c: [number, number, number] = yy < Math.floor(h / 2) ? [30, 70, 170] : [245, 245, 245];
+      paintRect(img, x, y + yy, w, 1, c);
+    }
+  }
+}
+
+function paintLegShaft(img: RgbaImage, rects: Array<[number, number, number, number]>, flesh: [number, number, number] = [210, 150, 120], sock: [number, number, number] = [245, 245, 245], stripe: [number, number, number] = [30, 70, 170], shoe: [number, number, number] = [50, 28, 18]): void {
+  for (const [x, y, w, h] of rects) {
+    for (let yy = 0; yy < h; yy++) {
+      let c = sock;
+      if (h <= 4) c = sock;
+      else if (yy < 3) c = flesh;
+      else if (yy === 3) c = stripe;
+      else if (yy >= h - 3) c = shoe;
+      paintRect(img, x, y + yy, w, 1, c);
+    }
+  }
+}
+
+function seedMinimalAtlas(img: RgbaImage): void {
+  for (const [x, y, w, h] of TEST_HEAD) paintRect(img, x, y, w, h, [200, 40, 40]);
+  paintStructuredShirt(img, TEST_BODY);
+  paintSleeve(img, TEST_ARM_R);
+  paintLegShaft(img, TEST_LEG_L);
+  paintLegShaft(img, TEST_LEG_R, [200, 140, 110], [240, 240, 240], [25, 60, 150], [45, 24, 16]);
+}
+
+test("high-fill low-detail jacket plate is dropped when the body front already has more structure", () => {
+  const img = blankSkin64();
+  seedMinimalAtlas(img);
+  paintFlatPlate(img, TEST_JACKET);
+  const keep = decideOverlays(img, "classic");
+  assert.equal(keep.body, false, "flat jacket over a structured sailor/bow shirt must be dropped");
+});
+
+test("structured body overlay is kept when it is not a flatter plate than the base", () => {
+  const img = blankSkin64();
+  seedMinimalAtlas(img);
+  paintStructuredShirt(img, TEST_JACKET);
+  const keep = decideOverlays(img, "classic");
+  assert.equal(keep.body, true, "a jacket with as much structure as the shirt must be kept");
+});
+
+test("a sleeve-like arm is mirrored onto a leg-like arm that copies this skin's own leg", () => {
+  const img = blankSkin64();
+  seedMinimalAtlas(img);
+  paintSleeve(img, TEST_ARM_R);
+  paintLegShaft(img, TEST_ARM_L);
+  const legs = [TEST_LEG_R, TEST_LEG_L];
+  assert.equal(classifyArmRole(img, TEST_ARM_R, legs), "sleeve");
+  assert.equal(classifyArmRole(img, TEST_ARM_L, legs), "leg");
+  const keep = { hat: true, body: false, armRight: false, armLeft: false, legRight: false, legLeft: false };
+  const result = repairMismatchedArmIdentity(img, "classic", keep);
+  assert.equal(result.copied, true);
+  assert.equal(result.dest, "left");
+  assert.equal(classifyArmRole(img, TEST_ARM_L, legs), "sleeve");
+  const isShoe = (r: number, g: number, b: number, a: number) => {
+    if (a <= 16) return false;
+    const L = 0.299 * r + 0.587 * g + 0.114 * b;
+    if (L > 110 || L < 15) return false;
+    const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+    if (chroma < 8 && L < 70) return true;
+    return r > g && g >= b - 5 && r > b + 10 && g < 100;
+  };
+  const wristShoe =
+    countPixels(img, 32, 61, 4, 3, isShoe) +
+    countPixels(img, 36, 61, 4, 3, isShoe) +
+    countPixels(img, 40, 61, 4, 3, isShoe) +
+    countPixels(img, 44, 61, 4, 3, isShoe);
+  const wristWhite =
+    countPixels(img, 32, 61, 4, 3, (r, g, b, a) => a > 16 && r > 200 && g > 200 && b > 200) +
+    countPixels(img, 36, 61, 4, 3, (r, g, b, a) => a > 16 && r > 200 && g > 200 && b > 200) +
+    countPixels(img, 40, 61, 4, 3, (r, g, b, a) => a > 16 && r > 200 && g > 200 && b > 200) +
+    countPixels(img, 44, 61, 4, 3, (r, g, b, a) => a > 16 && r > 200 && g > 200 && b > 200);
+  assert.equal(wristShoe, 0, "mirrored cuff must not leave shoe-brown at the wrist");
+  assert.ok(wristWhite >= 32, "mirrored cuff must be white at the wrist");
+});
+
+test("limb-identity repair does not invent a sleeve when both arms are leg-like or the match is weak", () => {
+  const both = blankSkin64();
+  seedMinimalAtlas(both);
+  paintLegShaft(both, TEST_ARM_R);
+  paintLegShaft(both, TEST_ARM_L);
+  const legs = [TEST_LEG_R, TEST_LEG_L];
+  assert.equal(classifyArmRole(both, TEST_ARM_R, legs), "leg");
+  assert.equal(classifyArmRole(both, TEST_ARM_L, legs), "leg");
+  const keep = { hat: true, body: false, armRight: false, armLeft: false, legRight: false, legLeft: false };
+  const bothResult = repairMismatchedArmIdentity(both, "classic", keep);
+  assert.equal(bothResult.copied, false, "both-leg arms must be left untouched");
+  assert.equal(bothResult.dest, null);
+
+  const weak = blankSkin64();
+  seedMinimalAtlas(weak);
+  paintSleeve(weak, TEST_ARM_R);
+  // Flesh-top + shoe-bottom bands, but mid-shaft and palette do not copy either leg.
+  paintLegShaft(weak, TEST_ARM_L, [180, 110, 90], [20, 160, 40], [180, 20, 180], [40, 20, 10]);
+  assert.equal(classifyArmRole(weak, TEST_ARM_R, legs), "sleeve");
+  assert.equal(classifyArmRole(weak, TEST_ARM_L, legs), "unknown", "high MAE to the skin's own legs is not a confident leg copy");
+  const weakResult = repairMismatchedArmIdentity(weak, "classic", keep);
+  assert.equal(weakResult.copied, false, "uncertain classification must not invent a sleeve");
+  // Destination pixels stay as painted (green mid-shaft still present).
+  const midGreen = countPixels(weak, 36, 55, 4, 4, (r, g, b, a) => a > 16 && g > r + 40 && g > b);
+  assert.ok(midGreen >= 8, "uncertain left arm must keep its original pixels");
 });

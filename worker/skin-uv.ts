@@ -484,6 +484,61 @@ function isCoveringOverlay(overlay: OverlayPaintStats, base: OverlayPaintStats):
     && overlayMeanDist(overlay, base) >= OVERLAY_COVER_COLOR_DIST;
 }
 
+/** Merge painted pixels into color clusters (Euclidean RGB). */
+function clusterPaintedColors(img: RgbaImage, rects: Rect[], mergeDist = 40): { k: number; top2: number } {
+  const clusters: Array<[number, number, number, number]> = [];
+  for (const [x, y, w, h] of rects) {
+    for (let yy = 0; yy < h; yy++) {
+      for (let xx = 0; xx < w; xx++) {
+        const i = ((y + yy) * img.width + (x + xx)) * 4;
+        const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2], a = img.data[i + 3];
+        if (a <= 16) continue;
+        let hit = -1, best = 1e9;
+        for (let c = 0; c < clusters.length; c++) {
+          const d = colorDist3(r, g, b, clusters[c][0], clusters[c][1], clusters[c][2]);
+          if (d < best) { best = d; hit = c; }
+        }
+        if (hit >= 0 && best <= mergeDist) {
+          const cl = clusters[hit];
+          const n = cl[3] + 1;
+          cl[0] += (r - cl[0]) / n;
+          cl[1] += (g - cl[1]) / n;
+          cl[2] += (b - cl[2]) / n;
+          cl[3] = n;
+        } else {
+          clusters.push([r, g, b, 1]);
+        }
+      }
+    }
+  }
+  const total = clusters.reduce((s, c) => s + c[3], 0);
+  clusters.sort((a, b) => b[3] - a[3]);
+  const top2 = clusters.slice(0, 2).reduce((s, c) => s + c[3], 0);
+  return { k: clusters.length, top2: total ? top2 / total : 0 };
+}
+
+/**
+ * A high-fill overlay front that is only a few flat color clusters (a jacket
+ * plate, a solid sleeve wash) should be dropped when the base front already
+ * has clearly more structure (bow, stripes, cuff), even if mean RGB is close.
+ * Does not use job ids. Hats stay on hatOverlayWorthKeeping.
+ */
+const OVERLAY_PLATE_MAX_CLUSTERS = 4;
+const OVERLAY_PLATE_TOP2 = 0.7;
+const OVERLAY_BASE_CLUSTER_GAP = 3;
+const OVERLAY_BASE_TOP2_GAP = 0.15;
+
+function isLowDetailPlateOverStructuredBase(img: RgbaImage, overlayRects: Rect[], baseRects: Rect[]): boolean {
+  const over = overlayPaintStats(img, overlayRects, false);
+  const base = overlayPaintStats(img, baseRects, false);
+  if (over.fill < OVERLAY_COVER_FILL || base.fill < OVERLAY_BASE_PAINTED_FILL) return false;
+  const oC = clusterPaintedColors(img, overlayRects);
+  const bC = clusterPaintedColors(img, baseRects);
+  const overFlat = oC.k <= OVERLAY_PLATE_MAX_CLUSTERS && oC.top2 >= OVERLAY_PLATE_TOP2;
+  const baseRicher = bC.k >= oC.k + OVERLAY_BASE_CLUSTER_GAP && bC.top2 <= oC.top2 - OVERLAY_BASE_TOP2_GAP;
+  return overFlat && baseRicher;
+}
+
 /** Official groups are stored as top, underside, right, front, left, back. */
 function frontRectOf(rects: Rect[]): Rect {
   return rects[3] ?? rects[0];
@@ -503,8 +558,10 @@ function keepBodyOrLimbOverlay(img: RgbaImage, overlayRects: Rect[], baseRects: 
   const frontOver = overlayPaintStats(img, [frontRectOf(overlayRects)], false);
   const frontBase = overlayPaintStats(img, [frontRectOf(baseRects)], false);
   if (isCoveringOverlay(frontOver, frontBase)) return false;
+  if (isLowDetailPlateOverStructuredBase(img, [frontRectOf(overlayRects)], [frontRectOf(baseRects)])) return false;
   const baseAll = overlayPaintStats(img, baseRects, false);
   if (isCoveringOverlay(overAll, baseAll)) return false;
+  if (isLowDetailPlateOverStructuredBase(img, overlayRects, baseRects)) return false;
   return true;
 }
 
@@ -606,6 +663,193 @@ function forcePaintedBaseOpaque(img: RgbaImage, model: SkinModel): void {
   }
 }
 
+/** Conservative flesh: not a white shirt, not a saturated red garment, not a dark shoe. */
+function isLimbFleshPixel(r: number, g: number, b: number, a: number): boolean {
+  if (a <= 16) return false;
+  const L = 0.299 * r + 0.587 * g + 0.114 * b;
+  if (L < 80 || L > 230) return false;
+  if (r < g + 15 || r < b + 20) return false;
+  if (r >= 210 && g >= 210 && b >= 210) return false;
+  if (r > g + 80 && r > b + 80 && g < 80) return false;
+  return g > 60 && b > 40;
+}
+
+/** Dark brown / near-black shoe leather at a wrist or ankle. */
+function isShoeBrownPixel(r: number, g: number, b: number, a: number): boolean {
+  if (a <= 16) return false;
+  const L = 0.299 * r + 0.587 * g + 0.114 * b;
+  if (L > 110 || L < 15) return false;
+  const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+  if (chroma < 8 && L < 70) return true;
+  return r > g && g >= b - 5 && r > b + 10 && g < 100;
+}
+
+type ArmRole = "sleeve" | "leg" | "unknown";
+
+function limbShaftRects(rects: Rect[]): Rect[] {
+  // Official groups: top, underside, right, front, left, back. Shaft is the last four.
+  return rects.slice(2, 6);
+}
+
+function armShaftBandFracs(img: RgbaImage, shaft: Rect[]): { topFlesh: number; botShoe: number; opaque: number } {
+  let topN = 0, topFlesh = 0, botN = 0, botShoe = 0, opaque = 0;
+  for (const [x, y, w, h] of shaft) {
+    for (let yy = 0; yy < h; yy++) {
+      for (let xx = 0; xx < w; xx++) {
+        const i = ((y + yy) * img.width + (x + xx)) * 4;
+        const r = img.data[i], g = img.data[i + 1], b = img.data[i + 2], a = img.data[i + 3];
+        if (a <= 16) continue;
+        opaque++;
+        if (yy < 3) {
+          topN++;
+          if (isLimbFleshPixel(r, g, b, a)) topFlesh++;
+        }
+        if (yy >= h - 3) {
+          botN++;
+          if (isShoeBrownPixel(r, g, b, a)) botShoe++;
+        }
+      }
+    }
+  }
+  return { topFlesh: topN ? topFlesh / topN : 0, botShoe: botN ? botShoe / botN : 0, opaque };
+}
+
+function rectGroupMae(img: RgbaImage, a: Rect[], b: Rect[], flipX: boolean): number {
+  let sum = 0, n = 0;
+  const faces = Math.min(a.length, b.length);
+  for (let i = 0; i < faces; i++) {
+    const [ax, ay, aw, ah] = a[i];
+    const [bx, by, bw, bh] = b[i];
+    const w = Math.min(aw, bw), h = Math.min(ah, bh);
+    for (let yy = 0; yy < h; yy++) {
+      for (let xx = 0; xx < w; xx++) {
+        const ia = ((ay + yy) * img.width + (ax + xx)) * 4;
+        const xb = flipX ? bx + (w - 1 - xx) : bx + xx;
+        const ib = ((by + yy) * img.width + xb) * 4;
+        const aa = img.data[ia + 3], ba = img.data[ib + 3];
+        if (aa <= 16 && ba <= 16) continue;
+        sum += Math.abs(img.data[ia] - img.data[ib])
+          + Math.abs(img.data[ia + 1] - img.data[ib + 1])
+          + Math.abs(img.data[ia + 2] - img.data[ib + 2])
+          + Math.abs(aa - ba);
+        n++;
+      }
+    }
+  }
+  return n ? sum / n : 999;
+}
+
+function minMaeToLegs(img: RgbaImage, armShaft: Rect[], legs: Rect[][]): number {
+  let best = 999;
+  for (const leg of legs) {
+    const shaft = limbShaftRects(leg);
+    best = Math.min(best, rectGroupMae(img, armShaft, shaft, false), rectGroupMae(img, armShaft, shaft, true));
+  }
+  return best;
+}
+
+const ARM_LEG_LIKE_FLESH = 0.2;
+const ARM_LEG_LIKE_SHOE = 0.4;
+const ARM_LEG_COPY_MAE = 90;
+const ARM_SLEEVE_FLESH_MAX = 0.15;
+const ARM_SLEEVE_SHOE_MAX = 0.15;
+
+export function classifyArmRole(img: RgbaImage, armRects: Rect[], legRects: Rect[][]): ArmRole {
+  const shaft = limbShaftRects(armRects);
+  const bands = armShaftBandFracs(img, shaft);
+  if (bands.opaque < 24) return "unknown";
+  const mae = minMaeToLegs(img, shaft, legRects);
+  const looksLeg = bands.topFlesh >= ARM_LEG_LIKE_FLESH && bands.botShoe >= ARM_LEG_LIKE_SHOE;
+  if (looksLeg && mae <= ARM_LEG_COPY_MAE) return "leg";
+  if (bands.topFlesh < ARM_SLEEVE_FLESH_MAX && bands.botShoe < ARM_SLEEVE_SHOE_MAX) return "sleeve";
+  return "unknown";
+}
+
+function copyFlippedRect(img: RgbaImage, sx: number, sy: number, dx: number, dy: number, w: number, h: number): void {
+  const src = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const si = ((sy + y) * img.width + (sx + x)) * 4;
+      src.set(img.data.subarray(si, si + 4), (y * w + x) * 4);
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const di = ((dy + y) * img.width + (dx + x)) * 4;
+      const si = (y * w + (w - 1 - x)) * 4;
+      img.data[di] = src[si];
+      img.data[di + 1] = src[si + 1];
+      img.data[di + 2] = src[si + 2];
+      img.data[di + 3] = src[si + 3];
+    }
+  }
+}
+
+/**
+ * If one arm is a sleeve and the other is painted like this skin's own leg
+ * (flesh at the hip, shoe-brown at the wrist, and a close copy of a leg
+ * shaft), mirror the sleeve-like arm onto the bad arm. Do not invent a
+ * sleeve when both arms are leg-like or classification is uncertain.
+ * Overlay is copied only when the donor overlay is itself sleeve-like and
+ * not a low-detail covering plate.
+ */
+export function repairMismatchedArmIdentity(
+  img: RgbaImage,
+  model: SkinModel,
+  keep: OverlayKeep,
+): { dest: "left" | "right" | null; copied: boolean; keepDestOverlay: boolean; roles: { right: ArmRole; left: ArmRole } } {
+  const arms = armBaseRects(model);
+  const overs = armOverlayRects(model);
+  const legs = [LEG_RIGHT, LEG_LEFT];
+  const right = classifyArmRole(img, arms.right, legs);
+  const left = classifyArmRole(img, arms.left, legs);
+  const roles = { right, left };
+  let donor: "right" | "left" | null = null;
+  let dest: "right" | "left" | null = null;
+  if (right === "sleeve" && left === "leg") { donor = "right"; dest = "left"; }
+  else if (left === "sleeve" && right === "leg") { donor = "left"; dest = "right"; }
+  else {
+    return { dest: null, copied: false, keepDestOverlay: true, roles };
+  }
+  const src = donor === "right" ? arms.right : arms.left;
+  const dst = dest === "right" ? arms.right : arms.left;
+  // Face order: top, underside, right, front, left, back.
+  // Outer = right-arm "right" / left-arm "left"; inner is the opposite.
+  const donorOuter = donor === "right" ? 2 : 4;
+  const donorInner = donor === "right" ? 4 : 2;
+  const destOuter = dest === "right" ? 2 : 4;
+  const destInner = dest === "right" ? 4 : 2;
+  const map: Array<[number, number]> = [
+    [0, 0], [1, 1], [3, 3], [5, 5],
+    [destOuter, donorOuter], [destInner, donorInner],
+  ];
+  for (const [di, si] of map) {
+    const [sx, sy, sw, sh] = src[si];
+    const [dx, dy, dw, dh] = dst[di];
+    const w = Math.min(sw, dw), h = Math.min(sh, dh);
+    copyFlippedRect(img, sx, sy, dx, dy, w, h);
+  }
+  const donorOverRects = donor === "right" ? overs.right : overs.left;
+  const destOverRects = dest === "right" ? overs.right : overs.left;
+  const donorOverRole = classifyArmRole(img, donorOverRects, legs);
+  const donorOverIsPlate = isLowDetailPlateOverStructuredBase(img, [frontRectOf(donorOverRects)], [frontRectOf(src)]);
+  const copyOver = donorOverRole === "sleeve" && !donorOverIsPlate && (donor === "right" ? keep.armRight : keep.armLeft);
+  if (copyOver) {
+    const oSrc = donorOverRects, oDst = destOverRects;
+    const oMap: Array<[number, number]> = [
+      [0, 0], [1, 1], [3, 3], [5, 5],
+      [destOuter, donorOuter], [destInner, donorInner],
+    ];
+    for (const [di, si] of oMap) {
+      const [sx, sy, sw, sh] = oSrc[si];
+      const [dx, dy, dw, dh] = oDst[di];
+      const w = Math.min(sw, dw), h = Math.min(sh, dh);
+      copyFlippedRect(img, sx, sy, dx, dy, w, h);
+    }
+  }
+  return { dest, copied: true, keepDestOverlay: copyOver, roles };
+}
+
 function applyOfficialUvOverlays(scaled: RgbaImage, model: SkinModel): RgbaImage {
   const work: RgbaImage = { width: scaled.width, height: scaled.height, data: new Uint8Array(scaled.data) };
   const keep = decideOverlays(work, model);
@@ -613,6 +857,11 @@ function applyOfficialUvOverlays(scaled: RgbaImage, model: SkinModel): RgbaImage
   forcePaintedBaseOpaque(work, model);
   // Run before applyUvMask so unusedBackdropPalette still sees the page.
   clearPageBackdropOnHatOverlayBottom(work, model);
+  const limb = repairMismatchedArmIdentity(work, model, keep);
+  if (!limb.keepDestOverlay) {
+    if (limb.dest === "left") keep.armLeft = false;
+    if (limb.dest === "right") keep.armRight = false;
+  }
   return applyUvMask(work, model, keep);
 }
 
