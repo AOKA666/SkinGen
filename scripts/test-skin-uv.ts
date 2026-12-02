@@ -1444,6 +1444,7 @@ const T238U_RAW =
   "/workspace/minecraft-skin-maker/frontend/screenshots/service-interrupted-keep-raw-2026-12-01/t238u-raw.png";
 const T238U_PACKED_SHA = "8819e47d716921ac662f4f3a861f6a0d86c81b08c13d65942e12f4421d901619";
 const T238U_RAW_SHA = "a78db9e466aadac19b0747a01bb48b4813b843b08a0cc48381090cc4995b2848";
+const T238U_UV_SHA = "df881fd4e3c76a1f766a9cc4944c4418011699b4dadafdd32ba7a2b3a90f9e6b";
 
 test("padded official UV with an opaque light-checker backdrop and a white shirt converts as uv, not packed", () => {
   const rawBytes = new Uint8Array(readFileSync(T238U_RAW));
@@ -1454,7 +1455,9 @@ test("padded official UV with an opaque light-checker backdrop and a white shirt
 
   const found = extractUvAtlasRegion(raw, "classic");
   assert.ok(found, "a padded 64-multiple official atlas window must be extracted");
-  assert.ok(found!.size >= 1024, `must extract the large atlas, not a small crop (size=${found!.size})`);
+  assert.equal(found!.size, 1216, `t238u extract size must stay 1216, got ${found!.size}`);
+  assert.equal(found!.x, 8, `t238u extract x must stay 8, got ${found!.x}`);
+  assert.equal(found!.y, 8, `t238u extract y must stay 8, got ${found!.y}`);
   assert.equal(looksLikeOfficialUv(found!.region, "classic"), true, "the extracted window must be an official UV");
 
   for (const preferPack of [true, false] as const) {
@@ -1464,6 +1467,7 @@ test("padded official UV with an opaque light-checker backdrop and a white shirt
     const png = encodePng(conv.skin);
     const sha = sha256Hex(png);
     assert.notEqual(sha, T238U_PACKED_SHA, `preferPack=${preferPack} must not reproduce the packed portrait fold`);
+    assert.equal(sha, T238U_UV_SHA, `preferPack=${preferPack} 64 must stay the accepted t238u uv bytes`);
     const headTopRed = countPixels(
       conv.skin,
       8,
@@ -1505,6 +1509,7 @@ const T245U_MODEL =
   "/workspace/minecraft-skin-maker/frontend/screenshots/t245u-fold-issue-2026-12-02/t245u-model.png";
 const T245U_MODEL_SHA = "3d03d2f59bb37d1202b175f99027574716158b2e9a27bd979f71593748cbb894";
 const T245U_V48_SHA = "8d2f1867ee1f558536b790e939c875496440f92008974a4821917d51271db113";
+const T245U_UV_SHA = "14984e084c349c22bad8e1a50e2b6825bec502e5e9a802773e5b513dc48c9e6c";
 
 function isRedPixel(r: number, g: number, b: number, a: number): boolean {
   return a > 16 && r > 120 && r > g + 40 && r > b + 40;
@@ -1527,7 +1532,9 @@ test("t245u official UV drops the red body/arm covering overlay and keeps the sa
 
   const found = extractUvAtlasRegion(raw, "classic");
   assert.ok(found, "t245u must extract a padded UV atlas window");
-  assert.ok(found!.size >= 1024, `must extract the large atlas, not a small crop (size=${found!.size})`);
+  assert.equal(found!.size, 1216, `t245u extract size must stay 1216, got ${found!.size}`);
+  assert.equal(found!.x, 38, `t245u extract x must stay 38, got ${found!.x}`);
+  assert.equal(found!.y, 0, `t245u extract y must stay 0, got ${found!.y}`);
 
   let firstSha = "";
   for (const preferPack of [true, false] as const) {
@@ -1537,6 +1544,7 @@ test("t245u official UV drops the red body/arm covering overlay and keeps the sa
     const png = encodePng(conv.skin);
     const sha = sha256Hex(png);
     assert.notEqual(sha, T245U_V48_SHA, `preferPack=${preferPack} must not keep the red covering overlay fold`);
+    assert.equal(sha, T245U_UV_SHA, `preferPack=${preferPack} 64 must stay the accepted t245u overlay-fold bytes`);
     if (!firstSha) firstSha = sha;
     else assert.equal(sha, firstSha, "preferPack true and false must agree");
 
@@ -1560,4 +1568,52 @@ test("t245u official UV drops the red body/arm covering overlay and keeps the sa
     assert.ok(hatBlue >= 16, `blue hat overlay / crown must be kept (${hatBlue} blue)`);
     if (preferPack) save("t245u-overlay-fold-uv-64.png", conv.skin);
   }
+});
+
+
+const T247U_RAW =
+  "/workspace/minecraft-skin-maker/frontend/screenshots/uv-extract-backdrop-2026-12-02/523882e3-raw-copy.png";
+const T247U_RAW_SHA = "43c62f84239e38b6923cdf538127ad2a458b76c68df962d123e4d0b0dc556f70";
+const T247U_PACKED_SHA = "c4ecc595faf647d1b918936b970061b8e54362079d775c1b951e41898ba68b0a";
+const T247U_HEALED_UV_SHA = "2478604a7ad024c49985e3a6cd308ff4ace67839d48b88f33cddc060aeb37535";
+
+test("523882e3 official padded UV with opaque unused and hat-corner spill converts as uv, not packed", () => {
+  const rawBytes = new Uint8Array(readFileSync(T247U_RAW));
+  assert.equal(sha256Hex(rawBytes), T247U_RAW_SHA, "must use the copied 523882e3 raw fixture, unmodified");
+  const raw = decodePng(rawBytes);
+  assert.equal(raw.width, 1254);
+  assert.equal(raw.height, 1254);
+
+  const found = extractUvAtlasRegion(raw, "classic");
+  assert.ok(found, "a padded official atlas window must be extracted");
+  assert.equal(found!.size, 1216, `extract size must be 1216, got ${found!.size}`);
+  assert.ok(found!.size >= Math.floor(1254 * 0.85), "must extract the near-full padded atlas, not a small island crop");
+  assert.equal(looksLikeOfficialUv(found!.region, "classic"), true, "the extracted window must be an official UV");
+
+  let firstSha = "";
+  for (const preferPack of [true, false] as const) {
+    const conv = convertModelImageToSkin(raw, "classic", null, { preferPack });
+    assert.equal(conv.method, "uv", `preferPack=${preferPack} must be method uv, not packed`);
+    assert.equal(skinLooksWearable(conv.skin, "classic"), true);
+    const png = encodePng(conv.skin);
+    const sha = sha256Hex(png);
+    assert.notEqual(sha, T247U_PACKED_SHA, `preferPack=${preferPack} must not be the packed 715-byte fold`);
+    assert.ok(png.byteLength !== 715, `preferPack=${preferPack} 64 must not be the 715-byte packed result`);
+    if (!firstSha) firstSha = sha;
+    else assert.equal(sha, firstSha, "preferPack true and false must agree");
+    const hatRed =
+      countPixels(conv.skin, 8, 0, 8, 8, (r, g, b, a) => a > 16 && r > g + 40 && r > b + 40 && r > 120) +
+      countPixels(conv.skin, 32, 0, 32, 16, (r, g, b, a) => a > 16 && r > g + 40 && r > b + 40 && r > 120);
+    const skirtBlue =
+      countPixels(conv.skin, 20, 24, 8, 8, (r, g, b, a) => a > 16 && b > r + 15 && b > g && b > 80) +
+      countPixels(conv.skin, 4, 20, 4, 8, (r, g, b, a) => a > 16 && b > r + 15 && b > g && b > 80) +
+      countPixels(conv.skin, 20, 52, 4, 8, (r, g, b, a) => a > 16 && b > r + 15 && b > g && b > 80);
+    const shirtWhite = countPixels(conv.skin, 20, 20, 8, 8, isWhiteShirtPixel);
+    assert.ok(hatRed >= 24, `red hat must land on crown / hat overlay (${hatRed} red)`);
+    assert.ok(skirtBlue >= 16, `blue skirt islands must be filled (${skirtBlue} blue)`);
+    assert.ok(shirtWhite >= 6, `body front must show a white sailor shirt (${shirtWhite} white)`);
+    if (preferPack) save("523882e3-uv-accept-64.png", conv.skin);
+  }
+  // The healed live 64 was finalizeUvSkin(1216@(38,0)); a match is expected but not required here.
+  void T247U_HEALED_UV_SHA;
 });

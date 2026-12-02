@@ -1860,13 +1860,28 @@ export function isLightBackdropPixel(r: number, g: number, b: number, a: number)
  * Official unused gaps are a backdrop rather than body/scene/portrait content:
  * transparent or near-transparent, flat near-white / light-gray, or a regular
  * two-color light checkerboard baked into unused pixels.
+ *
+ * A little hat or garment paint may spill into the official unused corner
+ * gaps next to those islands (especially on an otherwise opaque light
+ * backdrop). Count that spill so it does not, by itself, force packing.
+ * Other unused pixels that are neither backdrop nor official-gap spill still
+ * count against the fraction — a front-view portrait or scene in unused
+ * cells must not pass this gate.
  */
+function inOfficialUnusedGaps(x: number, y: number, model: SkinModel): boolean {
+  for (const [rx, ry, rw, rh] of unusedRects(model)) {
+    if (x >= rx && x < rx + rw && y >= ry && y < ry + rh) return true;
+  }
+  return false;
+}
+
 export function unusedLooksLikeBackdrop(img: RgbaImage, model: SkinModel): boolean {
   const sample = img.width === 64 && img.height === 64 ? img : downscaleTo64(img);
   if (sample.width !== 64 || sample.height !== 64) return false;
   const mask = uvMask(model, true);
   let unused = 0;
   let backdrop = 0;
+  let spill = 0;
   let opaque = 0;
   for (let i = 0; i < mask.length; i++) {
     if (mask[i]) continue;
@@ -1874,11 +1889,15 @@ export function unusedLooksLikeBackdrop(img: RgbaImage, model: SkinModel): boole
     const p = i * 4;
     const r = sample.data[p], g = sample.data[p + 1], b = sample.data[p + 2], a = sample.data[p + 3];
     if (a > 16) opaque++;
-    if (isLightBackdropPixel(r, g, b, a)) backdrop++;
+    if (isLightBackdropPixel(r, g, b, a)) {
+      backdrop++;
+    } else if (inOfficialUnusedGaps(i % 64, Math.floor(i / 64), model)) {
+      spill++;
+    }
   }
   if (!unused) return false;
   if (opaque / unused <= 0.3) return true;
-  return backdrop / unused >= BACKDROP_FRACTION;
+  return (backdrop + spill) / unused >= BACKDROP_FRACTION;
 }
 
 function unusedIsAcceptable(img: RgbaImage, model: SkinModel, fillLimit = 0.3): boolean {
