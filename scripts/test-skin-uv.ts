@@ -1572,14 +1572,15 @@ test("t245u official UV drops the red body/arm covering overlay and keeps the sa
 
 
 const T247U_RAW =
-  "/workspace/minecraft-skin-maker/frontend/screenshots/uv-extract-backdrop-2026-12-02/523882e3-raw-copy.png";
+  "/workspace/minecraft-skin-maker/frontend/screenshots/interrupt-complete-from-raw-2026-12-02/523882e3-raw-copy.png";
 const T247U_RAW_SHA = "43c62f84239e38b6923cdf538127ad2a458b76c68df962d123e4d0b0dc556f70";
 const T247U_PACKED_SHA = "c4ecc595faf647d1b918936b970061b8e54362079d775c1b951e41898ba68b0a";
-const T247U_HEALED_UV_SHA = "2478604a7ad024c49985e3a6cd308ff4ace67839d48b88f33cddc060aeb37535";
+const T247U_BAD_CROWN_SHA = "2478604a7ad024c49985e3a6cd308ff4ace67839d48b88f33cddc060aeb37535";
+const T247U_UV_SHA = "65c26db651163289ca5ba8aeacf501bbe8c44629a9e524ba287ad313f28c29b7";
 
 test("523882e3 official padded UV with opaque unused and hat-corner spill converts as uv, not packed", () => {
   const rawBytes = new Uint8Array(readFileSync(T247U_RAW));
-  assert.equal(sha256Hex(rawBytes), T247U_RAW_SHA, "must use the copied 523882e3 raw fixture, unmodified");
+  assert.equal(sha256Hex(rawBytes), T247U_RAW_SHA, "must use the original 523882e3 evidence raw, unmodified");
   const raw = decodePng(rawBytes);
   assert.equal(raw.width, 1254);
   assert.equal(raw.height, 1254);
@@ -1587,6 +1588,8 @@ test("523882e3 official padded UV with opaque unused and hat-corner spill conver
   const found = extractUvAtlasRegion(raw, "classic");
   assert.ok(found, "a padded official atlas window must be extracted");
   assert.equal(found!.size, 1216, `extract size must be 1216, got ${found!.size}`);
+  assert.equal(found!.x, 0, `523882e3 extract x must stay 0, got ${found!.x}`);
+  assert.equal(found!.y, 19, `523882e3 extract y must stay 19 (not the 38,0 page-edge crown crop), got ${found!.y}`);
   assert.ok(found!.size >= Math.floor(1254 * 0.85), "must extract the near-full padded atlas, not a small island crop");
   assert.equal(looksLikeOfficialUv(found!.region, "classic"), true, "the extracted window must be an official UV");
 
@@ -1597,7 +1600,9 @@ test("523882e3 official padded UV with opaque unused and hat-corner spill conver
     assert.equal(skinLooksWearable(conv.skin, "classic"), true);
     const png = encodePng(conv.skin);
     const sha = sha256Hex(png);
+    assert.equal(sha, T247U_UV_SHA, `preferPack=${preferPack} 64 must stay the accepted 1216@(0,19) uv bytes`);
     assert.notEqual(sha, T247U_PACKED_SHA, `preferPack=${preferPack} must not be the packed 715-byte fold`);
+    assert.notEqual(sha, T247U_BAD_CROWN_SHA, `preferPack=${preferPack} must not be the 1216@(38,0) page-edge crown 64`);
     assert.ok(png.byteLength !== 715, `preferPack=${preferPack} 64 must not be the 715-byte packed result`);
     if (!firstSha) firstSha = sha;
     else assert.equal(sha, firstSha, "preferPack true and false must agree");
@@ -1614,6 +1619,4 @@ test("523882e3 official padded UV with opaque unused and hat-corner spill conver
     assert.ok(shirtWhite >= 6, `body front must show a white sailor shirt (${shirtWhite} white)`);
     if (preferPack) save("523882e3-uv-accept-64.png", conv.skin);
   }
-  // The healed live 64 was finalizeUvSkin(1216@(38,0)); a match is expected but not required here.
-  void T247U_HEALED_UV_SHA;
 });

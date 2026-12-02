@@ -2016,9 +2016,49 @@ export function looksLikeUvChart(img: RgbaImage, model: SkinModel): boolean {
   return unusedFill <= 0.3 && score >= UV_ACCEPT_THRESHOLD * 0.7;
 }
 
+/** Light leftover canvas padding on used islands: a nearly full first row
+ *  of page-edge backdrop on the hat crown that does not also fill the rest
+ *  of the island. Hat-overlay top is excluded — a correctly aligned official
+ *  atlas (t238u at 1216@(8,8)) may leave that first row unpainted. A white
+ *  garment or an already-light unpainted face does not match this gap.
+ */
+const PAGE_EDGE_MIN_FRAC = 0.75;
+const PAGE_EDGE_INTERIOR_GAP = 0.4;
+
+function usedIslandPageEdgeFrac(scaled: RgbaImage, model: SkinModel): number {
+  void model;
+  if (scaled.width !== 64 || scaled.height !== 64) return 0;
+  const topFaces: Rect[] = [HEAD[0]];
+  let penalty = 0;
+  for (const [x, y, w, h] of topFaces) {
+    if (w < 3 || h < 3) continue;
+    let edgeN = 0, edgeLight = 0, intN = 0, intLight = 0;
+    for (let yy = y; yy < y + h; yy++) {
+      for (let xx = x; xx < x + w; xx++) {
+        const p = (yy * scaled.width + xx) * 4;
+        const light = isLightBackdropPixel(scaled.data[p], scaled.data[p + 1], scaled.data[p + 2], scaled.data[p + 3]);
+        if (yy === y) {
+          edgeN++;
+          if (light) edgeLight++;
+        } else {
+          intN++;
+          if (light) intLight++;
+        }
+      }
+    }
+    const edgeFrac = edgeN ? edgeLight / edgeN : 0;
+    const intFrac = intN ? intLight / intN : 0;
+    if (edgeFrac >= PAGE_EDGE_MIN_FRAC && edgeFrac - intFrac >= PAGE_EDGE_INTERIOR_GAP) {
+      penalty += edgeFrac;
+    }
+  }
+  return penalty;
+}
+
 function uvWindowAlignment(scaled: RgbaImage, model: SkinModel): number {
   // Prefer a 64-multiple crop whose unused gaps stay backdrop and whose
-  // head-top isn't a row of leftover padding from a mis-anchored window.
+  // used islands (hat crown first row, not only unused gaps) are not a
+  // row of leftover page-edge padding from a mis-anchored window.
   const backdrop = unusedLooksLikeBackdrop(scaled, model) ? 1 : 0;
   let unused = 0, unusedBackdrop = 0;
   const mask = uvMask(model, true);
@@ -2036,7 +2076,8 @@ function uvWindowAlignment(scaled: RgbaImage, model: SkinModel): number {
     }
   }
   const unusedFrac = unused ? unusedBackdrop / unused : 0;
-  return unusedFrac + backdrop - (headTopLight / 64);
+  const usedPageEdge = usedIslandPageEdgeFrac(scaled, model);
+  return unusedFrac + backdrop - (headTopLight / 64) - usedPageEdge;
 }
 
 function uvWindowQuality(img: RgbaImage, model: SkinModel): { official: boolean; score: number; unusedFill: number; wearable: boolean; backdrop: boolean; alignment: number } {
