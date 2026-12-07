@@ -1131,43 +1131,64 @@ textarea { min-height: 140px; resize: vertical; }
   max-width: 36em;
   text-align: left;
 }
+.bench-body {
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
+  width: 100%;
+}
 .bench-columns {
   display: flex;
-  align-items: flex-start;
-  gap: 40px;
-  width: 100%;
+  align-items: stretch;
+  gap: 32px;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 540px;
 }
 /* Design A generate: tighter left, larger preview */
 .workbench.is-generate .bench-left {
   flex: 0 1 360px;
   min-width: 0;
   max-width: 380px;
+  display: flex;
+  flex-direction: column;
 }
 .workbench.is-generate .bench-right {
   flex: 1 1 560px;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 /* Design B edit: wider left for the single UV sheet */
 .workbench.is-edit .bench-left {
-  flex: 1 1 520px;
+  flex: 1 1 540px;
   min-width: 0;
   max-width: 640px;
+  display: flex;
+  flex-direction: column;
 }
 .workbench.is-edit .bench-right {
   flex: 1 1 480px;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 .bench-left {
   flex: 1 1 360px;
   min-width: 0;
   max-width: 520px;
+  display: flex;
+  flex-direction: column;
 }
 .bench-right {
   flex: 1 1 480px;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 .gen-card {
-  margin-top: 14px;
+  margin-top: 0;
+  flex: 1 1 auto;
   background: var(--bg-elevated);
   border: 2px solid #E4D5BC;
   border-radius: 20px;
@@ -1235,7 +1256,7 @@ textarea { min-height: 140px; resize: vertical; }
   color: var(--ink-muted, var(--text-muted));
 }
 
-/* Shared left workbench: Generate + optional Edit skin */
+/* Shared workbench: Generate + optional Edit skin — vertical side rail */
 .workbench-steps {
   margin-top: 0;
   display: inline-flex;
@@ -1244,6 +1265,15 @@ textarea { min-height: 140px; resize: vertical; }
   border-radius: 14px;
   background: #F3E9D8;
   border: 1px solid #E4D5BC;
+}
+.workbench-steps-rail {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  flex: 0 0 auto;
+  width: 92px;
+  padding: 6px;
+  border-radius: 18px;
 }
 .workbench-step {
   appearance: none;
@@ -1256,6 +1286,13 @@ textarea { min-height: 140px; resize: vertical; }
   padding: 8px 14px;
   border-radius: 10px;
   cursor: pointer;
+}
+.workbench-steps-rail .workbench-step {
+  width: 100%;
+  text-align: center;
+  padding: 14px 8px;
+  line-height: 1.25;
+  white-space: normal;
 }
 .workbench-step.is-on {
   background: var(--bg-elevated);
@@ -1292,7 +1329,11 @@ textarea { min-height: 140px; resize: vertical; }
   box-shadow: 0 1px 0 rgba(44, 38, 31, 0.06);
 }
 .bench-edit {
-  margin-top: 14px;
+  margin-top: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 .edit-panes-stack {
   display: grid;
@@ -1305,25 +1346,91 @@ textarea { min-height: 140px; resize: vertical; }
   background: var(--bg-elevated);
   border: 2px solid #E4D5BC;
   border-radius: 20px;
-  padding: 12px 14px 14px;
+  padding: 8px 10px 10px;
   min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
   box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
-.bench-edit .sheet-card-solo .editor-grid {
-  width: 100%;
-  height: auto;
-  max-height: min(560px, 70vh);
-  object-fit: contain;
+.bench-edit .sheet-card-solo .panel-head {
+  padding: 6px 8px 8px;
+  border-bottom: 0;
+  flex: 0 0 auto;
+}
+.bench-edit .sheet-card-solo .editor-pane.is-compact {
+  padding: 0;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-height: 0;
+  border-left: none;
+}
+.bench-edit .sheet-card-solo .editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  flex: 0 0 auto;
+}
+.bench-edit .sheet-card-solo .editor-toolbar .tool-row,
+.bench-edit .sheet-card-solo .editor-toolbar .layer-row,
+.bench-edit .sheet-card-solo .editor-toolbar .color-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+.bench-edit .sheet-card-solo .editor-toolbar .tool {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  flex: 0 0 auto;
+}
+.bench-edit .sheet-card-solo .editor-toolbar .chip {
+  padding: 5px 8px;
+  font-size: 10px;
+}
+.bench-edit .sheet-card-solo .editor-toolbar .vis-check {
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.bench-edit .sheet-card-solo .editor-toolbar .color-row input[type="color"] {
+  width: 28px;
+  height: 28px;
 }
 .bench-edit .sheet-card-solo .editor-canvas-wrap {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: none;
+  min-height: 0;
   display: flex;
+  align-items: center;
   justify-content: center;
+  container-type: size;
+}
+.bench-edit .sheet-card-solo .editor-grid,
+.bench-edit .sheet-card-solo .editor-canvas-wrap canvas.editor-grid {
+  /* Largest square that fits the remaining card; stay square for pixel hit-testing. */
+  width: min(100cqw, 100cqh);
+  height: min(100cqw, 100cqh);
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 1 / 1;
+  flex: 0 0 auto;
 }
 .bench-edit .preview-empty {
   min-height: 200px;
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1340,6 +1447,9 @@ textarea { min-height: 140px; resize: vertical; }
 .stage-frame {
   position: relative;
   height: 540px;
+  flex: 1 1 auto;
+  min-height: 540px;
+  width: 100%;
   border-radius: 26px;
   border: 3px solid #D9C7A8;
   overflow: hidden;
@@ -1544,10 +1654,27 @@ textarea { min-height: 140px; resize: vertical; }
     align-items: stretch;
     gap: 16px;
   }
+  .bench-body {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .workbench-steps-rail {
+    flex-direction: row;
+    width: 100%;
+    height: auto;
+    align-self: stretch;
+  }
+  .workbench-steps-rail .workbench-step {
+    flex: 1;
+    padding: 8px 12px;
+    text-align: center;
+  }
   .bench-columns {
     flex-direction: column;
     align-items: stretch;
     gap: 16px;
+    min-height: 0;
   }
   .bench-left, .bench-right,
   .workbench.is-generate .bench-left,
@@ -1568,7 +1695,7 @@ textarea { min-height: 140px; resize: vertical; }
   .gen-mode-tabs { width: 100%; }
   .gen-mode-tab { flex: 1; text-align: center; }
   .is-home .first-tool { padding: 4px 0 16px; justify-content: flex-start; }
-  .stage-frame { height: 320px; border-radius: 20px; }
+  .stage-frame { height: 320px; min-height: 320px; border-radius: 20px; }
   .stage-floor { bottom: 50px; transform: scale(0.85); }
   .edit-panes { grid-template-columns: 1fr; }
   .bench-edit { max-height: none; }

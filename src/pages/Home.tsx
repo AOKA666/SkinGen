@@ -289,9 +289,8 @@ export default function Home() {
                 Upload a photo or drawing you have the right to use, or switch to describe a character.
               </p>
             </div>
-            <div className="bench-columns">
-            <div className="bench-left">
-              <div className="workbench-steps" role="tablist" aria-label="Generate or edit">
+            <div className="bench-body">
+              <div className="workbench-steps workbench-steps-rail" role="tablist" aria-label="Generate or edit">
                 <button
                   type="button"
                   role="tab"
@@ -316,6 +315,8 @@ export default function Home() {
                   Edit skin
                 </button>
               </div>
+            <div className="bench-columns">
+            <div className="bench-left">
               {leftStep === "generate" ? (
                 <form
                   className="gen-card"
@@ -411,6 +412,7 @@ export default function Home() {
                     </div>
                     {hasSkin ? (
                       <PixelEditor
+                        compact
                         skinUrl={skinUrl}
                         onPixelsChange={() => {
                           setDirty(true);
@@ -478,6 +480,7 @@ export default function Home() {
                   </span>
                 </div>
               </div>
+            </div>
             </div>
             </div>
           </div>

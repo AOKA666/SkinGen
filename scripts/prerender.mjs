@@ -42,12 +42,13 @@ const homeBody = `
         <h1><span class="h1-brand">SkinGen</span> — Minecraft AI <span class="h1-accent">skin generator</span> from image</h1>
         <p class="subhead">Upload a photo or drawing you have the right to use, or switch to describe a character.</p>
       </div>
-      <div class="bench-columns">
+      <div class="bench-body">
+        <div class="workbench-steps workbench-steps-rail" role="tablist" aria-label="Generate or edit">
+          <button type="button" role="tab" class="workbench-step is-on" aria-selected="true">Generate</button>
+          <button type="button" role="tab" class="workbench-step" aria-selected="false" disabled aria-disabled="true">Edit skin</button>
+        </div>
+        <div class="bench-columns">
         <div class="bench-left">
-          <div class="workbench-steps" role="tablist" aria-label="Generate or edit">
-            <button type="button" role="tab" class="workbench-step is-on" aria-selected="true">Generate</button>
-            <button type="button" role="tab" class="workbench-step" aria-selected="false" disabled aria-disabled="true">Edit skin</button>
-          </div>
           <form class="gen-card" aria-label="Image to skin and text to skin" action="/" method="get">
             <div class="gen-mode-tabs" role="tablist" aria-label="Generate mode">
               <button type="button" role="tab" class="gen-mode-tab is-on" aria-selected="true">From image</button>
@@ -73,6 +74,7 @@ const homeBody = `
             </div>
           </div>
         </div>
+      </div>
       </div>
     </div>
   </main>

@@ -6,6 +6,7 @@ export type EditorLayer = "base" | "overlay";
 interface Props {
   skinUrl: string | null;
   onPixelsChange?: () => void;
+  compact?: boolean;
 }
 
 const SIZE = 64;
@@ -67,7 +68,7 @@ function flood(data: ImageData, x: number, y: number, next: [number, number, num
   }
 }
 
-export function PixelEditor({ skinUrl, onPixelsChange }: Props) {
+export function PixelEditor({ skinUrl, onPixelsChange, compact = false }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const baseRef = useRef<ImageData>(createLayer());
   const overlayRef = useRef<ImageData>(createLayer());
@@ -244,74 +245,143 @@ export function PixelEditor({ skinUrl, onPixelsChange }: Props) {
     (el as HTMLCanvasElement & { __export?: () => string; __import?: (f: File) => Promise<void> }).__import = importFile;
   });
 
+  const canvasStyle = compact ? undefined : { width: SIZE * 4, maxWidth: "100%", height: "auto" as const };
+
   return (
-    <div className="editor-pane">
-      <p className="helper">
-        Edit pixels here — pencil, eraser, fill, eyedropper, and horizontal symmetry, plus base and overlay layers.
-      </p>
-      <div className="tool-row" role="toolbar" aria-label="Pixel tools">
-        <button type="button" className={`tool${tool === "pencil" ? " is-on" : ""}`} onClick={() => setTool("pencil")}>
-          Pencil
-        </button>
-        <button type="button" className={`tool${tool === "eraser" ? " is-on" : ""}`} onClick={() => setTool("eraser")}>
-          Eraser
-        </button>
-        <button type="button" className={`tool${tool === "fill" ? " is-on" : ""}`} onClick={() => setTool("fill")}>
-          Fill
-        </button>
-        <button type="button" className={`tool${tool === "eyedropper" ? " is-on" : ""}`} onClick={() => setTool("eyedropper")}>
-          Eyedropper
-        </button>
-        <button
-          type="button"
-          className={`tool${symmetry ? " is-on" : ""}`}
-          aria-pressed={symmetry}
-          onClick={() => setSymmetry((v) => !v)}
-        >
-          Horizontal symmetry
-        </button>
-      </div>
-      <div className="layer-row">
-        <button
-          type="button"
-          className={`chip${activeLayer === "base" ? " is-on" : ""}`}
-          onClick={() => {
-            setActiveLayer("base");
-            setShowBase(true);
-          }}
-        >
-          Base
-        </button>
-        <button
-          type="button"
-          className={`chip${activeLayer === "overlay" ? " is-on" : ""}`}
-          onClick={() => {
-            setActiveLayer("overlay");
-            setShowOverlay(true);
-          }}
-        >
-          Overlay
-        </button>
-        <label className="helper" style={{ margin: 0 }}>
-          <input type="checkbox" checked={showBase} onChange={(e) => { setShowBase(e.target.checked); queueMicrotask(redraw); }} /> Show
-          base
-        </label>
-        <label className="helper" style={{ margin: 0 }}>
-          <input
-            type="checkbox"
-            checked={showOverlay}
-            onChange={(e) => {
-              setShowOverlay(e.target.checked);
-              queueMicrotask(redraw);
+    <div className={`editor-pane${compact ? " is-compact" : ""}`}>
+      {compact ? null : (
+        <p className="helper">
+          Edit pixels here — pencil, eraser, fill, eyedropper, and horizontal symmetry, plus base and overlay layers.
+        </p>
+      )}
+      <div className={compact ? "editor-toolbar" : undefined}>
+        <div className="tool-row" role="toolbar" aria-label="Pixel tools">
+          <button
+            type="button"
+            className={`tool${tool === "pencil" ? " is-on" : ""}`}
+            aria-label="Pencil"
+            title="Pencil"
+            onClick={() => setTool("pencil")}
+          >
+            {compact ? (
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M11.5 2.5l2 2L6 12H4v-2l7.5-7.5z" />
+                <path d="M10.2 3.8l2 2" />
+              </svg>
+            ) : (
+              "Pencil"
+            )}
+          </button>
+          <button
+            type="button"
+            className={`tool${tool === "eraser" ? " is-on" : ""}`}
+            aria-label="Eraser"
+            title="Eraser"
+            onClick={() => setTool("eraser")}
+          >
+            {compact ? (
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4.5 10.5l5-5 3 3-5 5H4.5v-3z" />
+                <path d="M3 13.5h10" />
+              </svg>
+            ) : (
+              "Eraser"
+            )}
+          </button>
+          <button
+            type="button"
+            className={`tool${tool === "fill" ? " is-on" : ""}`}
+            aria-label="Fill"
+            title="Fill"
+            onClick={() => setTool("fill")}
+          >
+            {compact ? (
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M8 2.5L3.5 8.5A3 3 0 0 0 8 13.5 3 3 0 0 0 12.5 8.5L8 2.5z" />
+                <path d="M11.5 4.5c1 0 1.5.9 1.5 1.6" />
+              </svg>
+            ) : (
+              "Fill"
+            )}
+          </button>
+          <button
+            type="button"
+            className={`tool${tool === "eyedropper" ? " is-on" : ""}`}
+            aria-label="Eyedropper"
+            title="Eyedropper"
+            onClick={() => setTool("eyedropper")}
+          >
+            {compact ? (
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M10 3.5l2.5 2.5-7 7H3v-2.5l7-7z" />
+                <path d="M8.8 4.7l2.5 2.5" />
+              </svg>
+            ) : (
+              "Eyedropper"
+            )}
+          </button>
+          <button
+            type="button"
+            className={`tool${symmetry ? " is-on" : ""}`}
+            aria-label="Horizontal symmetry"
+            title="Horizontal symmetry"
+            aria-pressed={symmetry}
+            onClick={() => setSymmetry((v) => !v)}
+          >
+            {compact ? (
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M8 2.5v11" />
+                <path d="M5.5 6L3.5 8l2 2" />
+                <path d="M10.5 6l2 2-2 2" />
+              </svg>
+            ) : (
+              "Horizontal symmetry"
+            )}
+          </button>
+        </div>
+        <div className="layer-row">
+          <button
+            type="button"
+            className={`chip${activeLayer === "base" ? " is-on" : ""}`}
+            onClick={() => {
+              setActiveLayer("base");
+              setShowBase(true);
             }}
-          />{" "}
-          Show overlay
-        </label>
-      </div>
-      <div className="color-row">
-        <label>
-          Color <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
-        </label>
+          >
+            Base
+          </button>
+          <button
+            type="button"
+            className={`chip${activeLayer === "overlay" ? " is-on" : ""}`}
+            onClick={() => {
+              setActiveLayer("overlay");
+              setShowOverlay(true);
+            }}
+          >
+            Overlay
+          </button>
+          <label className="helper vis-check" style={{ margin: 0 }}>
+            <input type="checkbox" checked={showBase} onChange={(e) => { setShowBase(e.target.checked); queueMicrotask(redraw); }} />
+            {compact ? "Base" : "Show base"}
+          </label>
+          <label className="helper vis-check" style={{ margin: 0 }}>
+            <input
+              type="checkbox"
+              checked={showOverlay}
+              onChange={(e) => {
+                setShowOverlay(e.target.checked);
+                queueMicrotask(redraw);
+              }}
+            />
+            {compact ? "Overlay" : "Show overlay"}
+          </label>
+        </div>
+        <div className="color-row">
+          <label title="Color">
+            {compact ? null : "Color "}
+            <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Color" />
+          </label>
+        </div>
       </div>
       <div className="editor-canvas-wrap">
         <canvas
@@ -319,7 +389,7 @@ export function PixelEditor({ skinUrl, onPixelsChange }: Props) {
           className="editor-grid"
           width={SIZE}
           height={SIZE}
-          style={{ width: SIZE * 4, maxWidth: "100%", height: "auto" }}
+          style={canvasStyle}
           onPointerDown={onDown}
           onPointerMove={onMove}
           onPointerUp={onUp}
