@@ -1090,20 +1090,32 @@ textarea { min-height: 140px; resize: vertical; }
 .workbench {
   width: min(1200px, calc(100% - 40px));
   display: flex;
-  align-items: flex-start;
-  gap: 40px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 22px;
   margin-left: auto;
   margin-right: auto;
 }
-.bench-left {
-  flex: 1 1 460px;
-  min-width: 0;
-  max-width: 520px;
+.bench-header {
+  width: 100%;
+  max-width: 920px;
 }
-.bench-right {
-  flex: 1 1 480px;
-  min-width: 0;
+.bench-header .sticker-row { margin: 0 0 10px; justify-content: flex-start; }
+.bench-header h1 {
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  max-width: 28ch;
 }
+.bench-header .subhead {
+  margin: 10px 0 0;
+  font-size: 16px;
+  line-height: 1.4;
+  max-width: 46em;
+  text-align: left;
+}
+/* Keep legacy intro selectors harmless if prerender/old markup remains. */
 .bench-intro .sticker-row { margin: 0 0 10px; justify-content: flex-start; }
 .bench-intro h1 {
   margin: 0;
@@ -1119,8 +1131,43 @@ textarea { min-height: 140px; resize: vertical; }
   max-width: 36em;
   text-align: left;
 }
+.bench-columns {
+  display: flex;
+  align-items: flex-start;
+  gap: 40px;
+  width: 100%;
+}
+/* Design A generate: tighter left, larger preview */
+.workbench.is-generate .bench-left {
+  flex: 0 1 360px;
+  min-width: 0;
+  max-width: 380px;
+}
+.workbench.is-generate .bench-right {
+  flex: 1 1 560px;
+  min-width: 0;
+}
+/* Design B edit: wider left for the single UV sheet */
+.workbench.is-edit .bench-left {
+  flex: 1 1 520px;
+  min-width: 0;
+  max-width: 640px;
+}
+.workbench.is-edit .bench-right {
+  flex: 1 1 480px;
+  min-width: 0;
+}
+.bench-left {
+  flex: 1 1 360px;
+  min-width: 0;
+  max-width: 520px;
+}
+.bench-right {
+  flex: 1 1 480px;
+  min-width: 0;
+}
 .gen-card {
-  margin-top: 22px;
+  margin-top: 14px;
   background: var(--bg-elevated);
   border: 2px solid #E4D5BC;
   border-radius: 20px;
@@ -1190,7 +1237,7 @@ textarea { min-height: 140px; resize: vertical; }
 
 /* Shared left workbench: Generate + optional Edit skin */
 .workbench-steps {
-  margin-top: 18px;
+  margin-top: 0;
   display: inline-flex;
   gap: 6px;
   padding: 4px;
@@ -1246,17 +1293,6 @@ textarea { min-height: 140px; resize: vertical; }
 }
 .bench-edit {
   margin-top: 14px;
-  max-height: min(70vh, 720px);
-  overflow: auto;
-  padding-right: 4px;
-}
-.bench-edit .edit-toolbar {
-  margin-bottom: 14px;
-  flex-direction: column;
-  align-items: stretch;
-}
-.bench-edit .edit-extras {
-  flex-wrap: wrap;
 }
 .edit-panes-stack {
   display: grid;
@@ -1264,7 +1300,8 @@ textarea { min-height: 140px; resize: vertical; }
   gap: 14px;
 }
 .bench-edit .editor-card,
-.bench-edit .sheet-card {
+.bench-edit .sheet-card,
+.bench-edit .sheet-card-solo {
   background: var(--bg-elevated);
   border: 2px solid #E4D5BC;
   border-radius: 20px;
@@ -1275,14 +1312,18 @@ textarea { min-height: 140px; resize: vertical; }
   flex-direction: column;
   overflow: hidden;
 }
-.bench-edit .editor-grid {
+.bench-edit .sheet-card-solo .editor-grid {
   width: 100%;
   height: auto;
-  max-height: 320px;
+  max-height: min(560px, 70vh);
   object-fit: contain;
 }
+.bench-edit .sheet-card-solo .editor-canvas-wrap {
+  display: flex;
+  justify-content: center;
+}
 .bench-edit .preview-empty {
-  min-height: 160px;
+  min-height: 200px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1292,9 +1333,6 @@ textarea { min-height: 140px; resize: vertical; }
 }
 .bench-edit .editor-pane {
   border-left: none;
-}
-.bench-edit-back {
-  margin-top: 14px;
 }
 
 /* Stage */
@@ -1506,8 +1544,19 @@ textarea { min-height: 140px; resize: vertical; }
     align-items: stretch;
     gap: 16px;
   }
-  .bench-left, .bench-right { max-width: none; flex: none; }
+  .bench-columns {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
+  .bench-left, .bench-right,
+  .workbench.is-generate .bench-left,
+  .workbench.is-generate .bench-right,
+  .workbench.is-edit .bench-left,
+  .workbench.is-edit .bench-right { max-width: none; flex: none; width: 100%; }
+  .bench-header h1,
   .bench-intro h1 { font-size: 26px; max-width: none; }
+  .bench-header .subhead,
   .bench-intro .subhead { font-size: 14px; }
   .gen-card { margin-top: 14px; padding: 14px; }
   .gen-card textarea.prompt-input { min-height: 64px; font-size: 15px; }

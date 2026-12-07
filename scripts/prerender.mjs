@@ -33,42 +33,44 @@ function loadBody(name) {
 const homeBody = `
 <div class="first-screen">
   <main id="prerender-main" class="first-tool">
-    <div class="wrap workbench">
-      <div class="bench-left">
-        <div class="bench-intro">
-          <div class="sticker-row">
-            <span class="sticker sticker-peach">No account required</span>
-            <span class="sticker sticker-sage">64×64 PNG</span>
-          </div>
-          <h1><span class="h1-brand">SkinGen</span> — Minecraft AI <span class="h1-accent">skin generator</span> from image</h1>
-          <p class="subhead">Upload a photo or drawing you have the right to use, or switch to describe a character.</p>
+    <div class="wrap workbench is-generate">
+      <div class="bench-header">
+        <div class="sticker-row">
+          <span class="sticker sticker-peach">No account required</span>
+          <span class="sticker sticker-sage">64×64 PNG</span>
         </div>
-        <div class="workbench-steps" role="tablist" aria-label="Generate or edit">
-          <button type="button" role="tab" class="workbench-step is-on" aria-selected="true">Generate</button>
-          <button type="button" role="tab" class="workbench-step" aria-selected="false" disabled aria-disabled="true">Edit skin</button>
-        </div>
-        <form class="gen-card" aria-label="Image to skin and text to skin" action="/" method="get">
-          <div class="gen-mode-tabs" role="tablist" aria-label="Generate mode">
-            <button type="button" role="tab" class="gen-mode-tab is-on" aria-selected="true">From image</button>
-            <button type="button" role="tab" class="gen-mode-tab" aria-selected="false">From text</button>
-          </div>
-          <label for="prerender-skin-image-pick">Upload a photo or drawing</label>
-          <div class="gen-actions">
-            <button type="button" id="prerender-skin-image-pick" class="btn btn-primary">Choose a file</button>
-            <button type="submit" class="btn btn-upload">Generate skin</button>
-          </div>
-          <p class="upload-hint">PNG, JPEG, or WebP. Upload a photo or drawing you have the right to use.</p>
-        </form>
+        <h1><span class="h1-brand">SkinGen</span> — Minecraft AI <span class="h1-accent">skin generator</span> from image</h1>
+        <p class="subhead">Upload a photo or drawing you have the right to use, or switch to describe a character.</p>
       </div>
-      <div class="bench-right">
-        <div class="stage-frame is-empty">
-          <div class="stage-floor" aria-hidden="true"><div class="stage-shadow"></div></div>
-          <div class="stage-space">
-            <p class="stage-hint">Your skin will appear on this stage after you generate or import one.</p>
+      <div class="bench-columns">
+        <div class="bench-left">
+          <div class="workbench-steps" role="tablist" aria-label="Generate or edit">
+            <button type="button" role="tab" class="workbench-step is-on" aria-selected="true">Generate</button>
+            <button type="button" role="tab" class="workbench-step" aria-selected="false" disabled aria-disabled="true">Edit skin</button>
           </div>
-          <div class="stage-bar">
-            <span class="stage-name">No skin yet · 64×64</span>
-            <span class="stage-actions"></span>
+          <form class="gen-card" aria-label="Image to skin and text to skin" action="/" method="get">
+            <div class="gen-mode-tabs" role="tablist" aria-label="Generate mode">
+              <button type="button" role="tab" class="gen-mode-tab is-on" aria-selected="true">From image</button>
+              <button type="button" role="tab" class="gen-mode-tab" aria-selected="false">From text</button>
+            </div>
+            <label for="prerender-skin-image-pick">Upload a photo or drawing</label>
+            <div class="gen-actions">
+              <button type="button" id="prerender-skin-image-pick" class="btn btn-primary">Choose a file</button>
+              <button type="submit" class="btn btn-upload">Generate skin</button>
+            </div>
+            <p class="upload-hint">PNG, JPEG, or WebP. Upload a photo or drawing you have the right to use.</p>
+          </form>
+        </div>
+        <div class="bench-right">
+          <div class="stage-frame is-empty">
+            <div class="stage-floor" aria-hidden="true"><div class="stage-shadow"></div></div>
+            <div class="stage-space">
+              <p class="stage-hint">Your skin will appear on this stage after you generate or import one.</p>
+            </div>
+            <div class="stage-bar">
+              <span class="stage-name">No skin yet · 64×64</span>
+              <span class="stage-actions"></span>
+            </div>
           </div>
         </div>
       </div>

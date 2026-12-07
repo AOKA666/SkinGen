@@ -14,8 +14,7 @@ import {
 } from "../lib/workbench-store";
 import { formatElapsed, generatingCopyForElapsed } from "../lib/generating-progress";
 import { type PresetLook } from "../lib/presets";
-import { ParamDesignPanel } from "../components/ParamDesignPanel";
-import type { Job, SkinModel } from "@contracts/types";
+import type { Job } from "@contracts/types";
 import { HomeLower } from "./HomeLower";
 
 
@@ -67,7 +66,6 @@ export default function Home() {
     return 0;
   });
   const setPrompt = (value: string) => patchWorkbench({ prompt: value });
-  const setModel = (value: SkinModel) => patchWorkbench({ model: value });
   const setPhase = (value: Phase) => patchWorkbench({ phase: value });
   const setDirty = (value: boolean) => patchWorkbench({ dirty: value });
   const setSpinning = (value: boolean) => patchWorkbench({ spinning: value });
@@ -277,21 +275,22 @@ export default function Home() {
               </div>
             </div>
           )}
-          <div className="wrap workbench">
-            <div className="bench-left">
-              <div className="bench-intro">
-                <div className="sticker-row">
-                  <span className="sticker sticker-peach">No account required</span>
-                  <span className="sticker sticker-sage">64×64 PNG</span>
-                </div>
-                <h1>
-                  <span className="h1-brand">SkinGen</span> — Minecraft AI <span className="h1-accent">skin generator</span> from
-                  image
-                </h1>
-                <p className="subhead">
-                  Upload a photo or drawing you have the right to use, or switch to describe a character.
-                </p>
+          <div className={`wrap workbench${leftStep === "edit" ? " is-edit" : " is-generate"}`}>
+            <div className="bench-header">
+              <div className="sticker-row">
+                <span className="sticker sticker-peach">No account required</span>
+                <span className="sticker sticker-sage">64×64 PNG</span>
               </div>
+              <h1>
+                <span className="h1-brand">SkinGen</span> — Minecraft AI <span className="h1-accent">skin generator</span> from
+                image
+              </h1>
+              <p className="subhead">
+                Upload a photo or drawing you have the right to use, or switch to describe a character.
+              </p>
+            </div>
+            <div className="bench-columns">
+            <div className="bench-left">
               <div className="workbench-steps" role="tablist" aria-label="Generate or edit">
                 <button
                   type="button"
@@ -318,169 +317,111 @@ export default function Home() {
                 </button>
               </div>
               {leftStep === "generate" ? (
-                <>
-                  <form
-                    className="gen-card"
-                    aria-label="Image to skin and text to skin"
-                    onSubmit={(e) => e.preventDefault()}
-                  >
-                    <div className="gen-mode-tabs" role="tablist" aria-label="Generate mode">
-                      <button
-                        type="button"
-                        role="tab"
-                        className={`gen-mode-tab${genMode === "image" ? " is-on" : ""}`}
-                        aria-selected={genMode === "image"}
-                        disabled={busy}
-                        onClick={() => setGenMode("image")}
-                      >
-                        From image
-                      </button>
-                      <button
-                        type="button"
-                        role="tab"
-                        className={`gen-mode-tab${genMode === "text" ? " is-on" : ""}`}
-                        aria-selected={genMode === "text"}
-                        disabled={busy}
-                        onClick={() => setGenMode("text")}
-                      >
-                        From text
-                      </button>
-                    </div>
-                    {genMode === "image" ? (
-                      <>
-                        <label htmlFor="skin-image-pick">Upload a photo or drawing</label>
-                        <div className="gen-actions">
-                          <button
-                            type="button"
-                            id="skin-image-pick"
-                            className="btn btn-primary"
-                            disabled={busy}
-                            aria-disabled={busy}
-                            onClick={() => fileRef.current?.click()}
-                          >
-                            Choose a file
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-upload"
-                            disabled={busy || quotaExhausted || !selectedFile}
-                            aria-disabled={busy || quotaExhausted || !selectedFile}
-                            onClick={onGenerate}
-                          >
-                            Generate skin
-                          </button>
-                        </div>
-                        <p className="upload-hint" aria-live="polite">
-                          {selectedFile
-                            ? `Selected: ${selectedFile.name}`
-                            : "PNG, JPEG, or WebP. Upload a photo or drawing you have the right to use."}
-                        </p>
-                      </>
-                    ) : (
-                      <>
-                        <label htmlFor="skin-prompt">Describe a character</label>
-                        <textarea
-                          id="skin-prompt"
-                          className="prompt-input"
-                          name="prompt"
-                          rows={3}
-                          value={prompt}
+                <form
+                  className="gen-card"
+                  aria-label="Image to skin and text to skin"
+                  onSubmit={(e) => e.preventDefault()}
+                >
+                  <div className="gen-mode-tabs" role="tablist" aria-label="Generate mode">
+                    <button
+                      type="button"
+                      role="tab"
+                      className={`gen-mode-tab${genMode === "image" ? " is-on" : ""}`}
+                      aria-selected={genMode === "image"}
+                      disabled={busy}
+                      onClick={() => setGenMode("image")}
+                    >
+                      From image
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      className={`gen-mode-tab${genMode === "text" ? " is-on" : ""}`}
+                      aria-selected={genMode === "text"}
+                      disabled={busy}
+                      onClick={() => setGenMode("text")}
+                    >
+                      From text
+                    </button>
+                  </div>
+                  {genMode === "image" ? (
+                    <>
+                      <label htmlFor="skin-image-pick">Upload a photo or drawing</label>
+                      <div className="gen-actions">
+                        <button
+                          type="button"
+                          id="skin-image-pick"
+                          className="btn btn-primary"
                           disabled={busy}
                           aria-disabled={busy}
-                          placeholder="Describe a character you have the right to request"
-                          onChange={(e) => setPrompt(e.target.value)}
-                        />
-                        <div className="gen-actions">
-                          <button
-                            type="button"
-                            className="btn btn-primary"
-                            disabled={busy || quotaExhausted}
-                            aria-disabled={busy || quotaExhausted}
-                            onClick={onGenerate}
-                          >
-                            Generate skin
-                          </button>
-                        </div>
-                        <p className="upload-hint">Text mode sends source text only. Switch to From image to use a photo.</p>
-                      </>
-                    )}
-                  </form>
-                  <ParamDesignPanel
-                    busy={busy}
-                    onApply={({ worn, name, spec }) => {
-                      const url = URL.createObjectURL(worn);
-                      setSkinUrl(url);
-                      setSkinName(name);
-                      setModel(spec.slim ? "slim" : "classic");
-                      setDirty(false);
-                      setJob(null);
-                      setSpinning(true);
-                      setErrorText("");
-                      setPhase("result");
-                      setLeftStep("generate");
-                    }}
-                  />
-                </>
+                          onClick={() => fileRef.current?.click()}
+                        >
+                          Choose a file
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-upload"
+                          disabled={busy || quotaExhausted || !selectedFile}
+                          aria-disabled={busy || quotaExhausted || !selectedFile}
+                          onClick={onGenerate}
+                        >
+                          Generate skin
+                        </button>
+                      </div>
+                      <p className="upload-hint" aria-live="polite">
+                        {selectedFile
+                          ? `Selected: ${selectedFile.name}`
+                          : "PNG, JPEG, or WebP. Upload a photo or drawing you have the right to use."}
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <label htmlFor="skin-prompt">Describe a character</label>
+                      <textarea
+                        id="skin-prompt"
+                        className="prompt-input"
+                        name="prompt"
+                        rows={3}
+                        value={prompt}
+                        disabled={busy}
+                        aria-disabled={busy}
+                        placeholder="Describe a character you have the right to request"
+                        onChange={(e) => setPrompt(e.target.value)}
+                      />
+                      <div className="gen-actions">
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          disabled={busy || quotaExhausted}
+                          aria-disabled={busy || quotaExhausted}
+                          onClick={onGenerate}
+                        >
+                          Generate skin
+                        </button>
+                      </div>
+                      <p className="upload-hint">Text mode sends source text only. Switch to From image to use a photo.</p>
+                    </>
+                  )}
+                </form>
               ) : (
                 <div className="bench-edit" id="studio-edit">
-                  <div className="edit-toolbar">
-                    <ModelToggle model={model} setModel={setModel} />
-                    <div className="btn-row edit-extras">
-                      <button type="button" className="btn" onClick={() => importRef.current?.click()}>
-                        Import a skin PNG
-                      </button>
-                      <Link className="btn" to="/how-to-apply">
-                        How to apply
-                      </Link>
-                      <button type="button" className="btn" id="download" onClick={() => void download("mcpack")}>
-                        Download .mcpack
-                      </button>
+                  <div className="sheet-card sheet-card-solo">
+                    <div className="panel-head">
+                      <span>Unwrapped 64×64 sheet</span>
                     </div>
-                  </div>
-                  <div className="edit-panes edit-panes-stack">
-                    <div className="editor-card">
-                      <div className="panel-head">
-                        <span>Pixel editor</span>
-                        <span>Base / Overlay</span>
-                      </div>
-                      {hasSkin ? (
-                        <PixelEditor
-                          skinUrl={skinUrl}
-                          onPixelsChange={() => {
-                            setDirty(true);
-                            bindEditorCanvas();
-                          }}
-                        />
-                      ) : (
-                        <div className="editor-pane">
-                          <div className="preview-empty">Pixel grid waits for a skin</div>
-                        </div>
-                      )}
-                    </div>
-                    <div className="sheet-card">
-                      <div className="panel-head">
-                        <span>Unwrapped 64×64 sheet</span>
-                        <span>{model === "slim" ? "Slim UV" : "Classic UV"}</span>
-                      </div>
+                    {hasSkin ? (
+                      <PixelEditor
+                        skinUrl={skinUrl}
+                        onPixelsChange={() => {
+                          setDirty(true);
+                          bindEditorCanvas();
+                        }}
+                      />
+                    ) : (
                       <div className="sheet-pane">
-                        {hasSkin && skinUrl ? (
-                          <img
-                            className="sheet-skin"
-                            src={skinUrl}
-                            width={512}
-                            height={512}
-                            alt={`Unwrapped 64 by 64 skin sheet for ${skinName ?? "this skin"}`}
-                          />
-                        ) : (
-                          <div className="preview-empty">The 64×64 sheet appears here after you generate or import a skin.</div>
-                        )}
+                        <div className="preview-empty">The 64×64 sheet appears here after you generate a skin.</div>
                       </div>
-                    </div>
-                  </div>
-                  <div className="btn-row bench-edit-back">
-                    <button type="button" className="btn" onClick={() => setLeftStep("generate")}>
-                      Back to Generate
-                    </button>
+                    )}
                   </div>
                 </div>
               )}
@@ -538,6 +479,7 @@ export default function Home() {
                 </div>
               </div>
             </div>
+            </div>
           </div>
         </main>
       </div>
@@ -560,27 +502,6 @@ export default function Home() {
       />
       <HomeLower onRemix={onRemix} />
       <Footer />
-    </div>
-  );
-}
-
-function ModelToggle({ model, setModel }: { model: SkinModel; setModel: (m: SkinModel) => void }) {
-  return (
-    <div className="toggle">
-      <div className="toggle-label">Slim or Classic</div>
-      <div className="chips" role="group" aria-label="Slim or Classic">
-        <button type="button" className={`chip${model === "slim" ? " is-on" : ""}`} aria-pressed={model === "slim"} onClick={() => setModel("slim")}>
-          Slim
-        </button>
-        <button
-          type="button"
-          className={`chip${model === "classic" ? " is-on" : ""}`}
-          aria-pressed={model === "classic"}
-          onClick={() => setModel("classic")}
-        >
-          Classic
-        </button>
-      </div>
     </div>
   );
 }
