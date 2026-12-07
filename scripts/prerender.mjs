@@ -41,16 +41,23 @@ const homeBody = `
             <span class="sticker sticker-sage">64×64 PNG</span>
           </div>
           <h1><span class="h1-brand">SkinGen</span> — Minecraft AI <span class="h1-accent">skin generator</span> from image</h1>
-          <p class="subhead">Describe a character, or upload a photo or drawing you have the right to use.</p>
+          <p class="subhead">Upload a photo or drawing you have the right to use, or switch to describe a character.</p>
         </div>
-        <form class="gen-card" aria-label="Text to skin and image to skin" action="/" method="get">
-          <label for="prerender-skin-prompt">Describe a character</label>
-          <textarea id="prerender-skin-prompt" class="prompt-input" name="prompt" rows="3" placeholder="Describe a character you have the right to request"></textarea>
-          <div class="gen-actions">
-            <button type="submit" class="btn btn-primary">Generate skin</button>
-            <button type="button" class="btn btn-upload">Choose a file</button>
+        <div class="workbench-steps" role="tablist" aria-label="Generate or edit">
+          <button type="button" role="tab" class="workbench-step is-on" aria-selected="true">Generate</button>
+          <button type="button" role="tab" class="workbench-step" aria-selected="false" disabled aria-disabled="true">Edit skin</button>
+        </div>
+        <form class="gen-card" aria-label="Image to skin and text to skin" action="/" method="get">
+          <div class="gen-mode-tabs" role="tablist" aria-label="Generate mode">
+            <button type="button" role="tab" class="gen-mode-tab is-on" aria-selected="true">From image</button>
+            <button type="button" role="tab" class="gen-mode-tab" aria-selected="false">From text</button>
           </div>
-          <p class="upload-hint">Upload a photo or drawing you have the right to use.</p>
+          <label for="prerender-skin-image-pick">Upload a photo or drawing</label>
+          <div class="gen-actions">
+            <button type="button" id="prerender-skin-image-pick" class="btn btn-primary">Choose a file</button>
+            <button type="submit" class="btn btn-upload">Generate skin</button>
+          </div>
+          <p class="upload-hint">PNG, JPEG, or WebP. Upload a photo or drawing you have the right to use.</p>
         </form>
       </div>
       <div class="bench-right">
@@ -68,12 +75,6 @@ const homeBody = `
     </div>
   </main>
 </div>
-<section id="prerender-studio-edit" class="studio-secondary">
-  <div class="wrap">
-    <h2>Edit this skin</h2>
-    <p class="edit-lead">Pixel tools, the unwrapped 64×64 sheet, Slim or Classic, import, and the optional .mcpack live here — under the stage, not beside it.</p>
-  </div>
-</section>
 <p class="keyword-lead">SkinGen is a minecraft ai skin generator from image. You upload a photo or drawing, get a starting 64×64 wearable skin, then preview and edit it in the same tool before you download a clean PNG. No account is required.</p>
 `.trim();
 
