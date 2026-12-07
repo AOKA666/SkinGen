@@ -21,7 +21,28 @@ shoes: {style: ${ENUM.shoes.join("|")}, color: "#rrggbb"}
 }
 
 export const IMAGE_PARAM_PROMPT =
-  "Look at the attached reference image and describe the character as a Minecraft skin using only one JSON object with the same fields and allowed values as a text design. Do not explain and do not use a code fence. Infer slim, skin color, hair, eyes, mouth, clothing, and shoes from what is visible. If something is not visible, use a sensible default that matches the look.";
+  "Look at the attached reference image and describe the character as a Minecraft skin using only one JSON object. Do not explain and do not use a code fence. Infer slim, skin color, hair, eyes, mouth, clothing, and shoes from what is visible. If something is not visible, use a sensible default that matches the look.";
+
+/** Same field contract as text design; used with a vision model and an attached image. */
+export function buildImagePrompt(notes: string): string {
+  const n = String(notes || "").trim();
+  return `${IMAGE_PARAM_PROMPT}
+Fields and allowed values:
+slim: true or false (slim arms; often true for feminine looks)
+skin: "#rrggbb" skin tone
+hair: {style: ${ENUM.hair.join("|")}, color: "#rrggbb"}
+eyes: {style: ${ENUM.eyes.join("|")}, color: "#rrggbb"}
+mouth: ${ENUM.mouth.join("|")}
+blush: true or false
+glasses: true or false, glassesColor: "#rrggbb"
+hat: {style: ${ENUM.hat.join("|")}, color: "#rrggbb", color2: "#rrggbb"}
+top: {style: ${ENUM.top.join("|")}, color: "#rrggbb", accent: "#rrggbb", detail: ${ENUM.detail.join("|")}, extra: "#rrggbb"} (extra is bow / emblem color)
+bottom: {style: ${ENUM.bottom.join("|")}, color: "#rrggbb", accent: "#rrggbb"} (accent is belt or skirt trim)
+socks: {style: ${ENUM.socks.join("|")}, color: "#rrggbb", stripe: "#rrggbb"}
+shoes: {style: ${ENUM.shoes.join("|")}, color: "#rrggbb"}
+Keep colors coordinated with contrast between top, bottom, and shoes.
+${n ? `User notes: ${n}` : "No extra user notes."}`;
+}
 
 export function extractJsonObject(text: string): unknown {
   const s = String(text || "");

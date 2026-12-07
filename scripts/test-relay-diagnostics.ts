@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Env } from "../worker/types.ts";
-import { PARAM_MODEL_UNAVAILABLE, generateParamSkin, persistRelayDiagnostics, relayDiagnosticsFromError, RELAY_ENDPOINT_FORM, classifyRelayErrorBody, sanitizeRelayErrorText } from "../worker/generate-params.ts";
+import { PARAM_MODEL_UNAVAILABLE, IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE, generateParamSkin, persistRelayDiagnostics, relayDiagnosticsFromError, RELAY_ENDPOINT_FORM, classifyRelayErrorBody, sanitizeRelayErrorText } from "../worker/generate-params.ts";
 import { runLiveGenerateFollowThrough } from "../worker/generate-follow-through.ts";
 import { userFacingGenerateError } from "../worker/generate-live.ts";
 
@@ -80,6 +80,7 @@ function makeEnv() {
     DEEPSEEK_API_KEY: "test-deepseek-key",
     DEEPSEEK_BASE_URL: "https://api.deepseek.com",
     DEEPSEEK_MODEL: "deepseek-chat",
+    DEEPSEEK_VISION_MODEL: "deepseek-flash",
     BUCKET: bucket as unknown as Env["BUCKET"],
     DB: {
       prepare(sql: string) {
@@ -419,4 +420,106 @@ test("generateParamSkin 404 throws a classified error without leaking the key", 
       },
     );
   });
+});
+
+
+function tinyPng(): Uint8Array {
+  // 1x1 opaque red PNG
+  return Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xde, 0x00, 0x00, 0x00, 0x0c, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0x00, 0x00, 0x03, 0x01, 0x01, 0x00, 0xc9, 0xfe, 0x92, 0xef, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]);
+}
+
+
+test("image-to-params posts DeepSeek vision Chat Completions without zapi or /responses", async () => {
+  const { env, jobs } = makeEnv();
+  jobs.set(JOB, { ...runningJob(), source: "image" });
+  let seen = false;
+  await withFetch(async (input, init) => {
+    const headers = new Headers((init as RequestInit).headers);
+    const body = JSON.parse(String((init as RequestInit).body));
+    seen = true;
+    assert.equal(String(input), "https://api.deepseek.com/chat/completions");
+    assert.equal(headers.get("x-openai-actor-authorization"), null);
+    assert.equal(headers.get("authorization"), "Bearer test-deepseek-key");
+    assert.equal(body.model, "deepseek-flash");
+    assert.equal(Array.isArray(body.messages), true);
+    assert.equal(body.messages[0].role, "user");
+    assert.equal(Array.isArray(body.messages[0].content), true);
+    const parts = body.messages[0].content;
+    assert.equal(parts[0].type, "text");
+    assert.match(parts[0].text, /JSON object/);
+    assert.equal(parts[1].type, "image_url");
+    assert.match(parts[1].image_url.url, /^data:image\/png;base64,/);
+    assert.equal("input" in body, false);
+    assert.equal("store" in body, false);
+    assert.doesNotMatch(String(input), /zapi\.deuo\.top|\/responses|api\.openai\.com/);
+    const headerNames = [...headers.keys()].map((k) => k.toLowerCase()).sort();
+    assert.deepEqual(headerNames, ["authorization", "content-type"]);
+    return new Response(
+      JSON.stringify({
+        model: "deepseek-flash",
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              slim: true,
+              skin: "#f1c7a5",
+              hair: { style: "long", color: "#2a1a10" },
+              top: { style: "hoodie", color: "#3f7fd0", accent: "#ffffff" },
+              bottom: { style: "jeans", color: "#34425e" },
+              shoes: { style: "sneaker", color: "#2e2e36" },
+            }),
+          },
+        }],
+      }),
+      { status: 200 },
+    );
+  }, async () => {
+    const live = await generateParamSkin(env, {
+      source: "image",
+      prompt: "blue hoodie",
+      model: "slim",
+      jobId: JOB,
+      upload: tinyPng(),
+    });
+    assert.equal(live.method, "param");
+    assert.equal(live.model_id, "deepseek-flash");
+    assert.equal(live.relay?.endpoint, RELAY_ENDPOINT_FORM);
+    assert.equal(live.skin_model, "slim");
+    assert.equal(live.png.byteLength > 100, true);
+  });
+  assert.equal(seen, true);
+});
+
+test("image-to-params 400 surfaces IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE without leaking keys", async () => {
+  const { env } = makeEnv();
+  await withFetch(async (input) => {
+    assert.equal(String(input), "https://api.deepseek.com/chat/completions");
+    return new Response(JSON.stringify({ error: { message: "nope", type: "invalid_request_error" } }), { status: 400 });
+  }, async () => {
+    await assert.rejects(
+      generateParamSkin(env, { source: "image", prompt: "", model: "classic", upload: tinyPng() }),
+      (err: unknown) => {
+        assert.equal(userFacingGenerateError(err), IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE);
+        const diag = relayDiagnosticsFromError(err);
+        assert.equal(diag?.http_status, 400);
+        assert.equal(diag?.outcome, "http_error");
+        assert.equal(diag?.endpoint, "POST /chat/completions");
+        assert.equal(diag?.model, "deepseek-flash");
+        assert.equal(JSON.stringify(err).includes("test-deepseek-key"), false);
+        assert.equal(JSON.stringify(err).includes("test-openai-key"), false);
+        return true;
+      },
+    );
+  });
+});
+
+test("image-to-params without DEEPSEEK_API_KEY is model_unavailable even if OPENAI_API_KEY is set", async () => {
+  const { env } = makeEnv();
+  (env as { DEEPSEEK_API_KEY?: string }).DEEPSEEK_API_KEY = "";
+  await assert.rejects(
+    generateParamSkin(env, { source: "image", prompt: "", model: "classic", upload: tinyPng() }),
+    (err: unknown) => {
+      assert.equal(err instanceof Error && err.message === "model_unavailable", true);
+      return true;
+    },
+  );
 });

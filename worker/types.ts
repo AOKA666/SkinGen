@@ -27,6 +27,8 @@ export interface Env {
   DEEPSEEK_BASE_URL?: string;
   /** DeepSeek Chat Completions model, default deepseek-chat. Plain var, not a secret. */
   DEEPSEEK_MODEL?: string;
+  /** DeepSeek vision model for image-to-params, default deepseek-flash. Plain var, not a secret. */
+  DEEPSEEK_VISION_MODEL?: string;
   GA4_MEASUREMENT_ID?: string;
   TURNSTILE_SITE_KEY?: string;
   PAYMENTS_CLOSED?: string;

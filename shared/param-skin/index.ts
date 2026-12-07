@@ -33,4 +33,4 @@ export {
   type RenderResult,
   type SkinSpec,
 } from "./spec";
-export { buildPrompt, extractJsonObject, IMAGE_PARAM_PROMPT, textOf } from "./prompt";
+export { buildPrompt, buildImagePrompt, extractJsonObject, IMAGE_PARAM_PROMPT, textOf } from "./prompt";

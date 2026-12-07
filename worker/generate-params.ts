@@ -9,9 +9,9 @@ import {
   type LiveGenerateInput,
   type LiveGenerateResult,
 } from "./generate-live";
-import { hasDeepSeek, hasOpenAiImage, type Env } from "./types";
+import { hasDeepSeek, type Env } from "./types";
 import {
-  IMAGE_PARAM_PROMPT,
+  buildImagePrompt,
   buildPrompt,
   extractJsonObject,
   render,
@@ -23,11 +23,12 @@ import {
 export const DEFAULT_PARAM_MODEL = "gpt-6.1-sol";
 export const DEFAULT_DEEPSEEK_BASE_URL = "https://api.deepseek.com";
 export const DEFAULT_DEEPSEEK_MODEL = "deepseek-chat";
+export const DEFAULT_DEEPSEEK_VISION_MODEL = "deepseek-flash";
 export const PARAM_REQUEST_TIMEOUT_MS = 90_000;
 export const PARAM_RAW_FORMAT = "skingen-param-v1";
 
 export const IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE =
-  "This preview cannot yet turn a photo into a parameter skin on the bound relay. Use a text description or a preset.";
+  "Could not turn this photo into a parameter skin. Try another image, add a short description, or use text / a preset.";
 
 export const PARAM_MODEL_UNAVAILABLE =
   "The bound text model could not design this skin. Presets and random still work.";
@@ -45,6 +46,11 @@ export function deepseekModel(env?: Pick<Env, "DEEPSEEK_MODEL"> | Env): string {
 export function deepseekBaseUrl(env?: Pick<Env, "DEEPSEEK_BASE_URL"> | Env): string {
   const raw = env && typeof env.DEEPSEEK_BASE_URL === "string" ? env.DEEPSEEK_BASE_URL.trim().replace(/\/+$/, "") : "";
   return raw || DEFAULT_DEEPSEEK_BASE_URL;
+}
+
+export function deepseekVisionModel(env?: Pick<Env, "DEEPSEEK_VISION_MODEL"> | Env): string {
+  const raw = env && typeof env.DEEPSEEK_VISION_MODEL === "string" ? env.DEEPSEEK_VISION_MODEL.trim() : "";
+  return raw || DEFAULT_DEEPSEEK_VISION_MODEL;
 }
 
 export function responsesUrl(baseUrl?: string): string {
@@ -135,7 +141,7 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 export const RELAY_ENDPOINT_FORM = "POST /chat/completions";
-/** Left in place for the unused image-to-params / rollback Responses path only. */
+/** Left in place for the unused zapi Responses rollback path only. Live image-to-params uses RELAY_ENDPOINT_FORM. */
 export const RELAY_RESPONSES_ENDPOINT_FORM = "POST /responses";
 
 /** Source constant kept for the unused image-to-params Responses path. Live text-gen must not send this header. */
@@ -376,13 +382,21 @@ async function postResponses(
   return { text, model_id: usedModel, usage: extractUsage(body) };
 }
 
+export type ChatContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string; detail?: "low" | "high" | "original" | "auto" } };
+
+/** Text string (text-to-params) or multimodal parts (image-to-params). */
+export type ChatUserContent = string | ChatContentPart[];
+
 async function postChatCompletions(
   env: Env,
-  prompt: string,
+  content: ChatUserContent,
+  opts?: { model?: string },
 ): Promise<{ text: string; model_id: string; usage?: ImageUsage }> {
   const key = deepseekKey(env);
   if (!key) throw new Error("model_unavailable");
-  const model = deepseekModel(env);
+  const model = (opts?.model || deepseekModel(env)).trim() || deepseekModel(env);
   const endpoint = chatCompletionsUrl(deepseekBaseUrl(env));
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), PARAM_REQUEST_TIMEOUT_MS);
@@ -396,7 +410,7 @@ async function postChatCompletions(
       },
       body: JSON.stringify({
         model,
-        messages: [{ role: "user", content: prompt }],
+        messages: [{ role: "user", content }],
       }),
       signal: ctrl.signal,
     });
@@ -472,18 +486,13 @@ export async function designSpecFromImage(
   }
   const mime = kind === "jpeg" ? "image/jpeg" : kind === "webp" ? "image/webp" : "image/png";
   const dataUrl = `data:${mime};base64,${toBase64(image)}`;
-  const text = [IMAGE_PARAM_PROMPT, prompt.trim() ? `User notes: ${prompt.trim()}` : ""].filter(Boolean).join("\n");
-  const input = [
-    {
-      role: "user",
-      content: [
-        { type: "input_text", text },
-        { type: "input_image", image_url: dataUrl },
-      ],
-    },
+  const content: ChatContentPart[] = [
+    { type: "text", text: buildImagePrompt(prompt || "") },
+    { type: "image_url", image_url: { url: dataUrl } },
   ];
+  const visionModel = deepseekVisionModel(env);
   try {
-    const ran = await postResponses(env, input);
+    const ran = await postChatCompletions(env, content, { model: visionModel });
     try {
       const spec = sanitize(extractJsonObject(ran.text));
       return { spec, model_id: ran.model_id, usage: ran.usage };
@@ -491,7 +500,7 @@ export async function designSpecFromImage(
       throw new ParamRelayError(IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE, {
         status: 200,
         model: ran.model_id,
-        endpoint: RELAY_RESPONSES_ENDPOINT_FORM,
+        endpoint: RELAY_ENDPOINT_FORM,
         outcome: "unparseable",
       });
     }
@@ -500,7 +509,7 @@ export async function designSpecFromImage(
       throw new ParamRelayError(IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE, {
         status: err.status,
         model: err.model,
-        endpoint: err.endpoint,
+        endpoint: err.endpoint || RELAY_ENDPOINT_FORM,
         outcome: err.outcome,
       });
     }
@@ -530,11 +539,8 @@ export async function persistGeneratedParamSpec(
 
 export async function generateParamSkin(env: Env, input: LiveGenerateInput): Promise<LiveGenerateResult> {
   if (input.spec == null) {
-    if (input.source === "image") {
-      if (!hasOpenAiImage(env)) throw new Error("model_unavailable");
-    } else if (!hasDeepSeek(env)) {
-      throw new Error("model_unavailable");
-    }
+    // Text and image param paths both use DEEPSEEK_API_KEY + /chat/completions.
+    if (!hasDeepSeek(env)) throw new Error("model_unavailable");
   }
   let spec: SkinSpec;
   let modelId = "param-assembler";
@@ -576,7 +582,7 @@ export async function generateParamSkin(env: Env, input: LiveGenerateInput): Pro
       : {
           http_status: 200,
           model: modelId,
-          endpoint: input.source === "image" ? RELAY_RESPONSES_ENDPOINT_FORM : RELAY_ENDPOINT_FORM,
+          endpoint: RELAY_ENDPOINT_FORM,
           outcome: "ok",
         },
   };

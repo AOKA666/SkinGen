@@ -51,8 +51,11 @@ IMAGE_PARAM_MODEL = "gpt-6.1-sol"
 # Official DeepSeek Chat Completions for the live text-to-parameter path.
 # Do not put the API key here; bind Worker secret DEEPSEEK_API_KEY instead.
 # Leave OPENAI_API_KEY and the IMAGE_* vars in place for rollback.
+# Live image-to-params uses the same DEEPSEEK_API_KEY + /chat/completions with
+# DEEPSEEK_VISION_MODEL (deepseek-flash). It must not call IMAGE_BASE_URL /responses.
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"
 DEEPSEEK_MODEL = "deepseek-chat"
+DEEPSEEK_VISION_MODEL = "deepseek-flash"
 # Preview-only Worker secret PREVIEW_UNLIMITED_GEN_EMAILS may be set on this
 # Worker (default empty: nobody is unlimited). Do not put an address here or
 # copy a filled value to production.

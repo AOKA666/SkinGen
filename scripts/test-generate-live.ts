@@ -277,33 +277,71 @@ function toBase64(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("base64");
 }
 
-test("compatible source=image posts to /responses for the same parameter schema, not /images/edits", async () => {
+test("source=image posts DeepSeek vision Chat Completions for the same parameter schema, not zapi /responses or /images/edits", async () => {
   const { generateLiveSkin } = await import("../worker/generate-live.ts");
   const upload = solidPng(32, 48, 200, 160, 120);
-  const seen: Array<{ url: string; contentType: string; body: string }> = [];
+  const seen: Array<{ url: string; contentType: string; body: string; headerNames: string[] }> = [];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const raw = init?.body;
     const body = typeof raw === "string" ? raw : raw instanceof Uint8Array ? new TextDecoder().decode(raw) : "";
-    const headers = init?.headers as Record<string, string> | undefined;
-    seen.push({ url: String(input), contentType: String(headers?.["Content-Type"] || headers?.["content-type"] || ""), body });
-    return new Response(JSON.stringify({ output_text: JSON.stringify({ slim: true, skin: "#f6d3bd", top: { style: "sailor", color: "#eef0f8", accent: "#1f4d9a", extra: "#c62d2d" }, bottom: { style: "skirt", color: "#1f4d9a" } }) }), { status: 200, headers: { "content-type": "application/json" } });
+    const headers = new Headers(init?.headers);
+    seen.push({
+      url: String(input),
+      contentType: headers.get("content-type") || "",
+      body,
+      headerNames: [...headers.keys()].map((k) => k.toLowerCase()).sort(),
+    });
+    return new Response(
+      JSON.stringify({
+        model: "deepseek-flash",
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              slim: true,
+              skin: "#f6d3bd",
+              top: { style: "sailor", color: "#eef0f8", accent: "#1f4d9a", extra: "#c62d2d" },
+              bottom: { style: "skirt", color: "#1f4d9a" },
+            }),
+          },
+        }],
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
   }) as typeof fetch;
   try {
-    const env = envOf({ OPENAI_API_KEY: "test-openai-key" });
-    const result = await generateLiveSkin(env, { source: "image", prompt: "", model: "classic", upload });
+    const env = envOf({
+      OPENAI_API_KEY: "test-openai-key",
+      DEEPSEEK_API_KEY: "test-deepseek-key",
+      DEEPSEEK_VISION_MODEL: "deepseek-flash",
+    });
+    const result = await generateLiveSkin(env, { source: "image", prompt: "sailor look", model: "classic", upload });
     assert.equal(seen.length, 1);
-    assert.equal(seen[0].url, "https://zapi.deuo.top/v1/responses");
+    assert.equal(seen[0].url, "https://api.deepseek.com/chat/completions");
     assert.match(seen[0].contentType, /application\/json/);
-    assert.doesNotMatch(seen[0].url, /images\/edits/);
-    assert.doesNotMatch(seen[0].url, /images\/generations/);
-    const payload = JSON.parse(seen[0].body) as { model: string; store: boolean; input: unknown };
-    assert.equal(payload.model, "gpt-6.1-sol");
-    assert.equal(payload.store, false);
+    assert.doesNotMatch(seen[0].url, /zapi\.deuo\.top|\/responses|images\/edits|images\/generations|api\.openai\.com/);
+    assert.deepEqual(seen[0].headerNames, ["authorization", "content-type"]);
+    const payload = JSON.parse(seen[0].body) as {
+      model: string;
+      messages: Array<{ role: string; content: unknown }>;
+      store?: unknown;
+      input?: unknown;
+    };
+    assert.equal(payload.model, "deepseek-flash");
+    assert.equal(payload.messages[0].role, "user");
+    assert.equal(Array.isArray(payload.messages[0].content), true);
+    const parts = payload.messages[0].content as Array<{ type: string; text?: string; image_url?: { url: string } }>;
+    assert.equal(parts[0].type, "text");
+    assert.match(String(parts[0].text), /JSON object/);
+    assert.equal(parts[1].type, "image_url");
+    assert.match(String(parts[1].image_url?.url), /^data:image\/png;base64,/);
+    assert.equal("store" in payload, false);
+    assert.equal("input" in payload, false);
     assert.equal(result.method, "param");
     assert.equal(result.skin_model, "slim");
     assert.ok(result.png.byteLength > 0);
     assert.equal(result.fallback, undefined);
+    assert.equal(result.relay?.endpoint, "POST /chat/completions");
   } finally {
     globalThis.fetch = originalFetch;
   }
