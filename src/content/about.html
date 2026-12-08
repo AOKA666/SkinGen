@@ -4,14 +4,8 @@
         <p>Minecraft and related names and assets are trademarks or copyrights of Mojang and Microsoft. This page is not a license, partnership, or endorsement, and it is not legal advice.</p>
         <h2>Who is responsible</h2>
         <p>There is no separate company name published on this site. Public contact is hello@skingenerator.site. The public product name is SkinGen. The official domain is skingenerator.site.</p>
-        <h2>Models used for live generation</h2>
-        <p>The live generation path builds a parameter description of the skin, then paints the 64×64 PNG inside our Worker. It does not use an image model to paint an unfolded atlas.</p>
-        <ul>
-          <li><strong>Text → parameters:</strong> model id <code>deepseek-chat</code> (Chat Completions; configured via <code>DEEPSEEK_MODEL</code>, default <code>deepseek-chat</code>).</li>
-          <li><strong>Image → parameters:</strong> model id <code>deepseek-flash</code> (vision Chat Completions; configured via <code>DEEPSEEK_VISION_MODEL</code>, default <code>deepseek-flash</code>).</li>
-          <li><strong>Assembly:</strong> the 64×64 skin is painted in-Worker from the sanitized parameters (no separate generative image model on this path).</li>
-        </ul>
-        <p>Worker configuration still lists an OpenAI-compatible image model id <code>gpt-image-2</code> (<code>IMAGE_MODEL</code>) at a relay base URL, and Workers AI Flux model ids for a transient fallback. The authorized live generate entry point currently calls the parameter path above and does not invoke those image models. We do not claim those leftover image-model settings are part of the live path.</p>
+        <h2>AI models used to generate skins</h2>
+        <p>When you describe a character in text, SkinGen uses the AI model <code>deepseek-chat</code> to design the skin. When you upload an image, SkinGen uses the AI model <code>deepseek-flash</code> to design the skin from your image. The 64×64 skin is then assembled on the site. You can preview and edit it before you download.</p>
         <h2>How to contact us</h2>
         <p>Use the <a href="/contact">contact page</a>, or email hello@skingenerator.site. Chat or forum links are not the contact method.</p>
         <div class="btn-row"><a class="btn btn-primary" href="/">Generate a skin</a><a class="btn" href="/contact">Contact</a></div>
