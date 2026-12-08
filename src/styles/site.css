@@ -1987,6 +1987,12 @@ textarea { min-height: 140px; resize: vertical; }
     flex-direction: column;
     align-items: stretch;
   }
+  /* Row flex-basis 420px becomes a height once the header stacks: reset it so
+     the step pills sit directly under the subhead instead of ~300px below. */
+  .bench-header-main {
+    flex: 0 0 auto;
+    max-width: none;
+  }
   .workbench-steps-pills {
     width: 100%;
     margin-left: 0;
