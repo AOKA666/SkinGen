@@ -46,12 +46,14 @@ export function Painter(P: Parts, seed: number, amp: number): Painter {
   function px(k: string, f: string, x: number, y: number, col: string, nz: number) {
     const r = rect(P[k as keyof Parts], f);
     if (x < 0 || y < 0 || x >= r[2] || y >= r[3]) return;
+    const i = ((r[1] + y) * 64 + r[0] + x) * 4;
+    // Face features (and other lockOn paints) stay put; hair/clothes must not overwrite them.
+    if (lock[i >> 2] && !api.lockOn) return;
     let c = rgb(col) as number[];
     if (nz && amp) {
       const n = (Math.floor(hash(r[0] + x, r[1] + y, seed) * 3) - 1) * amp * nz;
       c = c.map((v) => v + n);
     }
-    const i = ((r[1] + y) * 64 + r[0] + x) * 4;
     buf[i] = c[0];
     buf[i + 1] = c[1];
     buf[i + 2] = c[2];
@@ -91,7 +93,9 @@ export function Painter(P: Parts, seed: number, amp: number): Painter {
 /** Hair coverage in rows from the top: f = front, b = back, s = side (index 0 = back edge, 7 = front edge). */
 const HAIR: Record<string, { f: number[]; b: number[]; s: number[] }> = {
   short: { f: [4, 3, 3, 2, 2, 3, 3, 4], b: [5, 5, 5, 5, 5, 5, 5, 5], s: [5, 5, 5, 4, 4, 4, 4, 4] },
-  long: { f: [8, 3, 3, 2, 2, 3, 3, 8], b: [8, 8, 8, 8, 8, 8, 8, 8], s: [8, 8, 8, 8, 8, 8, 8, 8] },
+  // Long: full back/sides on the head box; front keeps a clear face window (eye/mouth rows).
+  // Edge columns frame the face without a solid hair helmet over eyes/mouth.
+  long: { f: [6, 3, 2, 2, 2, 2, 3, 6], b: [8, 8, 8, 8, 8, 8, 8, 8], s: [8, 8, 8, 8, 7, 6, 5, 4] },
   bob: { f: [6, 3, 3, 2, 2, 3, 3, 6], b: [6, 6, 6, 6, 6, 6, 6, 6], s: [6, 6, 6, 6, 6, 6, 6, 6] },
   spiky: { f: [4, 2, 3, 2, 2, 3, 2, 4], b: [5, 4, 5, 4, 4, 5, 4, 5], s: [5, 4, 3, 3, 3, 3, 3, 4] },
 };
@@ -147,6 +151,43 @@ function hair(p: Painter, S: SkinSpec) {
       }
     }),
   );
+  // Long: extra headO fringe on back + rear side columns only (keep front face window open).
+  if (S.hair.style === "long") {
+    for (let x = 0; x < 8; x++) {
+      p.px("headO", "back", x, 7, dark, 1.2);
+      if (x === 0 || x === 7) p.px("headO", "back", x, 6, mul(c, 0.9), 1.2);
+    }
+    // Side rear edge (local x near back): deepen without covering front eye columns.
+    for (let y = 4; y < 8; y++) {
+      p.px("headO", "right", 0, y, c, 1.2);
+      p.px("headO", "right", 1, y, dark, 1.2);
+      p.px("headO", "left", 7, y, c, 1.2);
+      p.px("headO", "left", 6, y, dark, 1.2);
+    }
+  }
+}
+
+/** Long hair past the neck: hang opaque strands on bodyO back (and light side columns). */
+function longHairHang(p: Painter, S: SkinSpec) {
+  if (S.hair.style !== "long") return;
+  const c = S.hair.color;
+  const dark = mul(c, 0.82);
+  const mid = mul(c, 0.92);
+  // bodyO back is 8×12; leave lower hem for skirts (y>=9 often skirt overlay).
+  for (let x = 0; x < 8; x++) {
+    const len = x === 0 || x === 7 ? 9 : x === 1 || x === 6 ? 8 : 7;
+    for (let y = 0; y < len; y++) {
+      const col = y % 3 === 0 ? dark : y % 3 === 1 ? c : mid;
+      p.px("bodyO", "back", x, y, col, 1.2);
+    }
+  }
+  // Light side columns so 3D reads hair past the neck without filling the torso front.
+  for (let y = 0; y < 5; y++) {
+    p.px("bodyO", "right", 0, y, dark, 1);
+    p.px("bodyO", "right", 1, y, mid, 1);
+    p.px("bodyO", "left", 3, y, dark, 1);
+    p.px("bodyO", "left", 2, y, mid, 1);
+  }
 }
 
 function glasses(p: Painter, S: SkinSpec) {
@@ -241,10 +282,24 @@ function top(p: Painter, S: SkinSpec) {
     p.pat("body", "back", ["aaaaaaaa", "aaaaaaaa", "aaaaaaaa", ".aaaaaa."], { a }, 0);
     (["right", "left"] as const).forEach((f) => p.rect("body", f, 0, 0, 4, 2, a, 0));
   } else if (T.style === "jacket") {
+    // Robe / long coat / open jacket: base torso + bodyO volume (collar, open front, hem, back panel).
     sleeve(p, 9, m, a);
     p.rect("body", "front", 3, 0, 2, 9, a, 1);
     p.rect("body", "front", 1, 0, 2, 1, mul(m, 0.8), 0);
     p.rect("body", "front", 5, 0, 2, 1, mul(m, 0.8), 0);
+    // Lapel / lining accents on base front.
+    p.rect("body", "front", 2, 1, 1, 7, mul(a, 0.85), 0.4);
+    p.rect("body", "front", 5, 1, 1, 7, mul(a, 0.85), 0.4);
+    // Overlay volume: collar, open front edges, lower hem, back panel (reads as coat length).
+    p.rect("bodyO", "front", 2, 0, 4, 1, a, 1);
+    p.rect("bodyO", "front", 2, 1, 1, 8, mul(m, 0.88), 1);
+    p.rect("bodyO", "front", 5, 1, 1, 8, mul(m, 0.88), 1);
+    p.rect("bodyO", "front", 0, 10, 8, 2, mul(m, 0.78), 1);
+    p.rect("bodyO", "back", 0, 9, 8, 3, mul(m, 0.75), 1);
+    (["right", "left"] as const).forEach((f) => {
+      p.rect("bodyO", f, 0, 0, 4, 2, a, 1);
+      p.rect("bodyO", f, 0, 10, 4, 2, mul(m, 0.78), 1);
+    });
   } else {
     const dk = mul(m, 0.72);
     const lt = mul(m, 1.18);
@@ -339,6 +394,8 @@ export function paintSkin(p: Painter, S: SkinSpec) {
   bottom(p, S);
   socks(p, S);
   shoes(p, S);
+  // After clothes so hanging strands read over bodyO back / neck in 3D.
+  longHairHang(p, S);
 }
 
 /**

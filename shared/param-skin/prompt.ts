@@ -1,5 +1,25 @@
 import { ENUM } from "./types";
 
+/** Shared likeness rules for text + image param prompts (Chinese). */
+const LIKENESS_RULES_ZH = `像度规则（官方 64×64 UV，不要编造新字段）：
+- 长发 / 双马尾 / 披肩发 / 头发明显过肩 → hair.style 必须是 "long"（除非明显短发，否则不要用 short 或 bob）
+- 发色尽量贴近参考（青绿/水色用青绿 hex，不要一律写成棕色）
+- 偏女性 / 二次元 / 细手臂 → slim: true
+- 长外套 / 巫师袍 / 斗篷 / 敞开夹克 → top.style 优先 "jacket"（有帽子兜帽可用 hoodie）；深色外层 + 内衬/滚边用 color / accent / extra
+- 裙子 / 百褶裙 → bottom.style: "skirt"
+- 不要把整颗头涂成头发色实心方块；脸正面必须保留肤色 + 眼睛 + 嘴巴可读
+- 优先 shade: "rich"`;
+
+/** Shared likeness rules (English) for vision image prompt. */
+const LIKENESS_RULES_EN = `Likeness rules (official 64×64 UV only; do not invent fields):
+- Long hair, twin-tails, pigtails, or hair past the shoulders → hair.style MUST be "long" (never short/bob unless the hair is clearly short).
+- Match hair color closely (teal/aqua → a teal hex, not brown).
+- Feminine / anime / slim arms → slim: true when appropriate.
+- Long coats, wizard robes, cloaks, open jackets → prefer top.style "jacket" (or "hoodie" if hooded); dark outer + accent lining/trim via color/accent/extra.
+- Skirts / pleated → bottom.style: "skirt".
+- Do NOT paint the entire head as a solid hair-colored cube; the face front must keep skin + eyes + mouth readable.
+- Prefer shade: "rich".`;
+
 /** AI is a Minecraft skin designer; output only one JSON object; no explanation; no code fence. */
 export function buildPrompt(t: string): string {
   return `你是 Minecraft 皮肤设计师。根据用户描述，只输出一个 JSON 对象，不要解释，不要代码块。
@@ -19,11 +39,12 @@ shoes: {style: ${ENUM.shoes.join("|")}, color: "#rrggbb"}
 texture: ${ENUM.texture.join("|")}（可选；默认 fine）
 shade: ${ENUM.shade.join("|")}（可选；烘焙光影强度，默认 rich=立体；不要强制 none）
 配色要协调，上衣、下装、鞋之间保持明暗对比。立体感靠 shade=rich，不要把皮肤画成平涂。
+${LIKENESS_RULES_ZH}
 用户描述：${t}`;
 }
 
 export const IMAGE_PARAM_PROMPT =
-  "Look at the attached reference image and describe the character as a Minecraft skin using only one JSON object. Do not explain and do not use a code fence. Infer slim, skin color, hair, eyes, mouth, clothing, and shoes from what is visible. If something is not visible, use a sensible default that matches the look.";
+  "Look at the attached reference image and describe the character as a Minecraft skin using only one JSON object. Do not explain and do not use a code fence. Infer slim, skin color, hair, eyes, mouth, clothing, and shoes from what is visible. If something is not visible, use a sensible default that matches the look. Preserve distinctive silhouette cues: long/twin-tail hair must stay hair.style long; robes/coats must map to jacket (or hoodie if hooded); never collapse those into short hair + tshirt.";
 
 /** Same field contract as text design; used with a vision model and an attached image. */
 export function buildImagePrompt(notes: string): string {
@@ -45,6 +66,7 @@ shoes: {style: ${ENUM.shoes.join("|")}, color: "#rrggbb"}
 texture: ${ENUM.texture.join("|")} (optional; default fine)
 shade: ${ENUM.shade.join("|")} (optional baked lighting; default rich for depth; do not force none)
 Keep colors coordinated with contrast between top, bottom, and shoes. Prefer shade=rich so the skin is not flat.
+${LIKENESS_RULES_EN}
 ${n ? `User notes: ${n}` : "No extra user notes."}`;
 }
 

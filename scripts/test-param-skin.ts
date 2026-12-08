@@ -15,6 +15,9 @@ import {
   sanitize,
   unusedTransparency,
   usedTexelCount,
+  buildImagePrompt,
+  buildPrompt,
+  IMAGE_PARAM_PROMPT,
 } from "../shared/param-skin/index.ts";
 
 test("classic official mask used texels are 3264 and unused are 832", () => {
@@ -228,4 +231,87 @@ test("rich shade changes some non-locked clothing/limb pixels vs none on same se
     }
   }
   assert.ok(softDiff > 0, "expected soft lighting to change body pixels vs none");
+});
+
+test("long hair paints opaque bodyO back hang and keeps front face eyes non-hair", () => {
+  const sailor = sanitize({
+    ...PRESETS.find((p) => p.name === "Sailor girl")!.spec,
+    hair: { style: "long", color: "#39c5bb" },
+    seed: 11,
+    shade: "none",
+    texture: "none",
+  });
+  assert.equal(sailor.hair.style, "long");
+  const adventurer = sanitize({
+    ...PRESETS.find((p) => p.name === "Adventurer")!.spec,
+    hair: { style: "long", color: "#4a3426" },
+    top: { style: "jacket", color: "#1a1a28", accent: "#c9a227", detail: "plain", extra: "#c9a227" },
+    seed: 22,
+    shade: "none",
+    texture: "none",
+  });
+  assert.equal(adventurer.hair.style, "long");
+  assert.equal(adventurer.top.style, "jacket");
+
+  for (const [label, spec] of [
+    ["Sailor girl long", sailor],
+    ["Adventurer long jacket", adventurer],
+  ] as const) {
+    const { pixels, rep } = render(spec, false);
+    assert.equal(rep.stray, 0, label + " stray");
+    assert.equal(rep.partial, 0, label + " partial");
+    assert.equal(rep.baseHole, 0, label + " baseHole");
+    const P = parts(spec.slim);
+    const unused = unusedTransparency(pixels, mask(P));
+    assert.equal(unused.opaqueUnused, 0, label + " opaqueUnused");
+
+    // bodyO back: origin [16,32] s[8,12,4] → [32,36,8,12]
+    const back = rect(P.bodyO, "back");
+    assert.deepEqual(back, [32, 36, 8, 12]);
+    let opaqueHang = 0;
+    for (let y = 0; y < 7; y++) {
+      for (let x = 0; x < 8; x++) {
+        const o = ((back[1] + y) * 64 + back[0] + x) * 4;
+        if (pixels[o + 3] === 255) opaqueHang++;
+      }
+    }
+    assert.ok(opaqueHang >= 40, label + " expected opaque bodyO back hair hang, got " + opaqueHang);
+
+    const hairRgb = (() => {
+      const h = spec.hair.color.replace("#", "");
+      return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+    })();
+    const nearHair = (o: number) => {
+      const dr = Math.abs(pixels[o]! - hairRgb[0]!);
+      const dg = Math.abs(pixels[o + 1]! - hairRgb[1]!);
+      const db = Math.abs(pixels[o + 2]! - hairRgb[2]!);
+      return dr + dg + db < 40;
+    };
+    for (const [lx, ly] of [
+      [1, 4],
+      [2, 4],
+      [5, 4],
+      [6, 4],
+      [3, 6],
+      [4, 6],
+    ] as const) {
+      const o = ((8 + ly) * 64 + (8 + lx)) * 4;
+      assert.equal(pixels[o + 3], 255, label + ` face (${lx},${ly}) opaque`);
+      assert.equal(nearHair(o), false, label + ` face (${lx},${ly}) must not be hair-colored`);
+    }
+  }
+});
+
+test("image and text prompts include long-hair / robe likeness rules", () => {
+  const img = buildImagePrompt("twin tails teal hair");
+  const txt = buildPrompt("巫师袍长发");
+  assert.match(IMAGE_PARAM_PROMPT, /hair\.style long/i);
+  assert.match(img, /MUST be "long"/);
+  assert.match(img, /wizard robes/i);
+  assert.match(img, /solid hair-colored cube/i);
+  assert.match(img, /Prefer shade: "rich"/);
+  assert.match(txt, /hair\.style 必须是 "long"/);
+  assert.match(txt, /巫师袍/);
+  assert.match(txt, /shade: "rich"/);
+  assert.match(img, /twin tails teal hair/);
 });
