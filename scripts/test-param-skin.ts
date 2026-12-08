@@ -360,34 +360,83 @@ test("image and text prompts include armor / helmet likeness rules", () => {
   }
 });
 
-test("refineSpecColorsFromImage reinforces armor colors without breaking sanitize", async () => {
-  const { refineSpecColorsFromImage } = await import("../shared/param-skin/index.ts");
-  // Synthetic red torso + gold trim + cyan glow image.
-  const w = 64;
-  const h = 96;
+function syntheticFigure(opts: {
+  bg: [number, number, number];
+  head: [number, number, number];
+  torso: [number, number, number];
+  accent?: [number, number, number];
+  glow?: [number, number, number];
+  legs?: [number, number, number];
+}) {
+  const w = 160;
+  const h = 220;
   const data = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4;
-      data[i + 3] = 255;
-      if (y > 40 && y < 55 && x > 28 && x < 36) {
-        data[i] = 180; data[i + 1] = 230; data[i + 2] = 255; // glow
-      } else if ((x < 12 || x > 52) && y > 20 && y < 50) {
-        data[i] = 220; data[i + 1] = 180; data[i + 2] = 40; // gold sides
-      } else {
-        data[i] = 180; data[i + 1] = 30; data[i + 2] = 40; // red plates
-      }
-    }
+  const set = (x: number, y: number, c: [number, number, number]) => {
+    const i = (y * w + x) * 4;
+    data[i] = c[0]; data[i + 1] = c[1]; data[i + 2] = c[2]; data[i + 3] = 255;
+  };
+  const fill = (x0: number, y0: number, x1: number, y1: number, c: [number, number, number]) => {
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) set(x, y, c);
+  };
+  fill(0, 0, w, h, opts.bg);
+  fill(Math.floor(w * 0.34), Math.floor(h * 0.06), Math.floor(w * 0.66), Math.floor(h * 0.28), opts.head);
+  fill(Math.floor(w * 0.28), Math.floor(h * 0.28), Math.floor(w * 0.72), Math.floor(h * 0.58), opts.torso);
+  if (opts.accent) {
+    fill(Math.floor(w * 0.28), Math.floor(h * 0.28), Math.floor(w * 0.38), Math.floor(h * 0.36), opts.accent);
+    fill(Math.floor(w * 0.62), Math.floor(h * 0.28), Math.floor(w * 0.72), Math.floor(h * 0.36), opts.accent);
   }
-  const base = sanitize({
-    top: { style: "armor", color: "#808080", accent: "#808080", detail: "plain", extra: "#808080" },
-    hat: { style: "none", color: "#808080", color2: "#808080" },
-    bottom: { style: "jeans", color: "#808080", accent: "#808080" },
-    hair: { style: "short", color: "#444444" },
+  if (opts.glow) fill(Math.floor(w * 0.44), Math.floor(h * 0.38), Math.floor(w * 0.56), Math.floor(h * 0.48), opts.glow);
+  const legs = opts.legs ?? opts.torso;
+  fill(Math.floor(w * 0.32), Math.floor(h * 0.58), Math.floor(w * 0.46), Math.floor(h * 0.9), legs);
+  fill(Math.floor(w * 0.54), Math.floor(h * 0.58), Math.floor(w * 0.68), Math.floor(h * 0.9), legs);
+  return { width: w, height: h, data };
+}
+
+test("refineSpecColorsFromImage lifts collapsed tshirt to armor+helmet on armored figure", async () => {
+  const { refineSpecColorsFromImage } = await import("../shared/param-skin/index.ts");
+  const img = syntheticFigure({
+    bg: [16, 16, 20],
+    head: [150, 40, 36],
+    torso: [150, 40, 36],
+    accent: [230, 190, 70],
+    glow: [240, 245, 255],
+    legs: [150, 40, 36],
   });
-  const refined = refineSpecColorsFromImage(base, { width: w, height: h, data });
+  const collapsed = sanitize({
+    hair: { style: "short", color: "#4a3426" },
+    hat: { style: "none", color: "#c62d2d", color2: "#ffffff" },
+    top: { style: "tshirt", color: "#c62d2d", accent: "#e8c547", detail: "plain", extra: "#e8c547" },
+    bottom: { style: "jeans", color: "#c62d2d", accent: "#e8c547" },
+    mouth: "smile",
+  });
+  assert.equal(collapsed.top.style, "tshirt");
+  assert.equal(collapsed.hat.style, "none");
+  const refined = refineSpecColorsFromImage(collapsed, img);
   assert.equal(refined.top.style, "armor");
-  assert.notEqual(refined.top.color.toLowerCase(), "#808080");
+  assert.equal(refined.hat.style, "helmet");
   assert.equal(refined.top.detail, "emblem");
-  assert.ok(refined.top.extra.toLowerCase() !== "#808080");
+  assert.equal(refined.hair.style, "none");
+  const { rep } = render(refined, false);
+  assert.equal(rep.stray, 0);
+  assert.equal(rep.baseHole, 0);
+});
+
+test("refineSpecColorsFromImage does not armor-up a normal red tee with skin face", async () => {
+  const { refineSpecColorsFromImage } = await import("../shared/param-skin/index.ts");
+  const img = syntheticFigure({
+    bg: [240, 236, 228],
+    head: [225, 180, 145],
+    torso: [200, 40, 45],
+    legs: [50, 70, 120],
+  });
+  const collapsed = sanitize({
+    hair: { style: "short", color: "#4a3426" },
+    hat: { style: "none", color: "#c62d2d", color2: "#ffffff" },
+    top: { style: "tshirt", color: "#c62d2d", accent: "#ffffff", detail: "plain", extra: "#c62d2d" },
+    bottom: { style: "jeans", color: "#34425e", accent: "#2b1d14" },
+  });
+  const refined = refineSpecColorsFromImage(collapsed, img);
+  assert.equal(refined.top.style, "tshirt");
+  assert.equal(refined.hat.style, "none");
+  assert.equal(refined.top.detail, "plain");
 });
