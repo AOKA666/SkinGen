@@ -66,6 +66,9 @@ export function Footer() {
           <Link to="/contact">Contact</Link>
           <Link to="/about">About</Link>
         </div>
+        <p className="footer-disclaimer">
+          SkinGen is not an official Minecraft product and is not affiliated with Mojang or Microsoft.
+        </p>
         <p>© 2026 SkinGen</p>
       </div>
     </footer>

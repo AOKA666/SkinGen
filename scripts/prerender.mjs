@@ -124,7 +124,7 @@ const pages = [
     file: "faq/index.html",
     title: "Frequently Asked Questions | SkinGen",
     description:
-      "Short answers about the file you get, whether you need an account, console limits, and how to apply a skin.",
+      "Short answers about the file you get, Emerald packs, refunds, models, console limits, and how to apply a skin.",
     indexableLater: true,
     body: loadBody("faq.html"),
   },
@@ -141,7 +141,7 @@ const pages = [
     file: "contact/index.html",
     title: "Contact | SkinGen",
     description:
-      "Contact SkinGen at hello@skingenerator.site for support, a complaint, or a waitlist note.",
+      "Contact SkinGen at hello@skingenerator.site for support, a complaint, or questions about Emerald packs.",
     indexableLater: true,
     body: loadBody("contact.html"),
   },
@@ -157,7 +157,7 @@ const pages = [
     path: "/terms",
     file: "terms/index.html",
     title: "Terms of Use | SkinGen",
-    description: "Terms for using SkinGen. This draft is not legal advice and not a Compliance GO.",
+    description: "Terms for using SkinGen, including Emerald packs, Waffo Pancake checkout when purchases open, and refunds.",
     indexableLater: true,
     body: loadBody("terms.html"),
   },
@@ -165,7 +165,7 @@ const pages = [
     path: "/cookies",
     file: "cookies/index.html",
     title: "Cookie Policy | SkinGen",
-    description: "Cookie and local-storage practices planned for SkinGen. Cookie names are not final.",
+    description: "Cookie and local-storage practices for SkinGen, including guest and signed-in session cookies.",
     indexableLater: true,
     body: loadBody("cookies.html"),
   },
@@ -189,7 +189,7 @@ const pages = [
     path: "/refund",
     file: "refund/index.html",
     title: "Refund Policy | SkinGen",
-    description: "Refund policy draft. Paid plans and refunds are not currently offered.",
+    description: "Emerald returns for failed generations and purchase refund rules for when Emerald packs open. Purchases are not open yet.",
     indexableLater: false,
     body: loadBody("refund.html"),
   },
@@ -242,6 +242,7 @@ const FOOTER = `
       <a href="/contact">Contact</a>
       <a href="/about">About</a>
     </div>
+    <p class="footer-disclaimer">SkinGen is not an official Minecraft product and is not affiliated with Mojang or Microsoft.</p>
     <p>© 2026 SkinGen</p>
   </div>
 </footer>

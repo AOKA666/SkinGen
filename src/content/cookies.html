@@ -1,21 +1,23 @@
 <div class="page-head"><h1>Cookie Policy</h1></div><article class="prose legal">
-<blockquote><strong>Draft — product disclosure for SkinGen.</strong> This page is a product-disclosure draft for internal review and engineering alignment. It is <strong>not</strong> a legal opinion, <strong>not</strong> legal advice, and <strong>not</strong> a certification that the site or any name, domain, asset, or business model complies with any law or with Mojang or Microsoft policies. It is <strong>not</strong> a trademark or copyright clearance. It does <strong>not</strong> announce Compliance GO or site-launch approval.</blockquote>
-<p><strong>Last updated:</strong> 8 December 2026</p>
+<p><strong>Last updated:</strong> 9 December 2026</p>
 <p><strong>Public product name:</strong> SkinGen</p>
 <p><strong>Website:</strong> <code>https://skingenerator.site</code></p>
 <p><strong>Public contact:</strong> <code>hello@skingenerator.site</code></p>
-<p>This Cookie Policy explains how SkinGen uses cookies, similar local storage, and related technologies. It must stay consistent with the <a href="/privacy">Privacy Policy</a> and with the cookies the implemented site <strong>actually sets</strong>. Observed first-party cookie names and attributes are listed below. This draft does not invent unobserved cookie names, cookie values, Google cookie names, or third-party pixels.</p>
+<p>This Cookie Policy explains how SkinGen uses cookies, similar local storage, and related technologies. It must stay consistent with the <a href="/privacy">Privacy Policy</a> and with the cookies the implemented site <strong>actually sets</strong>. Observed first-party cookie names and attributes are listed below. This policy does not invent unobserved cookie names, cookie values, Google cookie names, or third-party pixels.</p>
 <p>The canonical URL for this policy is <code>/cookies</code>. If <code>/cookie</code> is requested, it should redirect with HTTP 308 to <code>/cookies</code>.</p>
 <h2>1. What cookies are</h2>
 <p>Cookies are small text files stored on your device by a website. Local storage and similar technologies can also store preferences or drafts in your browser. Some cookies are essential to run a session. Others, such as analytics cookies, are not essential and are not described as in use unless they are actually configured.</p>
 <h2>2. First-party cookies in use or reserved</h2>
-<table><thead><tr><th>Cookie name</th><th>Role</th><th>Category</th><th>Attributes / notes</th></tr></thead><tbody><tr><td><code>skingen_guest</code></td><td>Anonymous guest session: identifier, free-allowance generation count, Slim/Classic preference</td><td>Essential / functional</td><td>First-party. Typically set with <code>Path=/; HttpOnly; Secure; SameSite=Lax</code> and a Max-Age chosen by the server. Cookie values are not listed. Guest-session data is kept as needed, then deleted.</td></tr><tr><td><code>skingen_session</code></td><td>Optional signed-in session after Google sign-in</td><td>Essential / functional for optional accounts, if set after sign-in</td><td>First-party. May be set only after a successful optional Google sign-in. Login is optional, uses Google, and is not required to download a skin.</td></tr></tbody></table>
+<table><thead><tr><th>Cookie name</th><th>Role</th><th>Category</th><th>Attributes / notes</th></tr></thead><tbody>
+<tr><td><code>skingen_guest</code></td><td>Anonymous guest session: identifier, free-allowance generation count (3 successful generations per calendar month), Slim/Classic preference</td><td>Essential / functional</td><td>First-party. Typically set with <code>Path=/; HttpOnly; Secure; SameSite=Lax</code> and a Max-Age chosen by the server. Cookie values are not listed. Guest-session data is kept as needed, then deleted.</td></tr>
+<tr><td><code>skingen_session</code></td><td>Signed-in session after Google sign-in</td><td>Essential / functional for signed-in accounts, if set after sign-in</td><td>First-party. May be set only after a successful Google sign-in. Login is not required to generate or download a skin. Signing in with Google is required to buy or hold an Emerald balance.</td></tr>
+</tbody></table>
 <p>Further observed names and attributes should be copied back into this table. This page does not invent Google cookie names or cookie values.</p>
 <p><strong>Optional Google sign-in.</strong> If you choose to sign in with Google, you are sent to Google’s domains. Google may set its own cookies or similar technologies, which are governed by <a href="https://policies.google.com/privacy">Google’s Privacy Policy</a>, not by a first-party name invented on this page. Naming Google as the sign-in vendor does <strong>not</strong> mean that Google Analytics cookies are in use.</p>
 <h2>3. Categories not currently used</h2>
 <p><strong>Analytics.</strong> Analytics products are <strong>not currently used</strong>. This policy does <strong>not</strong> claim that Google Analytics 4, Microsoft Clarity, or any other analytics cookie is in use. If analytics are added later, this page must be updated with the real cookie names, provider, and a way to refuse non-essential cookies where required.</p>
 <p><strong>Abuse protection.</strong> Challenge widgets are <strong>not currently used</strong>.</p>
-<p><strong>Payments.</strong> No payment provider is used for SkinGen checkout. This policy does not list payment-processor cookies.</p>
+<p><strong>Payments.</strong> Emerald purchases are <strong>not currently open</strong>, and no payment checkout is live on SkinGen, so no payment-processor cookies are set by SkinGen today. When purchases are enabled, Emerald pack purchases will be sold through <strong>Waffo Pancake</strong>, the <strong>Merchant of Record</strong>, and payment will be entered on the Waffo Pancake checkout. Waffo Pancake may then set its own cookies or similar technologies on its checkout pages, governed by its own <a href="https://www.waffo.ai/privacy">privacy policy</a>. No Waffo Pancake cookie names are listed here while checkout is not live.</p>
 <p><strong>Marketing / advertising cookies.</strong> Not used.</p>
 <p><strong>Local storage.</strong> The browser may store editor preferences or drafts locally. Clear your browser data to remove local drafts.</p>
 <h2>4. How you can control cookies</h2>
@@ -23,5 +25,5 @@
 <h2>5. Changes</h2>
 <p>The “Last updated” date will change when the live inventory changes.</p>
 <h2>6. Contact</h2>
-<p><code>hello@skingenerator.site</code> or <code>/contact</code>.</p>
+<p><code>hello@skingenerator.site</code> or <a href="/contact">/contact</a>.</p>
 </article>
