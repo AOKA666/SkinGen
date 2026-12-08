@@ -63,7 +63,6 @@ function robotsTxt(env: Env): Response {
     "Allow: /",
     "Disallow: /login",
     "Disallow: /account",
-    "Disallow: /pricing",
     "Disallow: /refund",
     "Disallow: /editor",
     `Sitemap: ${origin}/sitemap.xml`,
