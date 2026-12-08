@@ -496,3 +496,50 @@ test("findCharacterBounds ignores top padding and title-bar chrome", async () =>
   assert.equal(rep.stray, 0);
   assert.equal(rep.baseHole, 0);
 });
+
+test("findCharacterBounds strips light outer matte then lifts armor", async () => {
+  const { findCharacterBounds, refineSpecColorsFromImage } = await import("../shared/param-skin/index.ts");
+  const inner = syntheticFigure({
+    bg: [30, 28, 32],
+    head: [150, 40, 36],
+    torso: [150, 40, 36],
+    accent: [230, 190, 70],
+    glow: [240, 245, 255],
+    legs: [150, 40, 36],
+  });
+  const pad = 12;
+  const w = inner.width + pad * 2;
+  const h = inner.height + pad * 2;
+  const data = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    const o = i * 4;
+    data[o] = 245; data[o + 1] = 245; data[o + 2] = 245; data[o + 3] = 255;
+  }
+  for (let y = 0; y < inner.height; y++) {
+    for (let x = 0; x < inner.width; x++) {
+      const si = (y * inner.width + x) * 4;
+      const di = ((y + pad) * w + (x + pad)) * 4;
+      data[di] = inner.data[si]; data[di + 1] = inner.data[si + 1]; data[di + 2] = inner.data[si + 2]; data[di + 3] = inner.data[si + 3];
+    }
+  }
+  const framed = { width: w, height: h, data };
+  const bounds = findCharacterBounds(framed);
+  assert.ok(bounds, "bounds");
+  // Must not treat the whole light-matted canvas as the figure.
+  assert.ok(bounds!.x0 > 0.02 && bounds!.x1 < 0.98, JSON.stringify(bounds));
+  assert.ok(bounds!.y0 > 0.02 && bounds!.y1 < 0.98, JSON.stringify(bounds));
+  const collapsed = sanitize({
+    hair: { style: "short", color: "#4a3426" },
+    hat: { style: "none", color: "#c62d2d", color2: "#ffffff" },
+    top: { style: "tshirt", color: "#c62d2d", accent: "#e8c547", detail: "plain", extra: "#e8c547" },
+    bottom: { style: "jeans", color: "#c62d2d", accent: "#e8c547" },
+    mouth: "smile",
+  });
+  const refined = refineSpecColorsFromImage(collapsed, framed);
+  assert.equal(refined.top.style, "armor");
+  assert.equal(refined.hat.style, "helmet");
+  assert.equal(refined.top.detail, "emblem");
+  const { rep } = render(refined, false);
+  assert.equal(rep.stray, 0);
+  assert.equal(rep.baseHole, 0);
+});

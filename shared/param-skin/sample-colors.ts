@@ -121,31 +121,173 @@ function farFromBg(c: Rgb, bg: Rgb): boolean {
 }
 
 /**
+ * Drop a uniform outer matte/frame whose color differs from the inner photo wash.
+ * Returns pixel-space half-open [x0,x1) × [y0,y1) of the photo interior, or the full canvas.
+ */
+function trimUniformOuterFrame(img: RgbaBuffer): { x0: number; y0: number; x1: number; y1: number } {
+  const w = img.width;
+  const h = img.height;
+  const full = { x0: 0, y0: 0, x1: w, y1: h };
+  if (w < 24 || h < 24) return full;
+
+  const sample = (x: number, y: number): Rgb | null => {
+    const i = (y * w + x) * 4;
+    if (img.data[i + 3] < 200) return null;
+    return [img.data[i], img.data[i + 1], img.data[i + 2]];
+  };
+
+  // Outer rim color from the four corners only (not the top-center title strip).
+  const rim: Rgb[] = [];
+  for (let dy = 0; dy < 3; dy++) {
+    for (let dx = 0; dx < 3; dx++) {
+      for (const [x, y] of [
+        [dx, dy],
+        [w - 1 - dx, dy],
+        [dx, h - 1 - dy],
+        [w - 1 - dx, h - 1 - dy],
+      ] as const) {
+        const c = sample(x, y);
+        if (c) rim.push(c);
+      }
+    }
+  }
+  const frame = mean(rim);
+  if (!frame) return full;
+
+  const nearFrame = (x: number, y: number): boolean => {
+    const c = sample(x, y);
+    if (!c) return true;
+    return dist(c, frame) < 28;
+  };
+
+  const maxTrim = Math.max(4, Math.floor(Math.min(w, h) * 0.25));
+  const rowFrameRatio = (y: number, x0: number, x1: number): number => {
+    let ok = 0;
+    let n = 0;
+    const step = Math.max(1, Math.floor((x1 - x0) / 80));
+    for (let x = x0; x < x1; x += step) {
+      n++;
+      if (nearFrame(x, y)) ok++;
+    }
+    return n ? ok / n : 0;
+  };
+  const colFrameRatio = (x: number, y0: number, y1: number): number => {
+    let ok = 0;
+    let n = 0;
+    const step = Math.max(1, Math.floor((y1 - y0) / 80));
+    for (let y = y0; y < y1; y += step) {
+      n++;
+      if (nearFrame(x, y)) ok++;
+    }
+    return n ? ok / n : 0;
+  };
+
+  let top = 0;
+  while (top < maxTrim && rowFrameRatio(top, 0, w) >= 0.9) top++;
+  let bot = 0;
+  while (bot < maxTrim && rowFrameRatio(h - 1 - bot, 0, w) >= 0.9) bot++;
+  let left = 0;
+  while (left < maxTrim && colFrameRatio(left, 0, h) >= 0.9) left++;
+  let right = 0;
+  while (right < maxTrim && colFrameRatio(w - 1 - right, 0, h) >= 0.9) right++;
+
+  // Need a real matte on all four sides (letterbox / photo frame), not one-sided padding.
+  const depths = [top, bot, left, right];
+  if (depths.some((d) => d < 4)) return full;
+  const dMin = Math.min(...depths);
+  const dMax = Math.max(...depths);
+  if (dMax > dMin * 2.8 + 4) return full;
+
+  const ix0 = left;
+  const iy0 = top;
+  const ix1 = w - right;
+  const iy1 = h - bot;
+  if (ix1 - ix0 < w * 0.45 || iy1 - iy0 < h * 0.45) return full;
+
+  // Inner wash must differ from the outer frame (dark photo in a light matte, etc.).
+  const innerPts: Rgb[] = [];
+  for (let dy = 0; dy < 5; dy++) {
+    for (let dx = 0; dx < 5; dx++) {
+      for (const [x, y] of [
+        [ix0 + dx, iy0 + dy],
+        [ix1 - 1 - dx, iy0 + dy],
+        [ix0 + dx, iy1 - 1 - dy],
+        [ix1 - 1 - dx, iy1 - 1 - dy],
+      ] as const) {
+        if (x < ix0 || x >= ix1 || y < iy0 || y >= iy1) continue;
+        const c = sample(x, y);
+        if (c) innerPts.push(c);
+      }
+    }
+  }
+  const inner = mean(innerPts);
+  if (!inner || dist(inner, frame) < 30) return full;
+
+  return { x0: ix0, y0: iy0, x1: ix1, y1: iy1 };
+}
+
+function cornerBackgroundInRect(
+  img: RgbaBuffer,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): Rgb {
+  const w = img.width;
+  const pts: Rgb[] = [];
+  const push = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x >= img.width || y >= img.height) return;
+    const i = (y * w + x) * 4;
+    if (img.data[i + 3] < 200) return;
+    pts.push([img.data[i], img.data[i + 1], img.data[i + 2]]);
+  };
+  const bw = Math.max(1, x1 - x0);
+  const bh = Math.max(1, y1 - y0);
+  for (let dy = 0; dy < 6; dy++) {
+    for (let dx = 0; dx < 6; dx++) {
+      push(x0 + dx, y0 + dy);
+      push(x1 - 1 - dx, y0 + dy);
+      push(x0 + dx, y1 - 1 - dy);
+      push(x1 - 1 - dx, y1 - 1 - dy);
+    }
+  }
+  // Inner top strip (viewer title bars live here once the outer matte is gone).
+  for (let x = x0 + Math.floor(bw * 0.2); x < x0 + Math.floor(bw * 0.8); x += Math.max(1, Math.floor(bw / 40))) {
+    for (let y = y0; y < y0 + Math.max(4, Math.floor(bh * 0.04)); y++) push(x, y);
+  }
+  return mean(pts) || cornerBackground(img);
+}
+
+/**
  * Foreground character bounds via coarse occupancy + largest blob.
- * Avoids title bars / page chrome and top padding deciding the sample box.
+ * Strips a uniform outer matte first, then finds the figure inside the photo.
  * Returns normalized [0,1] box or null if no usable figure is found.
  */
 export function findCharacterBounds(img: RgbaBuffer): { x0: number; y0: number; x1: number; y1: number } | null {
   const w = img.width;
   const h = img.height;
   if (w < 8 || h < 8) return null;
-  const bg = cornerBackground(img);
+  const frame = trimUniformOuterFrame(img);
+  const rw = frame.x1 - frame.x0;
+  const rh = frame.y1 - frame.y0;
+  if (rw < 8 || rh < 8) return null;
+  const bg = cornerBackgroundInRect(img, frame.x0, frame.y0, frame.x1, frame.y1);
   const bgL = lum(bg);
 
-  // Coarse grid keeps the scan cheap and avoids the old step-grid x1 miss bug.
-  const gw = Math.min(96, Math.max(24, Math.floor(w / 8)));
-  const gh = Math.min(128, Math.max(32, Math.floor(h / 8)));
-  const cellW = w / gw;
-  const cellH = h / gh;
+  // Coarse grid over the photo interior only (not the outer matte).
+  const gw = Math.min(96, Math.max(24, Math.floor(rw / 8)));
+  const gh = Math.min(128, Math.max(32, Math.floor(rh / 8)));
+  const cellW = rw / gw;
+  const cellH = rh / gh;
   const occ = new Uint8Array(gw * gh);
   const satScore = new Float32Array(gw * gh);
 
   for (let gy = 0; gy < gh; gy++) {
     for (let gx = 0; gx < gw; gx++) {
-      const x0 = Math.floor(gx * cellW);
-      const y0 = Math.floor(gy * cellH);
-      const x1 = Math.min(w, Math.floor((gx + 1) * cellW));
-      const y1 = Math.min(h, Math.floor((gy + 1) * cellH));
+      const x0 = frame.x0 + Math.floor(gx * cellW);
+      const y0 = frame.y0 + Math.floor(gy * cellH);
+      const x1 = Math.min(frame.x1, frame.x0 + Math.floor((gx + 1) * cellW));
+      const y1 = Math.min(frame.y1, frame.y0 + Math.floor((gy + 1) * cellH));
       const stepX = Math.max(1, Math.floor((x1 - x0) / 3));
       const stepY = Math.max(1, Math.floor((y1 - y0) / 3));
       let hits = 0;
@@ -255,7 +397,7 @@ export function findCharacterBounds(img: RgbaBuffer): { x0: number; y0: number; 
   let use = best;
   const wide = (best.maxX - best.minX + 1) / gw >= 0.7;
   // Side-by-side Lock compare shots are landscape; single-character uploads are portrait.
-  const landscape = w > h * 1.12;
+  const landscape = rw > rh * 1.12;
   if (wide && landscape) {
     const mid = ((best.minX + best.maxX) / 2) | 0;
     const halves = [
@@ -290,11 +432,16 @@ export function findCharacterBounds(img: RgbaBuffer): { x0: number; y0: number; 
   let gx1 = clamp(use.maxX + padX + 1, gx0 + 1, gw);
   let gy1 = clamp(use.maxY + padY + 1, gy0 + 1, gh);
 
-  const x0 = gx0 / gw;
-  const y0 = gy0 / gh;
-  const x1 = gx1 / gw;
-  const y1 = gy1 / gh;
-  if (x1 - x0 < 0.1 || y1 - y0 < 0.16) return null;
+  // Map grid cells back through the trimmed photo rect into full-image [0,1] bounds.
+  const px0 = frame.x0 + (gx0 / gw) * rw;
+  const py0 = frame.y0 + (gy0 / gh) * rh;
+  const px1 = frame.x0 + (gx1 / gw) * rw;
+  const py1 = frame.y0 + (gy1 / gh) * rh;
+  const x0 = px0 / w;
+  const y0 = py0 / h;
+  const x1 = px1 / w;
+  const y1 = py1 / h;
+  if (x1 - x0 < 0.08 || y1 - y0 < 0.14) return null;
   return { x0, y0, x1, y1 };
 }
 
@@ -415,9 +562,15 @@ function glowSample(cs: Rgb[], bg: Rgb): Rgb | null {
 }
 
 export function detectArmorCues(img: RgbaBuffer): ArmorCueReport {
-  const bg = cornerBackground(img);
+  const frame = trimUniformOuterFrame(img);
+  const bg = cornerBackgroundInRect(img, frame.x0, frame.y0, frame.x1, frame.y1);
   const bounds = findCharacterBounds(img);
-  const b = bounds || { x0: 0.2, y0: 0.05, x1: 0.8, y1: 0.95 };
+  const b = bounds || {
+    x0: frame.x0 / img.width,
+    y0: frame.y0 / img.height,
+    x1: frame.x1 / img.width,
+    y1: frame.y1 / img.height,
+  };
 
   // Sample relative to the character box, not the full canvas.
   const headCs = collectInBounds(img, b, 0.15, 0.0, 0.85, 0.28, bg);
