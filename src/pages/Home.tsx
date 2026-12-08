@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Footer, Nav, Skip } from "../components/Layout";
-import { PixelEditor, exportEditorPng, importEditorPng } from "../components/PixelEditor";
+import { PixelEditor, exportEditorPng, importEditorPng, type EditorPixelsSnapshot } from "../components/PixelEditor";
+import { getEditorPixelCache } from "../lib/editor-pixel-cache";
 import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
 import { getSession, requestExport, type Entitlement } from "../lib/api";
 import {
@@ -60,6 +61,17 @@ export default function Home() {
   const [leftStep, setLeftStep] = useState<"generate" | "edit">("generate");
   const [previewAngle, setPreviewAngle] = useState<PreviewAngle>("front");
   const [dragOver, setDragOver] = useState(false);
+  /**
+   * Live 3D texture fed from the pixel editor. While editing it mirrors the
+   * visible sheet (Base / Overlay checkboxes included); outside Edit it is the
+   * full base + overlay composite, identical to Download PNG.
+   */
+  const liveTextureRef = useRef<HTMLCanvasElement | null>(null);
+  const latestSnapshotRef = useRef<EditorPixelsSnapshot | null>(null);
+  const [liveTextureVersion, setLiveTextureVersion] = useState(0);
+  const [liveTextureActive, setLiveTextureActive] = useState(false);
+  const leftStepRef = useRef(leftStep);
+  leftStepRef.current = leftStep;
   const [elapsedSec, setElapsedSec] = useState(() => {
     const current = getWorkbenchState();
     if (current.phase === "generating" && current.startedAt != null) {
@@ -105,6 +117,73 @@ export default function Home() {
   useEffect(() => {
     if (!hasSkin && leftStep === "edit") setLeftStep("generate");
   }, [hasSkin, leftStep]);
+
+  const copyToLiveTexture = (source: HTMLCanvasElement) => {
+    const target = liveTextureRef.current ?? (liveTextureRef.current = document.createElement("canvas"));
+    if (target.width !== source.width || target.height !== source.height) {
+      target.width = source.width;
+      target.height = source.height;
+    }
+    const ctx = target.getContext("2d");
+    if (!ctx) return;
+    ctx.save();
+    ctx.globalCompositeOperation = "copy";
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(source, 0, 0);
+    ctx.restore();
+    setLiveTextureActive(true);
+    setLiveTextureVersion((v) => v + 1);
+  };
+
+  /** Draw a PNG data URL (cached edited composite) into the live texture. */
+  const copyDataUrlToLiveTexture = (dataUrl: string, sourceSkinUrl: string) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth || 64;
+      c.height = img.naturalHeight || 64;
+      c.getContext("2d")?.drawImage(img, 0, 0);
+      if (leftStepRef.current !== "edit" && getWorkbenchState().skinUrl === sourceSkinUrl) copyToLiveTexture(c);
+    };
+    img.src = dataUrl;
+  };
+
+  const onEditorSnapshot = (snapshot: EditorPixelsSnapshot) => {
+    latestSnapshotRef.current = snapshot;
+    copyToLiveTexture(leftStepRef.current === "edit" ? snapshot.visible : snapshot.full);
+  };
+
+  // Switching Edit <-> Generate, or a new skinUrl: in Edit show the visible sheet;
+  // after leaving Edit show the full edited composite so no stale / hidden-layer
+  // texture remains. A new generated/imported skin has no cache entry, so the
+  // stage goes back to skinUrl.
+  const prevSkinUrlRef = useRef(skinUrl);
+  useEffect(() => {
+    if (prevSkinUrlRef.current !== skinUrl) {
+      prevSkinUrlRef.current = skinUrl;
+      latestSnapshotRef.current = null;
+    }
+    const cached = getEditorPixelCache(skinUrl);
+    if (!skinUrl || (!latestSnapshotRef.current && !cached)) {
+      if (liveTextureActive) setLiveTextureActive(false);
+      return;
+    }
+    const snapshot = latestSnapshotRef.current;
+    if (leftStep === "edit") {
+      // In Edit the mounted editor drives the live texture through onSnapshot.
+      if (snapshot) copyToLiveTexture(snapshot.visible);
+      return;
+    }
+    // Outside Edit the editor is unmounted: prefer its cache, which is written
+    // synchronously on every stroke (a pending animation-frame snapshot can be
+    // dropped when the editor unmounts right after the last stroke).
+    if (cached) {
+      copyDataUrlToLiveTexture(cached.fullDataUrl, skinUrl);
+      return;
+    }
+    if (snapshot) copyToLiveTexture(snapshot.full);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leftStep, skinUrl]);
 
   const bindEditorCanvas = () => {
     const canvas = document.querySelector(".editor-canvas-wrap canvas") as HTMLCanvasElement | null;
@@ -165,7 +244,11 @@ export default function Home() {
 
   const currentPngBase64 = (): string | undefined => {
     bindEditorCanvas();
-    const url = exportEditorPng(editorCanvasRef.current);
+    let url = exportEditorPng(editorCanvasRef.current);
+    if (!url) {
+      // Editor unmounted (user switched back to Generate): use the edited composite cached by the editor.
+      url = getEditorPixelCache(skinUrl)?.fullDataUrl ?? null;
+    }
     if (!url) return undefined;
     return url.includes(",") ? url.slice(url.indexOf(",") + 1) : url;
   };
@@ -477,6 +560,8 @@ export default function Home() {
                       <PixelEditor
                         compact
                         skinUrl={skinUrl}
+                        restoreFromCache
+                        onSnapshot={onEditorSnapshot}
                         onPixelsChange={() => {
                           setDirty(true);
                           bindEditorCanvas();
@@ -497,6 +582,8 @@ export default function Home() {
                   {showViewer && skinUrl ? (
                     <SkinPreview3D
                       skinUrl={skinUrl}
+                      textureOverride={liveTextureActive ? liveTextureRef.current : null}
+                      textureOverrideVersion={liveTextureVersion}
                       model={model}
                       variant="stage"
                       angle={previewAngle}

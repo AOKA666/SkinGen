@@ -1,11 +1,33 @@
 import { useEffect, useRef, useState } from "react";
+import { getEditorPixelCache, setEditorPixelCache } from "../lib/editor-pixel-cache";
 
 export type EditorTool = "pencil" | "eraser" | "fill" | "eyedropper";
 export type EditorLayer = "base" | "overlay";
 
+export type EditorPixelsSnapshot = {
+  /**
+   * Full base + overlay composite, exactly what exportEditorPng / Download PNG
+   * produces. Visibility checkboxes do not change it.
+   */
+  full: HTMLCanvasElement;
+  /**
+   * What the unwrapped sheet currently shows (respects the Base / Overlay
+   * visibility checkboxes). Used for the live 3D preview while editing.
+   */
+  visible: HTMLCanvasElement;
+};
+
 interface Props {
   skinUrl: string | null;
   onPixelsChange?: () => void;
+  /**
+   * Called (at most once per animation frame) after any change to the sheet:
+   * pencil, eraser, fill, symmetry strokes, base/overlay visibility toggles,
+   * import, and the initial load.
+   */
+  onSnapshot?: (snapshot: EditorPixelsSnapshot) => void;
+  /** Restore base/overlay layers cached for this skinUrl (homepage Edit step). */
+  restoreFromCache?: boolean;
   compact?: boolean;
 }
 
@@ -68,7 +90,13 @@ function flood(data: ImageData, x: number, y: number, next: [number, number, num
   }
 }
 
-export function PixelEditor({ skinUrl, onPixelsChange, compact = false }: Props) {
+export function PixelEditor({
+  skinUrl,
+  onPixelsChange,
+  onSnapshot,
+  restoreFromCache = false,
+  compact = false,
+}: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const baseRef = useRef<ImageData>(createLayer());
   const overlayRef = useRef<ImageData>(createLayer());
@@ -79,6 +107,83 @@ export function PixelEditor({ skinUrl, onPixelsChange, compact = false }: Props)
   const [showOverlay, setShowOverlay] = useState(true);
   const [color, setColor] = useState("#2c261f");
   const drawing = useRef(false);
+  const fullCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const visibleCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const snapshotFrame = useRef<number | null>(null);
+  const onSnapshotRef = useRef(onSnapshot);
+  onSnapshotRef.current = onSnapshot;
+  const showBaseRef = useRef(showBase);
+  showBaseRef.current = showBase;
+  const showOverlayRef = useRef(showOverlay);
+  showOverlayRef.current = showOverlay;
+
+  const scratch = () => {
+    const tmp = document.createElement("canvas");
+    tmp.width = SIZE;
+    tmp.height = SIZE;
+    return tmp;
+  };
+
+  const composeFull = (): HTMLCanvasElement => {
+    const c = fullCanvasRef.current ?? (fullCanvasRef.current = scratch());
+    const ctx = c.getContext("2d")!;
+    const tmp = scratch();
+    const tctx = tmp.getContext("2d")!;
+    ctx.clearRect(0, 0, SIZE, SIZE);
+    tctx.putImageData(baseRef.current, 0, 0);
+    ctx.drawImage(tmp, 0, 0);
+    tctx.clearRect(0, 0, SIZE, SIZE);
+    tctx.putImageData(overlayRef.current, 0, 0);
+    ctx.drawImage(tmp, 0, 0);
+    return c;
+  };
+
+  const composeVisible = (): HTMLCanvasElement => {
+    const c = visibleCanvasRef.current ?? (visibleCanvasRef.current = scratch());
+    const ctx = c.getContext("2d")!;
+    const tmp = scratch();
+    const tctx = tmp.getContext("2d")!;
+    ctx.clearRect(0, 0, SIZE, SIZE);
+    if (showBaseRef.current) {
+      tctx.putImageData(baseRef.current, 0, 0);
+      ctx.drawImage(tmp, 0, 0);
+    }
+    if (showOverlayRef.current) {
+      tctx.clearRect(0, 0, SIZE, SIZE);
+      tctx.putImageData(overlayRef.current, 0, 0);
+      ctx.drawImage(tmp, 0, 0);
+    }
+    return c;
+  };
+
+  const rememberInCache = () => {
+    if (!restoreFromCache || !skinUrl) return;
+    setEditorPixelCache({
+      sourceSkinUrl: skinUrl,
+      base: new Uint8ClampedArray(baseRef.current.data),
+      overlay: new Uint8ClampedArray(overlayRef.current.data),
+      fullDataUrl: composeFull().toDataURL("image/png"),
+    });
+  };
+
+  /** Coalesce snapshot notifications to one per animation frame so drag strokes stay live but cheap. */
+  const scheduleSnapshot = (persist: boolean) => {
+    if (persist) rememberInCache();
+    if (!onSnapshotRef.current) return;
+    if (snapshotFrame.current != null) return;
+    snapshotFrame.current = window.requestAnimationFrame(() => {
+      snapshotFrame.current = null;
+      onSnapshotRef.current?.({ full: composeFull(), visible: composeVisible() });
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      if (snapshotFrame.current != null) window.cancelAnimationFrame(snapshotFrame.current);
+      // StrictMode remounts reuse refs: clear the marker so later snapshots are not skipped.
+      snapshotFrame.current = null;
+    };
+  }, []);
 
   const redraw = () => {
     const canvas = canvasRef.current;
@@ -87,25 +192,21 @@ export function PixelEditor({ skinUrl, onPixelsChange, compact = false }: Props)
     if (!ctx) return;
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, SIZE, SIZE);
-    const tmp = document.createElement("canvas");
-    tmp.width = SIZE;
-    tmp.height = SIZE;
-    const tctx = tmp.getContext("2d")!;
-    if (showBase) {
-      tctx.putImageData(baseRef.current, 0, 0);
-      ctx.drawImage(tmp, 0, 0);
-    }
-    if (showOverlay) {
-      tctx.clearRect(0, 0, SIZE, SIZE);
-      tctx.putImageData(overlayRef.current, 0, 0);
-      ctx.drawImage(tmp, 0, 0);
-    }
+    ctx.drawImage(composeVisible(), 0, 0);
   };
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       if (!skinUrl) return;
+      const cached = restoreFromCache ? getEditorPixelCache(skinUrl) : null;
+      if (cached) {
+        baseRef.current = new ImageData(new Uint8ClampedArray(cached.base), SIZE, SIZE);
+        overlayRef.current = new ImageData(new Uint8ClampedArray(cached.overlay), SIZE, SIZE);
+        redraw();
+        scheduleSnapshot(false);
+        return;
+      }
       try {
         const img = await loadImage(skinUrl);
         if (cancelled) return;
@@ -130,6 +231,7 @@ export function PixelEditor({ skinUrl, onPixelsChange, compact = false }: Props)
         overlayRef.current = ov;
         redraw();
         onPixelsChange?.();
+        scheduleSnapshot(false);
       } catch {
         /* leave blank */
       }
@@ -170,6 +272,7 @@ export function PixelEditor({ skinUrl, onPixelsChange, compact = false }: Props)
     if (symmetry) apply(SIZE - 1 - x, y);
     redraw();
     onPixelsChange?.();
+    scheduleSnapshot(tool !== "eyedropper");
   };
 
   const setColorHex = (h: string) => setColor(h);
@@ -232,6 +335,7 @@ export function PixelEditor({ skinUrl, onPixelsChange, compact = false }: Props)
       overlayRef.current = new ImageData(SIZE, SIZE);
       redraw();
       onPixelsChange?.();
+      scheduleSnapshot(true);
     } finally {
       URL.revokeObjectURL(url);
     }
@@ -346,6 +450,12 @@ export function PixelEditor({ skinUrl, onPixelsChange, compact = false }: Props)
             onClick={() => {
               setActiveLayer("base");
               setShowBase(true);
+              if (!showBaseRef.current) {
+                // Selecting a hidden layer shows it again on the sheet and in the 3D preview.
+                showBaseRef.current = true;
+                redraw();
+                scheduleSnapshot(false);
+              }
             }}
           >
             Base
@@ -356,12 +466,26 @@ export function PixelEditor({ skinUrl, onPixelsChange, compact = false }: Props)
             onClick={() => {
               setActiveLayer("overlay");
               setShowOverlay(true);
+              if (!showOverlayRef.current) {
+                showOverlayRef.current = true;
+                redraw();
+                scheduleSnapshot(false);
+              }
             }}
           >
             Overlay
           </button>
           <label className="helper vis-check" style={{ margin: 0 }}>
-            <input type="checkbox" checked={showBase} onChange={(e) => { setShowBase(e.target.checked); queueMicrotask(redraw); }} />
+            <input
+              type="checkbox"
+              checked={showBase}
+              onChange={(e) => {
+                setShowBase(e.target.checked);
+                showBaseRef.current = e.target.checked;
+                redraw();
+                scheduleSnapshot(false);
+              }}
+            />
             {compact ? "Base" : "Show base"}
           </label>
           <label className="helper vis-check" style={{ margin: 0 }}>
@@ -370,7 +494,9 @@ export function PixelEditor({ skinUrl, onPixelsChange, compact = false }: Props)
               checked={showOverlay}
               onChange={(e) => {
                 setShowOverlay(e.target.checked);
-                queueMicrotask(redraw);
+                showOverlayRef.current = e.target.checked;
+                redraw();
+                scheduleSnapshot(false);
               }}
             />
             {compact ? "Overlay" : "Show overlay"}

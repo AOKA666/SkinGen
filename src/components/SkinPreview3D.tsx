@@ -20,6 +20,24 @@ function zoomFor(angle: PreviewAngle): number {
   return angle === "arms" ? CARD_ZOOM_ARMS : CARD_ZOOM_FRONT;
 }
 
+/** Copy edited pixels into the viewer's skin canvas and flag the GPU texture for upload. */
+function paintTextureInPlace(viewer: SkinViewer, source: HTMLCanvasElement) {
+  const target = viewer.skinCanvas;
+  if (target.width !== source.width || target.height !== source.height) {
+    target.width = source.width;
+    target.height = source.height;
+  }
+  const ctx = target.getContext("2d");
+  if (!ctx) return;
+  ctx.save();
+  ctx.globalCompositeOperation = "copy";
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(source, 0, 0);
+  ctx.restore();
+  const map = viewer.playerObject.skin.map;
+  if (map) map.needsUpdate = true;
+}
+
 export function SkinPreview3D({
   skinUrl,
   model,
@@ -28,6 +46,8 @@ export function SkinPreview3D({
   onUserPause,
   variant = "card",
   walking = false,
+  textureOverride = null,
+  textureOverrideVersion = 0,
 }: {
   skinUrl: string;
   model: "classic" | "slim";
@@ -41,9 +61,25 @@ export function SkinPreview3D({
    * user prefers reduced motion.
    */
   walking?: boolean;
+  /**
+   * Optional 64×64 canvas painted into the viewer's skin texture in place
+   * (no viewer rebuild, so camera, zoom, spin and walking progress are kept).
+   * Copied verbatim, so skinview3d's opaque-skin overlay cleanup is not
+   * re-applied and overlay pixels stay as in the downloaded PNG.
+   * Pass null to go back to `skinUrl`.
+   */
+  textureOverride?: HTMLCanvasElement | null;
+  /** Bump whenever the contents of `textureOverride` change. */
+  textureOverrideVersion?: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewerRef = useRef<SkinViewer | null>(null);
+  const textureOverrideRef = useRef(textureOverride);
+  textureOverrideRef.current = textureOverride;
+  /** Resolves after the current skinUrl has been drawn into viewer.skinCanvas. */
+  const skinLoadRef = useRef<Promise<unknown>>(Promise.resolve());
+  const appliedSkinUrlRef = useRef<string | null>(null);
+  const overrideAppliedRef = useRef(false);
   const onUserPauseRef = useRef(onUserPause);
   onUserPauseRef.current = onUserPause;
   const autoRotateRef = useRef(autoRotate);
@@ -73,7 +109,6 @@ export function SkinPreview3D({
       canvas,
       width: startWidth,
       height: startHeight,
-      skin: skinUrl,
       model: model === "slim" ? "slim" : "default",
       zoom: variant === "stage" ? STAGE_ZOOM : CARD_ZOOM_FRONT,
     });
@@ -84,6 +119,7 @@ export function SkinPreview3D({
     viewer.autoRotate = autoRotateRef.current;
     viewer.background = null;
     viewerRef.current = viewer;
+    appliedSkinUrlRef.current = null;
 
     const pauseAutoRotate = () => {
       if (viewer.disposed) return;
@@ -122,8 +158,52 @@ export function SkinPreview3D({
       viewer.dispose();
       viewerRef.current = null;
     };
-    // Recreate when the skin URL or model changes so a fresh texture is loaded cleanly.
+    // Recreate only when the model or variant changes. A new skinUrl is loaded
+    // in place below so camera, zoom, spin and walking progress survive edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [model, variant]);
+
+  // Load a new skinUrl into the existing viewer.
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    if (!viewer || viewer.disposed) return;
+    if (appliedSkinUrlRef.current === skinUrl) return;
+    appliedSkinUrlRef.current = skinUrl;
+    const modelName = model === "slim" ? "slim" : "default";
+    const loaded = viewer.loadSkin(skinUrl, { model: modelName });
+    const pending = Promise.resolve(loaded).then(() => {
+      // The base skin changed: drop any stale edited texture unless an override is active.
+      if (viewer.disposed) return;
+      const override = textureOverrideRef.current;
+      if (override) paintTextureInPlace(viewer, override);
+    });
+    skinLoadRef.current = pending;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [skinUrl, model, variant]);
+
+  // Edited pixels: repaint the skin texture in place.
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    if (!viewer || viewer.disposed) return;
+    let cancelled = false;
+    const hadOverride = overrideAppliedRef.current;
+    const apply = () => {
+      if (cancelled || viewer.disposed) return;
+      if (textureOverride) {
+        paintTextureInPlace(viewer, textureOverride);
+        overrideAppliedRef.current = true;
+      } else if (hadOverride) {
+        // Override cleared (e.g. a new skin): go back to the unmodified skinUrl.
+        overrideAppliedRef.current = false;
+        void Promise.resolve(viewer.loadSkin(skinUrl, { model: model === "slim" ? "slim" : "default" }));
+      }
+    };
+    void skinLoadRef.current.then(apply, apply);
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [textureOverride, textureOverrideVersion]);
 
   useEffect(() => {
     const viewer = viewerRef.current;
@@ -140,7 +220,8 @@ export function SkinPreview3D({
     } else if (current instanceof WalkingAnimation) {
       viewer.animation = null;
     }
-  }, [walkActive, skinUrl, model, variant]);
+    // skinUrl intentionally excluded: a texture change must not restart walking.
+  }, [walkActive, model, variant]);
 
   useEffect(() => {
     if (angle === undefined) return;
@@ -155,7 +236,8 @@ export function SkinPreview3D({
     viewer.playerWrapper.rotation.y = headingFor(angle);
     viewer.zoom = zoomFor(angle);
     viewer.autoRotate = true;
-  }, [angle, skinUrl, model]);
+    // skinUrl intentionally excluded: a texture change must not reset the camera.
+  }, [angle, model]);
 
   return (
     <div className={variant === "stage" ? "stage-preview-figure" : "preview-figure"}>
