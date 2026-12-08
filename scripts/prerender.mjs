@@ -35,46 +35,68 @@ const homeBody = `
   <main id="prerender-main" class="first-tool">
     <div class="wrap workbench is-generate">
       <div class="bench-header">
-        <div class="sticker-row">
-          <span class="sticker sticker-peach">No account required</span>
-          <span class="sticker sticker-sage">64×64 PNG</span>
+        <div class="bench-header-main">
+          <div class="sticker-row">
+            <span class="sticker sticker-peach">No account required</span>
+            <span class="sticker sticker-sage">64×64 PNG</span>
+          </div>
+          <h1><span class="h1-brand">SkinGen</span> — Minecraft AI <span class="h1-accent">skin generator</span> from image</h1>
+          <p class="subhead">Upload a photo or drawing you have the right to use, or switch to describe a character.</p>
         </div>
-        <h1><span class="h1-brand">SkinGen</span> — Minecraft AI <span class="h1-accent">skin generator</span> from image</h1>
-        <p class="subhead">Upload a photo or drawing you have the right to use, or switch to describe a character.</p>
+        <nav class="workbench-steps workbench-steps-pills" role="tablist" aria-label="Generate or edit">
+          <button type="button" role="tab" class="workbench-step is-on" aria-selected="true"><span class="workbench-step-num" aria-hidden="true">1</span>Generate</button>
+          <span class="workbench-step-rule" aria-hidden="true"></span>
+          <button type="button" role="tab" class="workbench-step" aria-selected="false" disabled aria-disabled="true"><span class="workbench-step-num" aria-hidden="true">2</span>Edit skin</button>
+        </nav>
       </div>
-      <div class="bench-body">
-        <div class="workbench-steps workbench-steps-rail" role="tablist" aria-label="Generate or edit">
-          <button type="button" role="tab" class="workbench-step is-on" aria-selected="true">Generate</button>
-          <button type="button" role="tab" class="workbench-step" aria-selected="false" disabled aria-disabled="true">Edit skin</button>
-        </div>
-        <div class="bench-columns">
+      <div class="bench-columns">
         <div class="bench-left">
           <form class="gen-card" aria-label="Image to skin and text to skin" action="/" method="get">
             <div class="gen-mode-tabs" role="tablist" aria-label="Generate mode">
               <button type="button" role="tab" class="gen-mode-tab is-on" aria-selected="true">From image</button>
               <button type="button" role="tab" class="gen-mode-tab" aria-selected="false">From text</button>
             </div>
-            <label for="prerender-skin-image-pick">Upload a photo or drawing</label>
-            <div class="gen-actions">
-              <button type="button" id="prerender-skin-image-pick" class="btn btn-primary">Choose a file</button>
-              <button type="submit" class="btn btn-upload">Generate skin</button>
+            <div class="gen-field">
+              <div class="gen-field-label">Photo or drawing</div>
+              <div class="drop-zone">
+                <div class="drop-zone-title">Drop an image here</div>
+                <button type="button" id="prerender-skin-image-pick" class="btn btn-upload">Choose a file</button>
+                <div class="drop-zone-meta">PNG, JPEG or WebP, up to 8 MB</div>
+              </div>
             </div>
-            <p class="upload-hint">PNG, JPEG, or WebP. Upload a photo or drawing you have the right to use.</p>
+            <div class="model-type" role="group" aria-label="Arm width">
+              <div class="gen-field-label">Model type</div>
+              <div class="model-type-tabs">
+                <button type="button" class="model-type-tab is-on" aria-pressed="true">Classic · 4px arms</button>
+                <button type="button" class="model-type-tab" aria-pressed="false">Slim · 3px arms</button>
+              </div>
+            </div>
+            <div class="gen-card-spacer" aria-hidden="true"></div>
+            <div class="gen-card-footer">
+              <button type="submit" class="btn btn-generate">Generate skin</button>
+              <p class="upload-hint">Choose an image to continue. Only upload images you have the right to use.</p>
+            </div>
           </form>
         </div>
         <div class="bench-right">
           <div class="stage-frame is-empty">
-            <div class="stage-floor" aria-hidden="true"><div class="stage-shadow"></div></div>
             <div class="stage-space">
-              <p class="stage-hint">Your skin will appear on this stage after you generate or import one.</p>
+              <div class="stage-empty">
+                <div class="stage-empty-title">Your skin appears here</div>
+                <div class="stage-empty-copy">Generate or import one to preview it in 3D.</div>
+              </div>
             </div>
             <div class="stage-bar">
               <span class="stage-name">No skin yet · 64×64</span>
-              <span class="stage-actions"></span>
+              <span class="stage-actions">
+                <button type="button" class="btn btn-stage" disabled>Front</button>
+                <button type="button" class="btn btn-stage" disabled>Back</button>
+                <button type="button" class="btn btn-stage" disabled>Spin</button>
+                <button type="button" class="btn btn-primary btn-stage-download" disabled>Download PNG</button>
+              </span>
             </div>
           </div>
         </div>
-      </div>
       </div>
     </div>
   </main>
