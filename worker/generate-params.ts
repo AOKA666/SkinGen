@@ -1,4 +1,4 @@
-import { encodePng, type RgbaImage } from "./image-codec";
+import { decodeImage, encodePng, type RgbaImage } from "./image-codec";
 import { sniffImage } from "./png";
 import {
   DEFAULT_IMAGE_BASE_URL,
@@ -14,6 +14,7 @@ import {
   buildImagePrompt,
   buildPrompt,
   extractJsonObject,
+  refineSpecColorsFromImage,
   render,
   sanitize,
   textOf,
@@ -494,7 +495,13 @@ export async function designSpecFromImage(
   try {
     const ran = await postChatCompletions(env, content, { model: visionModel });
     try {
-      const spec = sanitize(extractJsonObject(ran.text));
+      let spec = sanitize(extractJsonObject(ran.text));
+      try {
+        const rgba = decodeImage(image);
+        spec = refineSpecColorsFromImage(spec, rgba);
+      } catch {
+        // Color refine is best-effort; keep sanitized vision params if decode fails.
+      }
       return { spec, model_id: ran.model_id, usage: ran.usage };
     } catch {
       throw new ParamRelayError(IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE, {

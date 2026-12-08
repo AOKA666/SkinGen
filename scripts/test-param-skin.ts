@@ -315,3 +315,79 @@ test("image and text prompts include long-hair / robe likeness rules", () => {
   assert.match(txt, /shade: "rich"/);
   assert.match(img, /twin tails teal hair/);
 });
+
+test("helmet enum sanitizes and armor paint uses chest glow + overlay", () => {
+  const s = sanitize({
+    hair: { style: "none", color: "#222222" },
+    eyes: { style: "normal", color: "#7ec8ff" },
+    mouth: "none",
+    hat: { style: "helmet", color: "#c62d2d", color2: "#e8c547" },
+    top: { style: "armor", color: "#c62d2d", accent: "#e8c547", detail: "emblem", extra: "#7ec8ff" },
+    bottom: { style: "jeans", color: "#c62d2d", accent: "#e8c547" },
+    shoes: { style: "boot", color: "#e8c547" },
+    shade: "rich",
+  });
+  assert.equal(s.hat.style, "helmet");
+  assert.equal(s.top.style, "armor");
+  assert.equal(s.top.detail, "emblem");
+  const { pixels, rep } = render(s, false);
+  assert.equal(rep.stray, 0);
+  assert.equal(rep.partial, 0);
+  assert.equal(rep.baseHole, 0);
+  const P = parts(false);
+  // Head front eye-slit row should carry glow, not bare skin tone.
+  const [hx, hy] = rect(P.head, "front");
+  const eye = (hx + 2 + (hy + 3) * 64) * 4;
+  assert.notEqual(pixels[eye], 0xf1);
+  // Body overlay front has some opaque armor seam/trim pixels.
+  const [bx, by] = rect(P.bodyO, "front");
+  let over = 0;
+  for (let y = 0; y < 12; y++) for (let x = 0; x < 8; x++) if (pixels[((by + y) * 64 + bx + x) * 4 + 3]) over++;
+  assert.ok(over >= 8, `expected bodyO front armor pixels, got ${over}`);
+  // Chest glow (extra cyan-ish) appears on body front around emblem.
+  const [fx, fy] = rect(P.body, "front");
+  const glow = (fx + 3 + (fy + 3) * 64) * 4;
+  assert.ok(pixels[glow + 2] > pixels[glow], "chest glow should be bluish");
+});
+
+test("image and text prompts include armor / helmet likeness rules", () => {
+  const img = buildImagePrompt("");
+  const txt = buildPrompt("red gold armor");
+  for (const s of [img, IMAGE_PARAM_PROMPT, txt]) {
+    assert.match(s, /armor/i);
+    assert.match(s, /helmet/i);
+    assert.match(s, /emblem/i);
+  }
+});
+
+test("refineSpecColorsFromImage reinforces armor colors without breaking sanitize", async () => {
+  const { refineSpecColorsFromImage } = await import("../shared/param-skin/index.ts");
+  // Synthetic red torso + gold trim + cyan glow image.
+  const w = 64;
+  const h = 96;
+  const data = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      data[i + 3] = 255;
+      if (y > 40 && y < 55 && x > 28 && x < 36) {
+        data[i] = 180; data[i + 1] = 230; data[i + 2] = 255; // glow
+      } else if ((x < 12 || x > 52) && y > 20 && y < 50) {
+        data[i] = 220; data[i + 1] = 180; data[i + 2] = 40; // gold sides
+      } else {
+        data[i] = 180; data[i + 1] = 30; data[i + 2] = 40; // red plates
+      }
+    }
+  }
+  const base = sanitize({
+    top: { style: "armor", color: "#808080", accent: "#808080", detail: "plain", extra: "#808080" },
+    hat: { style: "none", color: "#808080", color2: "#808080" },
+    bottom: { style: "jeans", color: "#808080", accent: "#808080" },
+    hair: { style: "short", color: "#444444" },
+  });
+  const refined = refineSpecColorsFromImage(base, { width: w, height: h, data });
+  assert.equal(refined.top.style, "armor");
+  assert.notEqual(refined.top.color.toLowerCase(), "#808080");
+  assert.equal(refined.top.detail, "emblem");
+  assert.ok(refined.top.extra.toLowerCase() !== "#808080");
+});

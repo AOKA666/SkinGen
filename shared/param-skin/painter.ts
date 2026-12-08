@@ -206,15 +206,36 @@ function hat(p: Painter, S: SkinSpec) {
   if (H.style === "none") return;
   const c = H.color;
   const d = mul(c, 0.78);
+  const trim = H.color2;
   p.fill("headO", "top", c, 1);
   if (H.style === "cap") {
     p.rect("headO", "front", 0, 0, 8, 2, c, 1);
     p.rect("headO", "front", 0, 2, 8, 1, d, 0);
-    p.px("headO", "front", 3, 0, H.color2, 0);
-    p.px("headO", "front", 4, 0, H.color2, 0);
+    p.px("headO", "front", 3, 0, trim, 0);
+    p.px("headO", "front", 4, 0, trim, 0);
     (["right", "left", "back"] as const).forEach((f) => p.rect("headO", f, 0, 0, 8, 2, c, 1));
     p.rect("headO", "right", 4, 2, 4, 1, d, 0);
     p.rect("headO", "left", 0, 2, 4, 1, d, 0);
+  } else if (H.style === "helmet") {
+    // Closed helmet / faceplate: dome + side plates on overlay; faceplate trim on front.
+    const glow = S.eyes.color;
+    SIDES.forEach((f) => {
+      p.rect("headO", f, 0, 0, 8, 3, c, 1);
+      p.rect("headO", f, 0, 0, 8, 1, mul(c, 1.12), 0);
+    });
+    p.rect("headO", "front", 0, 0, 8, 2, c, 1);
+    p.rect("headO", "front", 1, 2, 6, 5, trim, 0.4);
+    p.rect("headO", "front", 0, 2, 1, 5, mul(c, 0.85), 0);
+    p.rect("headO", "front", 7, 2, 1, 5, mul(c, 0.85), 0);
+    // Glowing eye slits (locked features stay on base; slits read on overlay).
+    [[1, 3], [2, 3], [5, 3], [6, 3]].forEach(([x, y]) => p.px("headO", "front", x, y, glow, 0));
+    [[1, 4], [2, 4], [5, 4], [6, 4]].forEach(([x, y]) => p.px("headO", "front", x, y, mix(glow, "#ffffff", 0.45), 0));
+    p.rect("headO", "front", 2, 6, 4, 1, mul(trim, 0.78), 0);
+    (["right", "left"] as const).forEach((f) => {
+      p.rect("headO", f, 0, 3, 8, 4, c, 1);
+      p.rect("headO", f, 0, 3, 8, 1, trim, 0);
+    });
+    p.rect("headO", "back", 0, 3, 8, 5, mul(c, 0.9), 1);
   } else {
     SIDES.forEach((f) => {
       p.rect("headO", f, 0, 0, 8, 3, c, 1);
@@ -224,6 +245,23 @@ function hat(p: Painter, S: SkinSpec) {
 }
 
 export function paintHead(p: Painter, S: SkinSpec) {
+  if (S.hat.style === "helmet") {
+    // Helmeted heads read as armor, not bare skin: paint shell on base, faceplate trim, then overlay.
+    const shell = S.hat.color;
+    const plate = S.hat.color2;
+    const glow = S.eyes.color;
+    FACES.forEach((f) => p.fill("head", f, f === "front" ? plate : shell, 0.5));
+    p.fill("head", "top", mul(shell, 0.92), 0.5);
+    p.lockOn = true;
+    // Eye slits on the faceplate (not a skin face).
+    [[1, 3], [2, 3], [5, 3], [6, 3]].forEach(([x, y]) => p.px("head", "front", x, y, glow, 0));
+    [[1, 4], [2, 4], [5, 4], [6, 4]].forEach(([x, y]) => p.px("head", "front", x, y, mix(glow, "#ffffff", 0.4), 0));
+    [2, 3, 4, 5].forEach((x) => p.px("head", "front", x, 6, mul(plate, 0.72), 0));
+    p.lockOn = false;
+    // Skip hair/glasses under a closed helmet; still draw helmet overlay volume.
+    hat(p, S);
+    return;
+  }
   FACES.forEach((f) => p.fill("head", f, S.skin, 0.6));
   /* Facial features keep their own pixels; the lighting pass skips them. */
   p.lockOn = true;
@@ -301,17 +339,49 @@ function top(p: Painter, S: SkinSpec) {
       p.rect("bodyO", f, 0, 10, 4, 2, mul(m, 0.78), 1);
     });
   } else {
+    // Armor: metallic plates + accent trim + optional chest glow (detail=emblem uses extra).
     const dk = mul(m, 0.72);
-    const lt = mul(m, 1.18);
+    const lt = mul(m, 1.14);
+    const trim = a;
+    const glow = e;
     SIDES.forEach((f) => {
       p.rect("body", f, 0, 0, 8, 1, lt, 0);
       p.rect("body", f, 0, 8, 8, 1, dk, 0);
+      p.rect("body", f, 0, 0, 1, 9, dk, 0);
+      p.rect("body", f, 7, 0, 1, 9, dk, 0);
     });
-    p.rect("body", "front", 0, 0, 1, 9, dk, 0);
-    p.rect("body", "front", 7, 0, 1, 9, dk, 0);
+    // Gold/accent shoulder + side rails.
+    p.rect("body", "front", 0, 0, 2, 2, trim, 0);
+    p.rect("body", "front", 6, 0, 2, 2, trim, 0);
+    p.rect("body", "back", 0, 0, 2, 2, mul(trim, 0.9), 0);
+    p.rect("body", "back", 6, 0, 2, 2, mul(trim, 0.9), 0);
+    (["right", "left"] as const).forEach((f) => p.rect("body", f, 0, 0, 4, 2, trim, 0.4));
+    // Center sternum highlight.
     p.rect("body", "front", 3, 1, 2, 7, lt, 0);
-    sleeve(p, 3, m, dk);
-    arms((k, F) => AF.forEach((r) => p.rect(k + "O", F(r), 0, 0, 9, 3, lt, 1)));
+    // Chest emblem / arc-reactor style glow when detail asks for it.
+    if (T.detail === "emblem") {
+      p.pat("body", "front", ["..eeee..", ".eeeeee.", ".eeeeee.", "..eeee.."], { e: glow }, 0, 0, 2);
+      p.px("body", "front", 3, 3, mix(glow, "#ffffff", 0.55), 0);
+      p.px("body", "front", 4, 3, mix(glow, "#ffffff", 0.55), 0);
+    } else if (T.detail === "stripes") {
+      SIDES.forEach((f) => [3, 6].forEach((y) => p.rect("body", f, 1, y, 6, 1, trim, 0)));
+    }
+    // Overlay abs / plate seams + lower trim (raised armor read in 3D).
+    p.rect("bodyO", "front", 1, 5, 6, 1, mul(trim, 0.85), 0.4);
+    p.rect("bodyO", "front", 2, 1, 1, 4, mul(m, 0.85), 0.6);
+    p.rect("bodyO", "front", 5, 1, 1, 4, mul(m, 0.85), 0.6);
+    p.rect("bodyO", "front", 0, 0, 8, 1, trim, 0.8);
+    (["right", "left", "back"] as const).forEach((f) => p.rect("bodyO", f, 0, 0, 8, 1, mul(trim, 0.9), 0.6));
+    // Sleeves: short plate + overlay shoulder + gauntlet glow band.
+    sleeve(p, 4, m, dk);
+    arms((k, F) => {
+      AF.forEach((r) => {
+        p.rect(k + "O", F(r), 0, 0, 9, 3, lt, 1);
+        p.rect(k + "O", F(r), 0, 0, 9, 1, trim, 0.5);
+        p.rect(k + "O", F(r), 0, 8, 9, 2, trim, 0.8);
+        if (T.detail === "emblem") p.rect(k + "O", F(r), 0, 9, 9, 1, glow, 0);
+      });
+    });
   }
 }
 
@@ -325,6 +395,25 @@ function bottom(p: Painter, S: SkinSpec) {
     p.rect("body", f, 0, 9, 8, 1, a, 0);
   });
   p.fill("body", "bottom", m, 1);
+  // Full-body armor: plate the legs with knee/shin accent instead of denim rivets.
+  if (S.top.style === "armor" && B.style !== "skirt") {
+    const plate = S.top.color;
+    const trim = S.top.accent;
+    const dk = mul(plate, 0.75);
+    legs((k) =>
+      SIDES.forEach((f) => {
+        p.rect(k, f, 0, 0, 4, 12, plate, 1);
+        p.rect(k, f, 0, 0, 4, 1, mul(plate, 1.12), 0);
+        p.rect(k, f, 0, 5, 4, 1, trim, 0);
+        p.rect(k, f, 0, 6, 4, 2, dk, 0.6);
+        p.rect(k + "O", f, 0, 4, 4, 2, trim, 0.8);
+      }),
+    );
+    p.rect("body", "front", 0, 9, 8, 1, trim, 0);
+    p.px("body", "front", 3, 10, mix(S.top.extra, "#ffffff", 0.25), 0);
+    p.px("body", "front", 4, 10, mix(S.top.extra, "#ffffff", 0.25), 0);
+    return;
+  }
   if (B.style === "jeans") {
     legs((k) => SIDES.forEach((f) => p.rect(k, f, 0, 0, 4, 12, m, 1)));
     p.px("body", "front", 3, 9, "#d9c46c", 0);
@@ -383,6 +472,10 @@ function shoes(p: Painter, S: SkinSpec) {
       if (H.style === "boot") p.rect(k, f, 0, 8, 4, 1, mul(c, 1.3), 0);
     });
     p.fill(k, "bottom", sole, 0);
+    if (S.top.style === "armor" && H.style === "boot") {
+      // Palm/boot glow accent on toe row.
+      SIDES.forEach((f) => p.rect(k, f, 0, 11, 4, 1, mix(S.top.extra, sole, 0.35), 0));
+    }
   });
 }
 

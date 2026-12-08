@@ -35,3 +35,5 @@ export {
 } from "./spec";
 export { buildPrompt, buildImagePrompt, extractJsonObject, IMAGE_PARAM_PROMPT, textOf } from "./prompt";
 export { apply as applyLighting, tone as lightingTone, SHADE_STRENGTH } from "./lighting";
+
+export { refineSpecColorsFromImage, type RgbaBuffer } from "./sample-colors";

@@ -2,7 +2,7 @@ export const ENUM = {
   hair: ["none", "short", "long", "bob", "spiky"] as const,
   eyes: ["normal", "anime", "round"] as const,
   mouth: ["smile", "flat", "open", "none"] as const,
-  hat: ["none", "cap", "beanie"] as const,
+  hat: ["none", "cap", "beanie", "helmet"] as const,
   top: ["tshirt", "hoodie", "sailor", "jacket", "armor"] as const,
   detail: ["plain", "stripes", "emblem"] as const,
   bottom: ["jeans", "shorts", "skirt"] as const,
