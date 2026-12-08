@@ -440,3 +440,59 @@ test("refineSpecColorsFromImage does not armor-up a normal red tee with skin fac
   assert.equal(refined.hat.style, "none");
   assert.equal(refined.top.detail, "plain");
 });
+
+test("findCharacterBounds ignores top padding and title-bar chrome", async () => {
+  const { findCharacterBounds, detectArmorCues, refineSpecColorsFromImage } = await import("../shared/param-skin/index.ts");
+  const base = syntheticFigure({
+    bg: [240, 236, 228],
+    head: [150, 40, 36],
+    torso: [150, 40, 36],
+    accent: [230, 190, 70],
+    glow: [240, 245, 255],
+    legs: [150, 40, 36],
+  });
+  // Paint a dark title bar across the top 12% — must not become the character box.
+  for (let y = 0; y < Math.floor(base.height * 0.12); y++) {
+    for (let x = 0; x < base.width; x++) {
+      const i = (y * base.width + x) * 4;
+      base.data[i] = 40; base.data[i + 1] = 44; base.data[i + 2] = 48; base.data[i + 3] = 255;
+    }
+  }
+  // Shift the figure down by adding top padding via a taller canvas.
+  const pad = Math.floor(base.height * 0.15);
+  const tall = {
+    width: base.width,
+    height: base.height + pad,
+    data: new Uint8Array((base.height + pad) * base.width * 4),
+  };
+  for (let i = 0; i < tall.width * pad; i++) {
+    const o = i * 4;
+    tall.data[o] = 240; tall.data[o + 1] = 236; tall.data[o + 2] = 228; tall.data[o + 3] = 255;
+  }
+  tall.data.set(base.data, tall.width * pad * 4);
+
+  const bounds = findCharacterBounds(tall);
+  assert.ok(bounds, "expected character bounds");
+  assert.ok(bounds!.y0 > 0.08, `title/padding must not own y0, got ${bounds!.y0}`);
+  assert.ok(bounds!.y1 - bounds!.y0 > 0.4, "character height");
+
+  const collapsed = sanitize({
+    hair: { style: "short", color: "#4a3426" },
+    hat: { style: "none", color: "#c62d2d", color2: "#ffffff" },
+    top: { style: "tshirt", color: "#c62d2d", accent: "#e8c547", detail: "plain", extra: "#e8c547" },
+    bottom: { style: "jeans", color: "#c62d2d", accent: "#e8c547" },
+    mouth: "smile",
+  });
+  const cues = detectArmorCues(tall);
+  assert.equal(cues.shouldUpgradeArmor, true);
+  const refined = refineSpecColorsFromImage(collapsed, tall);
+  assert.equal(refined.top.style, "armor");
+  assert.equal(refined.hat.style, "helmet");
+  // Crown red-ish, faceplate gold-ish when both present.
+  const crown = refined.hat.color.toLowerCase();
+  const face = refined.hat.color2.toLowerCase();
+  assert.notEqual(crown, face);
+  const { rep } = render(refined, false);
+  assert.equal(rep.stray, 0);
+  assert.equal(rep.baseHole, 0);
+});

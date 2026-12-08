@@ -217,25 +217,28 @@ function hat(p: Painter, S: SkinSpec) {
     p.rect("headO", "right", 4, 2, 4, 1, d, 0);
     p.rect("headO", "left", 0, 2, 4, 1, d, 0);
   } else if (H.style === "helmet") {
-    // Closed helmet / faceplate: dome + side plates on overlay; faceplate trim on front.
+    // Crown/shell = color (red); faceplate = color2 (gold). Keep them distinct.
     const glow = S.eyes.color;
-    SIDES.forEach((f) => {
-      p.rect("headO", f, 0, 0, 8, 3, c, 1);
-      p.rect("headO", f, 0, 0, 8, 1, mul(c, 1.12), 0);
-    });
-    p.rect("headO", "front", 0, 0, 8, 2, c, 1);
-    p.rect("headO", "front", 1, 2, 6, 5, trim, 0.4);
-    p.rect("headO", "front", 0, 2, 1, 5, mul(c, 0.85), 0);
-    p.rect("headO", "front", 7, 2, 1, 5, mul(c, 0.85), 0);
-    // Glowing eye slits (locked features stay on base; slits read on overlay).
+    const shell = c;
+    const plate = trim;
+    p.fill("headO", "top", shell, 1);
+    p.rect("headO", "top", 1, 1, 6, 6, mul(shell, 0.92), 0.4);
+    // Upper rim / brow in shell; face plate below.
+    p.rect("headO", "front", 0, 0, 8, 2, shell, 1);
+    p.rect("headO", "front", 0, 2, 8, 5, plate, 0.3);
+    p.rect("headO", "front", 0, 2, 1, 5, mul(shell, 0.85), 0);
+    p.rect("headO", "front", 7, 2, 1, 5, mul(shell, 0.85), 0);
+    // Narrow glowing eye slits on the gold faceplate.
     [[1, 3], [2, 3], [5, 3], [6, 3]].forEach(([x, y]) => p.px("headO", "front", x, y, glow, 0));
-    [[1, 4], [2, 4], [5, 4], [6, 4]].forEach(([x, y]) => p.px("headO", "front", x, y, mix(glow, "#ffffff", 0.45), 0));
-    p.rect("headO", "front", 2, 6, 4, 1, mul(trim, 0.78), 0);
-    (["right", "left"] as const).forEach((f) => {
-      p.rect("headO", f, 0, 3, 8, 4, c, 1);
-      p.rect("headO", f, 0, 3, 8, 1, trim, 0);
+    [[1, 4], [2, 4], [5, 4], [6, 4]].forEach(([x, y]) => p.px("headO", "front", x, y, mix(glow, "#ffffff", 0.5), 0));
+    p.rect("headO", "front", 2, 6, 4, 1, mul(plate, 0.75), 0);
+    (["right", "left", "back"] as const).forEach((f) => {
+      p.rect("headO", f, 0, 0, 8, 3, shell, 1);
+      p.rect("headO", f, 0, 3, 8, 4, mul(shell, 0.9), 1);
     });
-    p.rect("headO", "back", 0, 3, 8, 5, mul(c, 0.9), 1);
+    // Cheek / jaw trim hint in plate color on sides.
+    p.rect("headO", "right", 4, 3, 4, 2, plate, 0.4);
+    p.rect("headO", "left", 0, 3, 4, 2, plate, 0.4);
   } else {
     SIDES.forEach((f) => {
       p.rect("headO", f, 0, 0, 8, 3, c, 1);
@@ -246,19 +249,20 @@ function hat(p: Painter, S: SkinSpec) {
 
 export function paintHead(p: Painter, S: SkinSpec) {
   if (S.hat.style === "helmet") {
-    // Helmeted heads read as armor, not bare skin: paint shell on base, faceplate trim, then overlay.
+    // Base: red/shell crown + sides/back/bottom; gold faceplate on front only.
     const shell = S.hat.color;
     const plate = S.hat.color2;
     const glow = S.eyes.color;
-    FACES.forEach((f) => p.fill("head", f, f === "front" ? plate : shell, 0.5));
-    p.fill("head", "top", mul(shell, 0.92), 0.5);
+    p.fill("head", "top", shell, 0.5);
+    p.fill("head", "bottom", mul(shell, 0.85), 0.5);
+    (["back", "right", "left"] as const).forEach((f) => p.fill("head", f, shell, 0.5));
+    p.fill("head", "front", plate, 0.4);
+    p.rect("head", "front", 0, 0, 8, 2, shell, 0.4); // brow / crown lip
     p.lockOn = true;
-    // Eye slits on the faceplate (not a skin face).
     [[1, 3], [2, 3], [5, 3], [6, 3]].forEach(([x, y]) => p.px("head", "front", x, y, glow, 0));
-    [[1, 4], [2, 4], [5, 4], [6, 4]].forEach(([x, y]) => p.px("head", "front", x, y, mix(glow, "#ffffff", 0.4), 0));
-    [2, 3, 4, 5].forEach((x) => p.px("head", "front", x, 6, mul(plate, 0.72), 0));
+    [[1, 4], [2, 4], [5, 4], [6, 4]].forEach(([x, y]) => p.px("head", "front", x, y, mix(glow, "#ffffff", 0.45), 0));
+    [2, 3, 4, 5].forEach((x) => p.px("head", "front", x, 6, mul(plate, 0.7), 0));
     p.lockOn = false;
-    // Skip hair/glasses under a closed helmet; still draw helmet overlay volume.
     hat(p, S);
     return;
   }
@@ -360,9 +364,22 @@ function top(p: Painter, S: SkinSpec) {
     p.rect("body", "front", 3, 1, 2, 7, lt, 0);
     // Chest emblem / arc-reactor style glow when detail asks for it.
     if (T.detail === "emblem") {
-      p.pat("body", "front", ["..eeee..", ".eeeeee.", ".eeeeee.", "..eeee.."], { e: glow }, 0, 0, 2);
-      p.px("body", "front", 3, 3, mix(glow, "#ffffff", 0.55), 0);
-      p.px("body", "front", 4, 3, mix(glow, "#ffffff", 0.55), 0);
+      // Ring reactor: rim + bright core (keep (3,3)/(4,3) bluish for likeness checks).
+      const rim = mix(glow, m, 0.4);
+      const core = mix(glow, "#ffffff", 0.35);
+      p.pat(
+        "body",
+        "front",
+        ["..rrrr..", ".reeeer.", ".reeeer.", ".reeeer.", ".r....r.", "..rrrr.."],
+        { r: rim, e: core },
+        0,
+        0,
+        2,
+      );
+      p.px("body", "front", 3, 3, mix(glow, "#ffffff", 0.6), 0);
+      p.px("body", "front", 4, 3, mix(glow, "#ffffff", 0.6), 0);
+      p.px("body", "front", 3, 4, mix(glow, "#ffffff", 0.45), 0);
+      p.px("body", "front", 4, 4, mix(glow, "#ffffff", 0.45), 0);
     } else if (T.detail === "stripes") {
       SIDES.forEach((f) => [3, 6].forEach((y) => p.rect("body", f, 1, y, 6, 1, trim, 0)));
     }
@@ -371,16 +388,26 @@ function top(p: Painter, S: SkinSpec) {
     p.rect("bodyO", "front", 2, 1, 1, 4, mul(m, 0.85), 0.6);
     p.rect("bodyO", "front", 5, 1, 1, 4, mul(m, 0.85), 0.6);
     p.rect("bodyO", "front", 0, 0, 8, 1, trim, 0.8);
-    (["right", "left", "back"] as const).forEach((f) => p.rect("bodyO", f, 0, 0, 8, 1, mul(trim, 0.9), 0.6));
-    // Sleeves: short plate + overlay shoulder + gauntlet glow band.
-    sleeve(p, 4, m, dk);
+    p.rect("bodyO", "back", 0, 0, 8, 1, mul(trim, 0.9), 0.6);
+    (["right", "left"] as const).forEach((f) => p.rect("bodyO", f, 0, 0, 4, 1, mul(trim, 0.9), 0.6));
+    // Full armored arms (no bare skin forearms/hands) + gauntlet trim + palm glow.
+    sleeve(p, 12, m, dk);
     arms((k, F) => {
       AF.forEach((r) => {
-        p.rect(k + "O", F(r), 0, 0, 9, 3, lt, 1);
+        p.rect(k + "O", F(r), 0, 0, 9, 4, lt, 1);
         p.rect(k + "O", F(r), 0, 0, 9, 1, trim, 0.5);
-        p.rect(k + "O", F(r), 0, 8, 9, 2, trim, 0.8);
-        if (T.detail === "emblem") p.rect(k + "O", F(r), 0, 9, 9, 1, glow, 0);
+        p.rect(k + "O", F(r), 0, 7, 9, 3, mul(m, 0.88), 0.8);
+        p.rect(k + "O", F(r), 0, 7, 9, 1, trim, 0.5);
       });
+      // Hand / palm stays armor plate (sleeve already filled 12 rows).
+      p.rect(k, F("front"), 0, 9, 9, 3, mul(m, 0.95), 0.5);
+      p.rect(k, F("bottom"), 0, 0, 9, 9, mul(m, 0.85), 0.4);
+      // Palm glow / repulsor when emblem or distinct glow color is set.
+      if (T.detail === "emblem" || glow !== m) {
+        p.rect(k, F("front"), 1, 10, 2, 2, glow, 0);
+        p.px(k, F("front"), 1, 10, mix(glow, "#ffffff", 0.45), 0);
+        p.px(k, F("front"), 2, 10, mix(glow, "#ffffff", 0.35), 0);
+      }
     });
   }
 }

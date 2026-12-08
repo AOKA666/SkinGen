@@ -36,4 +36,4 @@ export {
 export { buildPrompt, buildImagePrompt, extractJsonObject, IMAGE_PARAM_PROMPT, textOf } from "./prompt";
 export { apply as applyLighting, tone as lightingTone, SHADE_STRENGTH } from "./lighting";
 
-export { refineSpecColorsFromImage, detectArmorCues, type RgbaBuffer, type ArmorCueReport } from "./sample-colors";
+export { refineSpecColorsFromImage, detectArmorCues, findCharacterBounds, type RgbaBuffer, type ArmorCueReport } from "./sample-colors";
