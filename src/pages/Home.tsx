@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Footer, Nav, Skip } from "../components/Layout";
 import { PixelEditor, exportEditorPng, importEditorPng } from "../components/PixelEditor";
-import { SkinPreview3D } from "../components/SkinPreview3D";
+import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
 import { getSession, jobRawUrl, requestExport, type Entitlement } from "../lib/api";
 import {
   getWorkbenchState,
@@ -58,6 +58,8 @@ export default function Home() {
   const [genMode, setGenMode] = useState<"image" | "text">("image");
   /** Edit skin shares the left workbench; optional after a skin exists. */
   const [leftStep, setLeftStep] = useState<"generate" | "edit">("generate");
+  const [previewAngle, setPreviewAngle] = useState<PreviewAngle>("front");
+  const [dragOver, setDragOver] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(() => {
     const current = getWorkbenchState();
     if (current.phase === "generating" && current.startedAt != null) {
@@ -66,6 +68,7 @@ export default function Home() {
     return 0;
   });
   const setPrompt = (value: string) => patchWorkbench({ prompt: value });
+  const setModel = (value: "classic" | "slim") => patchWorkbench({ model: value });
   const setPhase = (value: Phase) => patchWorkbench({ phase: value });
   const setDirty = (value: boolean) => patchWorkbench({ dirty: value });
   const setSpinning = (value: boolean) => patchWorkbench({ spinning: value });
@@ -277,20 +280,20 @@ export default function Home() {
           )}
           <div className={`wrap workbench${leftStep === "edit" ? " is-edit" : " is-generate"}`}>
             <div className="bench-header">
-              <div className="sticker-row">
-                <span className="sticker sticker-peach">No account required</span>
-                <span className="sticker sticker-sage">64×64 PNG</span>
+              <div className="bench-header-main">
+                <div className="sticker-row">
+                  <span className="sticker sticker-peach">No account required</span>
+                  <span className="sticker sticker-sage">64×64 PNG</span>
+                </div>
+                <h1>
+                  <span className="h1-brand">SkinGen</span> — Minecraft AI <span className="h1-accent">skin generator</span> from
+                  image
+                </h1>
+                <p className="subhead">
+                  Upload a photo or drawing you have the right to use, or switch to describe a character.
+                </p>
               </div>
-              <h1>
-                <span className="h1-brand">SkinGen</span> — Minecraft AI <span className="h1-accent">skin generator</span> from
-                image
-              </h1>
-              <p className="subhead">
-                Upload a photo or drawing you have the right to use, or switch to describe a character.
-              </p>
-            </div>
-            <div className="bench-body">
-              <div className="workbench-steps workbench-steps-rail" role="tablist" aria-label="Generate or edit">
+              <nav className="workbench-steps workbench-steps-pills" role="tablist" aria-label="Generate or edit">
                 <button
                   type="button"
                   role="tab"
@@ -298,8 +301,10 @@ export default function Home() {
                   aria-selected={leftStep === "generate"}
                   onClick={() => setLeftStep("generate")}
                 >
+                  <span className="workbench-step-num" aria-hidden="true">1</span>
                   Generate
                 </button>
+                <span className="workbench-step-rule" aria-hidden="true" />
                 <button
                   type="button"
                   role="tab"
@@ -312,9 +317,11 @@ export default function Home() {
                     if (hasSkin) setLeftStep("edit");
                   }}
                 >
+                  <span className="workbench-step-num" aria-hidden="true">2</span>
                   Edit skin
                 </button>
-              </div>
+              </nav>
+            </div>
             <div className="bench-columns">
             <div className="bench-left">
               {leftStep === "generate" ? (
@@ -346,63 +353,144 @@ export default function Home() {
                     </button>
                   </div>
                   {genMode === "image" ? (
-                    <>
-                      <label htmlFor="skin-image-pick">Upload a photo or drawing</label>
-                      <div className="gen-actions">
-                        <button
-                          type="button"
-                          id="skin-image-pick"
-                          className="btn btn-primary"
-                          disabled={busy}
-                          aria-disabled={busy}
-                          onClick={() => fileRef.current?.click()}
+                    <div className="gen-field">
+                      <div className="gen-field-label">Photo or drawing</div>
+                      {selectedFile ? (
+                        <div className="drop-zone is-selected" aria-live="polite">
+                          <svg className="drop-zone-icon" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="9" />
+                            <path d="M8 12.5l2.7 2.7L16 9.8" />
+                          </svg>
+                          <div className="drop-zone-title">{selectedFile.name}</div>
+                          <div className="drop-zone-meta">Ready to generate</div>
+                          <button
+                            type="button"
+                            className="btn btn-upload"
+                            disabled={busy}
+                            onClick={() => {
+                              patchWorkbench({ selectedFile: null });
+                              if (fileRef.current) fileRef.current.value = "";
+                            }}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      ) : (
+                        <div
+                          className={`drop-zone${dragOver ? " is-dragover" : ""}`}
+                          onDragEnter={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (!busy) setDragOver(true);
+                          }}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (!busy) setDragOver(true);
+                          }}
+                          onDragLeave={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setDragOver(false);
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setDragOver(false);
+                            if (busy) return;
+                            const file = e.dataTransfer.files?.[0] ?? null;
+                            onChooseFile(file);
+                          }}
                         >
-                          Choose a file
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-upload"
-                          disabled={busy || quotaExhausted || !selectedFile}
-                          aria-disabled={busy || quotaExhausted || !selectedFile}
-                          onClick={onGenerate}
-                        >
-                          Generate skin
-                        </button>
-                      </div>
-                      <p className="upload-hint" aria-live="polite">
-                        {selectedFile
-                          ? `Selected: ${selectedFile.name}`
-                          : "PNG, JPEG, or WebP. Upload a photo or drawing you have the right to use."}
-                      </p>
-                    </>
+                          <svg className="drop-zone-icon" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M12 16V4" />
+                            <path d="M7 9l5-5 5 5" />
+                            <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+                          </svg>
+                          <div className="drop-zone-title">Drop an image here</div>
+                          <button
+                            type="button"
+                            className="btn btn-upload"
+                            disabled={busy}
+                            aria-disabled={busy}
+                            onClick={() => fileRef.current?.click()}
+                          >
+                            Choose a file
+                          </button>
+                          <div className="drop-zone-meta">PNG, JPEG or WebP, up to 8 MB</div>
+                        </div>
+                      )}
+                    </div>
                   ) : (
-                    <>
-                      <label htmlFor="skin-prompt">Describe a character</label>
+                    <div className="gen-field">
+                      <label className="gen-field-label" htmlFor="skin-prompt">
+                        Describe your character
+                      </label>
                       <textarea
                         id="skin-prompt"
                         className="prompt-input"
                         name="prompt"
-                        rows={3}
+                        rows={5}
                         value={prompt}
                         disabled={busy}
                         aria-disabled={busy}
-                        placeholder="Describe a character you have the right to request"
+                        placeholder="A pink-haired girl in a sailor uniform with striped socks"
                         onChange={(e) => setPrompt(e.target.value)}
                       />
-                      <div className="gen-actions">
-                        <button
-                          type="button"
-                          className="btn btn-primary"
-                          disabled={busy || quotaExhausted}
-                          aria-disabled={busy || quotaExhausted}
-                          onClick={onGenerate}
-                        >
-                          Generate skin
-                        </button>
-                      </div>
-                      <p className="upload-hint">Text mode sends source text only. Switch to From image to use a photo.</p>
-                    </>
+                    </div>
                   )}
+                  <div className="model-type" role="group" aria-label="Arm width">
+                    <div className="gen-field-label">Model type</div>
+                    <div className="model-type-tabs">
+                      <button
+                        type="button"
+                        className={`model-type-tab${model === "classic" ? " is-on" : ""}`}
+                        aria-pressed={model === "classic"}
+                        disabled={busy}
+                        onClick={() => setModel("classic")}
+                      >
+                        Classic · 4px arms
+                      </button>
+                      <button
+                        type="button"
+                        className={`model-type-tab${model === "slim" ? " is-on" : ""}`}
+                        aria-pressed={model === "slim"}
+                        disabled={busy}
+                        onClick={() => setModel("slim")}
+                      >
+                        Slim · 3px arms
+                      </button>
+                    </div>
+                  </div>
+                  <div className="gen-card-spacer" aria-hidden="true" />
+                  <div className="gen-card-footer">
+                    {(() => {
+                      const inputReady =
+                        genMode === "image" ? Boolean(selectedFile) : Boolean(prompt.trim());
+                      const canGenerate = inputReady && !busy && !quotaExhausted;
+                      const helper = !inputReady
+                        ? genMode === "image"
+                          ? "Choose an image to continue. Only upload images you have the right to use."
+                          : "Write a short description to continue."
+                        : genMode === "image"
+                          ? "Only upload images you have the right to use."
+                          : "Text mode sends source text only. Switch to From image to use a photo.";
+                      return (
+                        <>
+                          <button
+                            type="button"
+                            className={`btn btn-generate${canGenerate ? " is-ready" : ""}`}
+                            disabled={!canGenerate}
+                            aria-disabled={!canGenerate}
+                            onClick={onGenerate}
+                          >
+                            Generate skin
+                          </button>
+                          <p className="upload-hint">{helper}</p>
+                        </>
+                      );
+                    })()}
+                  </div>
                 </form>
               ) : (
                 <div className="bench-edit" id="studio-edit">
@@ -430,48 +518,84 @@ export default function Home() {
             </div>
             <div className="bench-right">
               <div className={stageClass}>
-                <div className="stage-floor" aria-hidden="true">
-                  <div className="stage-shadow" />
-                </div>
                 <div className="stage-space">
                   {showViewer && skinUrl ? (
                     <SkinPreview3D
                       skinUrl={skinUrl}
                       model={model}
                       variant="stage"
+                      angle={previewAngle}
                       autoRotate={spinning}
                       onUserPause={() => setSpinning(false)}
                     />
+                  ) : phase === "generating" ? (
+                    <div className="stage-hint is-generating-hint" role="status" aria-live="polite">
+                      <span className="stage-elapsed">{formatElapsed(elapsedSec)}</span>
+                      <span className="stage-progress-copy">{generatingCopyForElapsed(elapsedSec)}</span>
+                    </div>
                   ) : (
-                    phase === "generating" ? (
-                      <div className="stage-hint is-generating-hint" role="status" aria-live="polite">
-                        <span className="stage-elapsed">{formatElapsed(elapsedSec)}</span>
-                        <span className="stage-progress-copy">{generatingCopyForElapsed(elapsedSec)}</span>
-                      </div>
-                    ) : (
-                      <p className="stage-hint">
-                        Your skin will appear on this stage after you generate or import one.
-                      </p>
-                    )
+                    <div className="stage-empty" aria-hidden={false}>
+                      <svg className="stage-empty-figure" width="190" height="380" viewBox="0 0 160 320" role="img" aria-label="Empty character outline">
+                        <g fill="#F5F8F1" fillOpacity="0.75" stroke="#7F9275" strokeWidth="3" strokeDasharray="8 6" strokeLinejoin="round">
+                          <rect x="40" y="2" width="80" height="78" />
+                          <rect x="40" y="80" width="80" height="120" />
+                          <rect x="2" y="80" width="38" height="120" />
+                          <rect x="120" y="80" width="38" height="120" />
+                          <rect x="40" y="200" width="40" height="118" />
+                          <rect x="80" y="200" width="40" height="118" />
+                        </g>
+                      </svg>
+                      <div className="stage-empty-shadow" aria-hidden="true" />
+                      <div className="stage-empty-title">Your skin appears here</div>
+                      <div className="stage-empty-copy">Generate or import one to preview it in 3D.</div>
+                    </div>
                   )}
                 </div>
                 <div className="stage-bar">
                   <span className="stage-name">{stageLabel}</span>
                   <span className="stage-actions">
-                    {showViewer && (
-                      <>
-                        <button
-                          type="button"
-                          className="btn btn-spin"
-                          onClick={() => setSpinning(!spinning)}
-                        >
-                          {spinning ? "Pause spin" : "Spin"}
-                        </button>
-                        <button type="button" className="btn btn-primary" onClick={() => void download("png")}>
-                          Download PNG
-                        </button>
-                      </>
-                    )}
+                    <button
+                      type="button"
+                      className="btn btn-stage"
+                      disabled={!showViewer}
+                      aria-disabled={!showViewer}
+                      onClick={() => {
+                        setPreviewAngle("front");
+                        setSpinning(true);
+                      }}
+                    >
+                      Front
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-stage"
+                      disabled={!showViewer}
+                      aria-disabled={!showViewer}
+                      onClick={() => {
+                        setPreviewAngle("back");
+                        setSpinning(true);
+                      }}
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn-stage btn-spin${spinning && showViewer ? " is-on" : ""}`}
+                      disabled={!showViewer}
+                      aria-disabled={!showViewer}
+                      onClick={() => setSpinning(!spinning)}
+                    >
+                      {spinning && showViewer ? "Pause spin" : "Spin"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-stage-download"
+                      disabled={!showViewer}
+                      aria-disabled={!showViewer}
+                      onClick={() => void download("png")}
+                    >
+                      Download PNG
+                    </button>
                     {canDownloadRaw && (
                       <button type="button" className="btn" onClick={() => void downloadRaw()}>
                         Download raw output
@@ -480,7 +604,6 @@ export default function Home() {
                   </span>
                 </div>
               </div>
-            </div>
             </div>
             </div>
           </div>
