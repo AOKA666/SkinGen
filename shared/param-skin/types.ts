@@ -9,6 +9,7 @@ export const ENUM = {
   socks: ["none", "knee", "ankle"] as const,
   shoes: ["sneaker", "boot", "loafer", "barefoot"] as const,
   texture: ["none", "fine", "mid"] as const,
+  shade: ["none", "soft", "rich"] as const,
 };
 
 export type HairStyle = (typeof ENUM.hair)[number];
@@ -21,11 +22,13 @@ export type BottomStyle = (typeof ENUM.bottom)[number];
 export type SocksStyle = (typeof ENUM.socks)[number];
 export type ShoesStyle = (typeof ENUM.shoes)[number];
 export type TextureStyle = (typeof ENUM.texture)[number];
+export type ShadeStyle = (typeof ENUM.shade)[number];
 
 export type SkinSpec = {
   slim: boolean;
   seed: number;
   texture: TextureStyle;
+  shade: ShadeStyle;
   skin: string;
   hair: { style: HairStyle; color: string };
   eyes: { style: EyesStyle; color: string };
@@ -44,6 +47,7 @@ export const DEFAULT_SPEC: SkinSpec = {
   slim: false,
   seed: 7,
   texture: "fine",
+  shade: "rich",
   skin: "#f1c7a5",
   hair: { style: "short", color: "#4a3426" },
   eyes: { style: "normal", color: "#3a6ea5" },

@@ -93,6 +93,7 @@ test("sanitize falls back unknown enums and colors to defaults", () => {
   assert.equal(s.slim, false);
   assert.equal(s.seed, 7);
   assert.equal(s.texture, "fine");
+  assert.equal(s.shade, "rich");
   assert.equal(s.skin, "#f1c7a5");
   assert.equal(s.hair.style, "short");
   assert.equal(s.hair.color, "#4a3426");
@@ -177,4 +178,54 @@ test("Sailor girl is slim sailor and Adventurer is classic jacket", () => {
   assert.equal(sailor.bottom.style, "skirt");
   assert.equal(adventurer.slim, false);
   assert.equal(adventurer.top.style, "jacket");
+});
+
+test("DEFAULT_SPEC and sanitize default shade is rich", () => {
+  const empty = sanitize({});
+  assert.equal(empty.shade, "rich");
+  const none = sanitize({ shade: "none" });
+  assert.equal(none.shade, "none");
+  const soft = sanitize({ shade: "soft" });
+  assert.equal(soft.shade, "soft");
+  const bad = sanitize({ shade: "flat" });
+  assert.equal(bad.shade, "rich");
+});
+
+test("rich shade changes some non-locked clothing/limb pixels vs none on same seed", () => {
+  const base = sanitize({ ...PRESETS.find((p) => p.name === "Adventurer")!.spec, seed: 42, texture: "fine" });
+  const none = render({ ...base, shade: "none" }, false).pixels;
+  const rich = render({ ...base, shade: "rich" }, false).pixels;
+  const soft = render({ ...base, shade: "soft" }, false).pixels;
+  let clothingDiff = 0;
+  let lockedSame = 0;
+  let lockedTotal = 0;
+  // Locked eye pixels only (head front local (1,4)/(2,4)/(5,4)/(6,4) → sheet (9,12)/(10,12)/(13,12)/(14,12)).
+  const eyeIdx = [9, 10, 13, 14].map((x) => 12 * 64 + x);
+  for (const idx of eyeIdx) {
+    const o = idx * 4;
+    if (!none[o + 3] || !rich[o + 3]) continue;
+    lockedTotal++;
+    if (none[o] === rich[o] && none[o + 1] === rich[o + 1] && none[o + 2] === rich[o + 2]) lockedSame++;
+  }
+  // Clothing: body front island (20,20)-(27,31) classic
+  for (let y = 20; y < 32; y++) {
+    for (let x = 20; x < 28; x++) {
+      const o = (y * 64 + x) * 4;
+      if (!none[o + 3] || !rich[o + 3]) continue;
+      if (none[o] !== rich[o] || none[o + 1] !== rich[o + 1] || none[o + 2] !== rich[o + 2]) clothingDiff++;
+    }
+  }
+  assert.ok(clothingDiff > 0, "expected rich lighting to change body pixels vs none");
+  assert.ok(lockedTotal > 0, "expected eye pixels present");
+  assert.equal(lockedSame, lockedTotal, "locked face eye pixels must match none vs rich");
+  // soft should also differ from none somewhere on body
+  let softDiff = 0;
+  for (let y = 20; y < 32; y++) {
+    for (let x = 20; x < 28; x++) {
+      const o = (y * 64 + x) * 4;
+      if (!none[o + 3] || !soft[o + 3]) continue;
+      if (none[o] !== soft[o] || none[o + 1] !== soft[o + 1] || none[o + 2] !== soft[o + 2]) softDiff++;
+    }
+  }
+  assert.ok(softDiff > 0, "expected soft lighting to change body pixels vs none");
 });

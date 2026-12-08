@@ -1,5 +1,6 @@
 import { FACES, mask, parts, rect, rgb, hex as toHex, type Parts } from "./uv";
 import { Painter, paintDebug, paintSkin } from "./painter";
+import { apply as applyLighting, SHADE_STRENGTH } from "./lighting";
 import {
   DEFAULT_SPEC,
   ENUM,
@@ -45,6 +46,7 @@ export function sanitize(r: unknown): SkinSpec {
     slim: raw.slim === true,
     seed: Number.isInteger(raw.seed) ? Math.abs(raw.seed as number) % 100000 : d.seed,
     texture: one(raw.texture, ENUM.texture, d.texture),
+    shade: one(raw.shade, ENUM.shade, d.shade),
     skin: col(raw.skin, d.skin),
     hair: { style: one(hr.style, ENUM.hair, d.hair.style), color: col(hr.color, d.hair.color) },
     eyes: { style: one(ey.style, ENUM.eyes, d.eyes.style), color: col(ey.color, d.eyes.color) },
@@ -249,9 +251,14 @@ export function unusedTransparency(buf: Uint8ClampedArray | Uint8Array, m: Uint8
 export function render(S: SkinSpec, debug = false): RenderResult {
   const P = parts(S.slim);
   const m = mask(P);
-  const p = Painter(P, S.seed, TEX_AMP[S.texture]);
+  const texAmp = TEX_AMP[S.texture] * (S.shade === "none" ? 1 : 0.6);
+  const p = Painter(P, S.seed, texAmp);
   if (debug) paintDebug(p, P);
-  else paintSkin(p, S);
+  else {
+    paintSkin(p, S);
+    p.skinRgb = rgb(S.skin);
+    applyLighting(p, SHADE_STRENGTH[S.shade] ?? 0);
+  }
   const rep = enforceSheet(p.buf, P, m, S.skin);
   return { pixels: p.buf, width: 64, height: 64, rep };
 }

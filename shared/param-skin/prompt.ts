@@ -16,7 +16,9 @@ top: {style: ${ENUM.top.join("|")}, color: "#rrggbb", accent: "#rrggbb", detail:
 bottom: {style: ${ENUM.bottom.join("|")}, color: "#rrggbb", accent: "#rrggbb"}（accent 用于腰带或裙摆边）
 socks: {style: ${ENUM.socks.join("|")}, color: "#rrggbb", stripe: "#rrggbb"}
 shoes: {style: ${ENUM.shoes.join("|")}, color: "#rrggbb"}
-配色要协调，上衣、下装、鞋之间保持明暗对比。
+texture: ${ENUM.texture.join("|")}（可选；默认 fine）
+shade: ${ENUM.shade.join("|")}（可选；烘焙光影强度，默认 rich=立体；不要强制 none）
+配色要协调，上衣、下装、鞋之间保持明暗对比。立体感靠 shade=rich，不要把皮肤画成平涂。
 用户描述：${t}`;
 }
 
@@ -40,7 +42,9 @@ top: {style: ${ENUM.top.join("|")}, color: "#rrggbb", accent: "#rrggbb", detail:
 bottom: {style: ${ENUM.bottom.join("|")}, color: "#rrggbb", accent: "#rrggbb"} (accent is belt or skirt trim)
 socks: {style: ${ENUM.socks.join("|")}, color: "#rrggbb", stripe: "#rrggbb"}
 shoes: {style: ${ENUM.shoes.join("|")}, color: "#rrggbb"}
-Keep colors coordinated with contrast between top, bottom, and shoes.
+texture: ${ENUM.texture.join("|")} (optional; default fine)
+shade: ${ENUM.shade.join("|")} (optional baked lighting; default rich for depth; do not force none)
+Keep colors coordinated with contrast between top, bottom, and shoes. Prefer shade=rich so the skin is not flat.
 ${n ? `User notes: ${n}` : "No extra user notes."}`;
 }
 

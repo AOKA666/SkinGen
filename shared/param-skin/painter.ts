@@ -5,6 +5,10 @@ export const SIDES = ["front", "back", "right", "left"] as const;
 
 export type Painter = {
   buf: Uint8ClampedArray;
+  lock: Uint8Array;
+  P: Parts;
+  lockOn: boolean;
+  skinRgb?: [number, number, number];
   px: (k: string, f: string, x: number, y: number, col: string, nz: number) => void;
   rect: (k: string, f: string, x: number, y: number, w: number, h: number, col: string, nz: number) => void;
   fill: (k: string, f: string, col: string, nz: number) => void;
@@ -23,6 +27,18 @@ export type Painter = {
 /** Face-local coordinates: x runs left to right and y top to bottom, as seen from outside the box. */
 export function Painter(P: Parts, seed: number, amp: number): Painter {
   const buf = new Uint8ClampedArray(16384);
+  const lock = new Uint8Array(4096);
+  const api: Painter = {
+    buf,
+    lock,
+    P,
+    lockOn: false,
+    px: () => {},
+    rect: () => {},
+    fill: () => {},
+    pat: () => {},
+    dims: () => [0, 0],
+  };
   const dims = (k: string, f: string): [number, number] => {
     const r = rect(P[k as keyof Parts], f);
     return [r[2], r[3]];
@@ -40,6 +56,7 @@ export function Painter(P: Parts, seed: number, amp: number): Painter {
     buf[i + 1] = c[1];
     buf[i + 2] = c[2];
     buf[i + 3] = 255;
+    if (api.lockOn) lock[i >> 2] = 1;
   }
   function fillRect(k: string, f: string, x: number, y: number, w: number, h: number, col: string, nz: number) {
     const d = dims(k, f);
@@ -63,7 +80,12 @@ export function Painter(P: Parts, seed: number, amp: number): Painter {
       }),
     );
   }
-  return { buf, px, rect: fillRect, fill, pat, dims };
+  api.px = px;
+  api.rect = fillRect;
+  api.fill = fill;
+  api.pat = pat;
+  api.dims = dims;
+  return api;
 }
 
 /** Hair coverage in rows from the top: f = front, b = back, s = side (index 0 = back edge, 7 = front edge). */
@@ -162,10 +184,15 @@ function hat(p: Painter, S: SkinSpec) {
 
 export function paintHead(p: Painter, S: SkinSpec) {
   FACES.forEach((f) => p.fill("head", f, S.skin, 0.6));
+  /* Facial features keep their own pixels; the lighting pass skips them. */
+  p.lockOn = true;
   eyes(p, S);
   mouth(p, S);
+  p.lockOn = false;
   hair(p, S);
+  p.lockOn = true;
   glasses(p, S);
+  p.lockOn = false;
   hat(p, S);
 }
 

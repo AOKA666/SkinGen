@@ -34,3 +34,4 @@ export {
   type SkinSpec,
 } from "./spec";
 export { buildPrompt, buildImagePrompt, extractJsonObject, IMAGE_PARAM_PROMPT, textOf } from "./prompt";
+export { apply as applyLighting, tone as lightingTone, SHADE_STRENGTH } from "./lighting";
