@@ -31,9 +31,8 @@ export default function ContactPage() {
         <div className="prose">
           <h2>Email and form</h2>
           <p>
-            The planned contacts are support@[DOMAIN] and privacy@[DOMAIN] 【PENDING CONFIRMATION】. These placeholders are
-            not confirmed live mailboxes. A contact form backend is 【PENDING CONFIRMATION】. Chat or forum links are not an
-            acceptable contact method for this site.
+            The public contact address is hello@skingenerator.site. The form below stores your note so we can follow up.
+            Chat or forum links are not an acceptable contact method for this site.
           </p>
           <form className="form" onSubmit={onSubmit}>
             <label>
@@ -47,8 +46,8 @@ export default function ContactPage() {
             </button>
             {status === "ok" && (
               <p className="callout callout-ok">
-                Your note was stored. Planned mailboxes are still 【PENDING CONFIRMATION】, so this is not a confirmed live
-                reply path.
+                Your note was stored. We will follow up at the email you provided when we can. Public contact remains
+                hello@skingenerator.site.
               </p>
             )}
             {status === "err" && <p className="callout callout-error">{err}</p>}
@@ -60,8 +59,8 @@ export default function ContactPage() {
           </p>
           <h2>Waitlist for paid plans</h2>
           <p>
-            Paid plans are not currently offered. 【PENDING CONFIRMATION】. If you want to be notified if a paid option
-            opens, leave a message below. This is not a purchase, not a checkout, and not a subscription.
+            Paid plans are not currently offered. If you want to be notified if a paid option opens, leave a message
+            below. This is not a purchase, not a checkout, and not a subscription.
           </p>
           <p>
             <Link className="btn" to="/">

@@ -117,7 +117,7 @@ export default function Home() {
     if (genMode === "image") {
       const file = getWorkbenchState().selectedFile;
       if (!file) {
-        setErrorText("Choose a supported image before you generate. If the file is too large or is not a PNG, JPEG, or WebP, try another image. The exact format list and size cap are 【PENDING CONFIRMATION】.");
+        setErrorText("Choose a supported image before you generate. Supported formats are PNG, JPEG, and WebP, up to 8 MB.");
         setPhase("invalid");
         return;
       }
@@ -140,13 +140,13 @@ export default function Home() {
     const cap = entitlement?.max_upload_bytes ?? 8388608;
     if (!ok) {
       patchWorkbench({ selectedFile: null });
-      setErrorText("Choose a supported image before you generate. If the file is too large or is not a PNG, JPEG, or WebP, try another image. The exact format list and size cap are 【PENDING CONFIRMATION】.");
+      setErrorText("Choose a supported image before you generate. Supported formats are PNG, JPEG, and WebP, up to 8 MB.");
       setPhase("invalid");
       return;
     }
     if (file.size > cap) {
       patchWorkbench({ selectedFile: null });
-      setErrorText("This file is larger than the current upload cap. The exact size cap is 【PENDING CONFIRMATION】.");
+      setErrorText("This file is larger than the current upload cap of 8 MB. Choose a smaller PNG, JPEG, or WebP.");
       setPhase("invalid");
       return;
     }
@@ -551,7 +551,7 @@ function renderBanner(
       <div className="callout callout-error">
         <p>
           {errorText ||
-            "Choose a supported image before you generate. If the file is too large or is not a PNG, JPEG, or WebP, try another image. The exact format list and size cap are 【PENDING CONFIRMATION】."}
+            "Choose a supported image before you generate. Supported formats are PNG, JPEG, and WebP, up to 8 MB."}
         </p>
         <div className="btn-row">
           <button type="button" className="btn btn-primary" onClick={() => actions.setPhase("empty")}>

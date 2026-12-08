@@ -12,8 +12,7 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
         </p>
         <p className="fold-note">
           One generation is a starting skin, not a look-alike guarantee. Use a photo or drawing you have the right to
-          use — not a celebrity photo or a copyrighted character used as a demo. Suggested maximum size is 8 MB
-          【PENDING CONFIRMATION】.
+          use — not a celebrity photo or a copyrighted character used as a demo. Upload PNG, JPEG, or WebP up to 8 MB.
         </p>
       </div>
       <section className="band" id="remix">
@@ -139,9 +138,8 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
             <h2>What this tool does not do</h2>
             <p>
               It does not promise that one generation will look just like your photo. It does not provide in-account
-              export history as a live feature. It does not offer paid plans at this time. 【PENDING CONFIRMATION】. It is
-              a web tool for desktop and mobile browsers; it is not a native iOS or Android app, and it does not promise
-              HD 128×128 or 256 skins.
+              export history as a live feature. It does not offer paid plans at this time. It is a web tool for desktop
+              and mobile browsers; it is not a native iOS or Android app, and it does not promise HD 128×128 or 256 skins.
             </p>
           </article>
         </div>
@@ -149,9 +147,9 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
       <section className="band band-alt" id="free-path">
         <div className="wrap">
           <p>
-            You can use the core path as a guest. Under the current draft, that includes 3 successful generations per
-            calendar month. 【PENDING CONFIRMATION】. Preview, editing, import, and re-download of a skin you already made
-            do not use a generation. Paid plans are not currently offered.
+            You can use the core path as a guest. Guests currently get 3 successful generations per calendar month.
+            Preview, editing, import, and re-download of a skin you already made do not use a generation. Paid plans are
+            not currently offered.
           </p>
         </div>
       </section>

@@ -482,7 +482,7 @@ export async function designSpecFromImage(
 ): Promise<{ spec: SkinSpec; model_id: string; usage?: ImageUsage }> {
   const kind = sniffImage(image);
   if (kind === "unknown") {
-    throw new Error("Choose a PNG, JPEG, or WebP image. The exact format list is pending confirmation.");
+    throw new Error("Choose a PNG, JPEG, or WebP image up to 8 MB.");
   }
   const mime = kind === "jpeg" ? "image/jpeg" : kind === "webp" ? "image/webp" : "image/png";
   const dataUrl = `data:${mime};base64,${toBase64(image)}`;

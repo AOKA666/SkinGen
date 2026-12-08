@@ -53,8 +53,7 @@ export function Footer() {
     <footer className="footer">
       <div className="wrap">
         <p>
-          Operated by [LEGAL_ENTITY] 【PENDING CONFIRMATION】. Contact: support@[DOMAIN] / privacy@[DOMAIN]
-          【PENDING CONFIRMATION】.
+          Public contact: hello@skingenerator.site.
         </p>
         <div className="footer-links">
           <Link to="/privacy">Privacy</Link>

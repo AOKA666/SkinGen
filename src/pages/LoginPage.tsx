@@ -46,8 +46,8 @@ export default function LoginPage() {
         <div className="prose">
           <p>
             Logging in is optional. You can generate, preview, edit, and download a clean PNG without an account. Optional
-            account features, including any later cloud saving, are 【PENDING CONFIRMATION】 and are not required for the
-            core path.
+            Google sign-in is available. Cloud saving and in-account history are not live features and are not required for
+            the core path.
           </p>
           <p>Logging in is optional. You can generate and download without an account.</p>
           {signedIn ? (

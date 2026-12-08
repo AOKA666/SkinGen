@@ -131,7 +131,7 @@ const pages = [
     path: "/privacy",
     file: "privacy/index.html",
     title: "Privacy Policy | SkinGen",
-    description: "How SkinGen handles uploads, cookies, and generated skin files. This policy is a draft. Operator identity remains pending confirmation.",
+    description: "How SkinGen handles uploads, cookies, and generated skin files. Public contact: hello@skingenerator.site.",
     indexableLater: true,
     body: loadBody("privacy.html"),
   },
@@ -213,7 +213,7 @@ const pages = [
 const FOOTER = `
 <footer class="footer">
   <div class="wrap">
-    <p>Operated by [LEGAL_ENTITY] 【PENDING CONFIRMATION】. Public contact: hello@skingenerator.site.</p>
+    <p>Public contact: hello@skingenerator.site.</p>
     <div class="footer-links">
       <a href="/privacy">Privacy</a>
       <a href="/terms">Terms</a>

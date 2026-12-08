@@ -307,7 +307,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
     const kind = sniffImage(image);
     if (kind === "unknown") {
       return withCookies(
-        apiError(400, "unsupported_media", "Choose a PNG, JPEG, or WebP image. The exact format list is pending confirmation."),
+        apiError(400, "unsupported_media", "Choose a PNG, JPEG, or WebP image up to 8 MB."),
         guest.setCookie,
       );
     }
