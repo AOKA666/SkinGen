@@ -108,7 +108,7 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
           <article className="support-card tint-sage">
             <h2>Upload your image</h2>
             <p>
-              Upload a photo or drawing to start. This page is a minecraft ai skin generator from image, not a gallery and
+              Upload a photo or drawing to start. SkinGen is a Minecraft AI skin generator from image, not a gallery and
               not a launcher. Do not upload images you do not have the right to use.
             </p>
           </article>

@@ -52,7 +52,7 @@ export default function EditorPage() {
         <div className="prose">
           <p>
             Import a 64×64 skin PNG, preview it in 3D, edit pixels, then download a clean file. Importing and editing do
-            not use a generation. This page is not a public gallery.
+            not use a generation. SkinGen is not a public gallery.
           </p>
         </div>
         <div className="btn-row" style={{ margin: "12px 0 20px" }}>
