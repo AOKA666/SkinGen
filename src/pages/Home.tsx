@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Footer, Nav, Skip } from "../components/Layout";
 import { PixelEditor, exportEditorPng, importEditorPng } from "../components/PixelEditor";
 import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
-import { getSession, jobRawUrl, requestExport, type Entitlement } from "../lib/api";
+import { getSession, requestExport, type Entitlement } from "../lib/api";
 import {
   getWorkbenchState,
   patchWorkbench,
@@ -195,26 +195,6 @@ export default function Home() {
     }
   };
 
-  const canDownloadRaw = Boolean(job?.raw_asset_url && job.job_id);
-  const downloadRaw = async () => {
-    if (!job?.job_id || !job.raw_asset_url) return;
-    try {
-      const file = await fetch(jobRawUrl(job.job_id), { credentials: "same-origin" });
-      if (!file.ok) throw new Error("The model output is not available.");
-      const blob = await file.blob();
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      const ct = file.headers.get("content-type") || "";
-      a.download = ct.includes("json") ? "skingen-params.json" : "skingen-model-output.png";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(a.href);
-    } catch (err) {
-      setErrorText(err instanceof Error ? err.message : "The model output is not available.");
-    }
-  };
-
   const onImport = async (file: File) => {
     const looksLikeSkin = await isStandardSkinPng(file);
     if (!looksLikeSkin) {
@@ -266,7 +246,6 @@ export default function Home() {
                 onGenerate,
                 setPhase,
                 onImport: () => importRef.current?.click(),
-                onDownloadRaw: canDownloadRaw ? () => void downloadRaw() : undefined,
               })}
             </div>
           )}
@@ -281,10 +260,6 @@ export default function Home() {
           <div className={`wrap workbench${leftStep === "edit" ? " is-edit" : " is-generate"}`}>
             <div className="bench-header">
               <div className="bench-header-main">
-                <div className="sticker-row">
-                  <span className="sticker sticker-peach">No account required</span>
-                  <span className="sticker sticker-sage">64×64 PNG</span>
-                </div>
                 <h1>
                   <span className="h1-brand">SkinGen</span> — Minecraft AI <span className="h1-accent">skin generator</span> from
                   image
@@ -526,6 +501,7 @@ export default function Home() {
                       variant="stage"
                       angle={previewAngle}
                       autoRotate={spinning}
+                      walking
                       onUserPause={() => setSpinning(false)}
                     />
                   ) : phase === "generating" ? (
@@ -596,11 +572,6 @@ export default function Home() {
                     >
                       Download PNG
                     </button>
-                    {canDownloadRaw && (
-                      <button type="button" className="btn" onClick={() => void downloadRaw()}>
-                        Download raw output
-                      </button>
-                    )}
                   </span>
                 </div>
               </div>
@@ -640,7 +611,6 @@ function renderBanner(
     onGenerate: () => void;
     setPhase: (p: Phase) => void;
     onImport: () => void;
-    onDownloadRaw?: () => void;
   },
 ) {
   if (phase === "failure") {
@@ -657,11 +627,6 @@ function renderBanner(
           <button type="button" className="btn" onClick={actions.onImport}>
             Import a skin PNG
           </button>
-          {actions.onDownloadRaw && (
-            <button type="button" className="btn" onClick={actions.onDownloadRaw}>
-              Download raw output
-            </button>
-          )}
           <Link className="btn" to="/contact">
             Contact
           </Link>

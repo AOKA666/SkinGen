@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
-import { SkinViewer } from "skinview3d";
+import { useEffect, useRef, useState } from "react";
+import { SkinViewer, WalkingAnimation } from "skinview3d";
 
 export type PreviewAngle = "front" | "back" | "arms";
 
@@ -27,6 +27,7 @@ export function SkinPreview3D({
   autoRotate = true,
   onUserPause,
   variant = "card",
+  walking = false,
 }: {
   skinUrl: string;
   model: "classic" | "slim";
@@ -34,6 +35,12 @@ export function SkinPreview3D({
   autoRotate?: boolean;
   onUserPause?: () => void;
   variant?: "card" | "stage";
+  /**
+   * Play skinview3d's WalkingAnimation (limb swing) on the character.
+   * Independent of autoRotate, which orbits playerWrapper. Skipped when the
+   * user prefers reduced motion.
+   */
+  walking?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewerRef = useRef<SkinViewer | null>(null);
@@ -41,6 +48,19 @@ export function SkinPreview3D({
   onUserPauseRef.current = onUserPause;
   const autoRotateRef = useRef(autoRotate);
   autoRotateRef.current = autoRotate;
+  const [reducedMotion, setReducedMotion] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      : false,
+  );
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onChange = () => setReducedMotion(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  const walkActive = walking && !reducedMotion;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -110,6 +130,17 @@ export function SkinPreview3D({
     if (!viewer || viewer.disposed) return;
     viewer.autoRotate = autoRotate;
   }, [autoRotate]);
+
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    if (!viewer || viewer.disposed) return;
+    const current = viewer.animation;
+    if (walkActive) {
+      if (!(current instanceof WalkingAnimation)) viewer.animation = new WalkingAnimation();
+    } else if (current instanceof WalkingAnimation) {
+      viewer.animation = null;
+    }
+  }, [walkActive, skinUrl, model, variant]);
 
   useEffect(() => {
     if (angle === undefined) return;

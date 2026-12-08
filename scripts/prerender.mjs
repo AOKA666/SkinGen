@@ -36,10 +36,6 @@ const homeBody = `
     <div class="wrap workbench is-generate">
       <div class="bench-header">
         <div class="bench-header-main">
-          <div class="sticker-row">
-            <span class="sticker sticker-peach">No account required</span>
-            <span class="sticker sticker-sage">64×64 PNG</span>
-          </div>
           <h1><span class="h1-brand">SkinGen</span> — Minecraft AI <span class="h1-accent">skin generator</span> from image</h1>
           <p class="subhead">Upload a photo or drawing you have the right to use, or switch to describe a character.</p>
         </div>
