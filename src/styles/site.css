@@ -507,6 +507,65 @@ h3, .h3 { font-size: 18px; margin: 0 0 8px; font-weight: 600; }
   width: 100%;
   margin-top: 4px;
 }
+/* Two-pack pricing (emerald_20 / emerald_100): gem icon + count numeral */
+.pricing-grid.pricing-grid-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 720px;
+  margin-left: auto;
+  margin-right: auto;
+  gap: 20px;
+}
+.pricing-grid-two .price-card {
+  align-items: center;
+  text-align: center;
+  padding: 48px 22px 24px;
+}
+.price-tier {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  align-self: flex-start;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.price-gems {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin: 6px 0 4px;
+}
+.gem-count {
+  font-size: 64px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.gem-icon-wrap { display: inline-flex; }
+.gem-icon {
+  display: block;
+  width: 44px;
+  height: 66px;
+  filter: drop-shadow(0 2px 0 rgba(3, 49, 27, 0.18));
+}
+.pricing-grid-two .price-amount {
+  font-size: 30px;
+  margin: 2px 0 6px;
+}
+.pricing-grid-two .price-card .btn {
+  max-width: 220px;
+}
+@media (max-width: 600px) {
+  .pricing-grid.pricing-grid-two { grid-template-columns: 1fr; max-width: 360px; }
+  .gem-count { font-size: 56px; }
+}
+
 .pricing-cta-note, .pricing-mor-note {
   color: var(--text-muted);
 }

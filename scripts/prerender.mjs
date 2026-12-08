@@ -162,8 +162,8 @@ const pages = [
   {
     path: "/pricing",
     file: "pricing/index.html",
-    title: "Pricing — Emerald Packs | SkinGen",
-    description: "Prepaid Emeralds for SkinGen AI generations. $1 = 1 Emerald. Packs from $5 to $50. Purchases opening soon.",
+    title: "Pricing — Gem Credit Packs | SkinGen",
+    description: "Prepaid gem credits for SkinGen AI generations. Two packs: 20 credits for $5, 100 credits for $15. Purchases opening soon.",
     indexableLater: false,
     body: loadBody("pricing.html"),
   },
