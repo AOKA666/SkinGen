@@ -34,6 +34,7 @@ export function Nav({ current }: { current?: string }) {
         <div className="nav-links">
           <NavLink to="/how-to-apply">How to apply</NavLink>
           <NavLink to="/faq">FAQ</NavLink>
+          <NavLink to="/pricing">Pricing</NavLink>
           <NavLink to="/contact">Contact</NavLink>
           {signedIn ? (
             <AccountMenu userLabel={userLabel} onSignedOut={() => setSignedIn(false)} />
@@ -61,6 +62,7 @@ export function Footer() {
           <Link to="/cookies">Cookies</Link>
           <Link to="/acceptable-use">Acceptable use</Link>
           <Link to="/refund">Refund</Link>
+          <Link to="/pricing">Pricing</Link>
           <Link to="/contact">Contact</Link>
           <Link to="/about">About</Link>
         </div>

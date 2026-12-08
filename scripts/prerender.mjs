@@ -162,8 +162,8 @@ const pages = [
   {
     path: "/pricing",
     file: "pricing/index.html",
-    title: "Pricing Is Not Available | SkinGen",
-    description: "Paid plans are not currently offered. You can still use the free guest generator on the homepage.",
+    title: "Pricing — Emerald Packs | SkinGen",
+    description: "Prepaid Emeralds for SkinGen AI generations. $1 = 1 Emerald. Packs from $5 to $50. Purchases opening soon.",
     indexableLater: false,
     body: loadBody("pricing.html"),
   },
