@@ -1,13 +1,12 @@
 /**
  * Public route table.
  *
- * Preview / unbound environments are sitewide noindex, nofollow
- * (meta + X-Robots-Tag). Canonical and og:url are omitted because
- * the official domain is unconfirmed — do not invent a domain.
+ * Preview / unbound environments (empty SITE_URL) are sitewide noindex,
+ * nofollow (meta + X-Robots-Tag). Canonical and og:url are omitted until
+ * SITE_URL is a confirmed official origin.
  *
- * Later, only after a confirmed official domain, the marketing pages
- * listed in CANDIDATE_INDEXABLE_AFTER_DOMAIN may become index,follow.
- * This preview keeps them noindex.
+ * When SITE_URL is set to the official domain, marketing pages listed in
+ * CANDIDATE_INDEXABLE_AFTER_DOMAIN may become index,follow.
  *
  * /editor index/canonical is [待确认] — treat conservatively
  * (noindex, no invented canonical).

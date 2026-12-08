@@ -2,11 +2,11 @@
  * After Vite build, write a foldered HTML file for each route with title,
  * description, robots, and a prerendered first-packet body (H1 + prose).
  *
- * Canonical / og:url are omitted unless a confirmed official SITE_URL is set.
- * This preview keeps SITE_URL empty and stays sitewide noindex, nofollow.
+ * Canonical / og:url are emitted only when SITE_URL / VITE_SITE_URL is a
+ * confirmed production origin. Preview / empty SITE_URL stays sitewide
+ * noindex, nofollow and must not invent canonicals.
  *
- * Later, only after a confirmed official domain, marketing pages listed in
- * CANDIDATE_INDEXABLE_AFTER_DOMAIN may become index,follow. Not in this build.
+ * When SITE_URL is confirmed, pages with indexableLater become index,follow.
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -123,7 +123,7 @@ const pages = [
     file: "contact/index.html",
     title: "Contact | SkinGen",
     description:
-      "Contact SkinGen for support, a complaint, or a waitlist note. Planned addresses are support@[DOMAIN] and privacy@[DOMAIN] 【PENDING CONFIRMATION】.",
+      "Contact SkinGen at hello@skingenerator.site for support, a complaint, or a waitlist note.",
     indexableLater: true,
     body: loadBody("contact.html"),
   },
@@ -131,7 +131,7 @@ const pages = [
     path: "/privacy",
     file: "privacy/index.html",
     title: "Privacy Policy | SkinGen",
-    description: "How SkinGen plans to handle uploads, cookies, and generated skin files. This policy is a draft. Operator and domain remain pending confirmation.",
+    description: "How SkinGen handles uploads, cookies, and generated skin files. This policy is a draft. Operator identity remains pending confirmation.",
     indexableLater: true,
     body: loadBody("privacy.html"),
   },
@@ -213,7 +213,7 @@ const pages = [
 const FOOTER = `
 <footer class="footer">
   <div class="wrap">
-    <p>Operated by [LEGAL_ENTITY] 【PENDING CONFIRMATION】. Contact: support@[DOMAIN] / privacy@[DOMAIN] 【PENDING CONFIRMATION】.</p>
+    <p>Operated by [LEGAL_ENTITY] 【PENDING CONFIRMATION】. Public contact: hello@skingenerator.site.</p>
     <div class="footer-links">
       <a href="/privacy">Privacy</a>
       <a href="/terms">Terms</a>
@@ -246,11 +246,15 @@ for (const page of pages) {
   let html = shell;
   html = upsertTitle(html, page.title);
   html = upsertMeta(html, "name", "description", page.description);
-  const robots = "noindex, nofollow";
+  const robots = confirmed && page.indexableLater ? "index, follow" : "noindex, nofollow";
   html = upsertMeta(html, "name", "robots", robots);
-  // Never emit canonical or og:url without a confirmed official domain.
+  // Emit canonical / og:url only with a confirmed official SITE_URL.
   html = html.replace(/<link[^>]*rel=["']canonical["'][^>]*>/gi, "");
   html = html.replace(/<meta[^>]*property=["']og:url["'][^>]*>/gi, "");
+  if (confirmed && page.indexableLater) {
+    const canon = page.path === "/" ? `${siteUrl}/` : `${siteUrl}${page.path}`;
+    html = html.replace("</head>", `  <link rel="canonical" href="${canon}" />\n  <meta property="og:url" content="${canon}" />\n  </head>`);
+  }
 
   const prerender = `\n    <div id="prerender">${page.body}\n${FOOTER}</div>\n`;
   if (html.includes('<div id="root"></div>')) {
@@ -264,7 +268,7 @@ for (const page of pages) {
   const out = join(dist, page.file);
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, html);
-  console.log("prerendered", page.path, "->", page.file, forceNoindex ? "noindex" : "");
+  console.log("prerendered", page.path, "->", page.file, robots);
 }
 
 console.log("prerender done. confirmed domain:", confirmed);

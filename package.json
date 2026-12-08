@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build && node scripts/prerender.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
     "preview": "vite preview --port 4173",
-    "dev:worker": "npm run build && wrangler d1 migrations apply skingen-preview --local && wrangler dev --port 8787"
+    "dev:worker": "npm run build && wrangler d1 migrations apply skingen-preview --local && wrangler dev --port 8787",
+    "build:production": "SITE_URL=https://skingenerator.site VITE_SITE_URL=https://skingenerator.site tsc --noEmit && SITE_URL=https://skingenerator.site VITE_SITE_URL=https://skingenerator.site vite build && SITE_URL=https://skingenerator.site VITE_SITE_URL=https://skingenerator.site node scripts/prerender.mjs"
   },
   "dependencies": {
     "@jsquash/jpeg": "^1.6.0",

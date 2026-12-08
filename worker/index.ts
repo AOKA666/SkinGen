@@ -1,4 +1,10 @@
-import { isKnownPage, LEGAL_ALIASES_308, normalizePath } from "../shared/routes";
+import { ALWAYS_NOINDEX_EVEN_LATER, CANDIDATE_INDEXABLE_AFTER_DOMAIN, isKnownPage, LEGAL_ALIASES_308, normalizePath } from "../shared/routes";
+import {
+  absoluteUrl,
+  confirmedProductionOrigin,
+  hostnameFromRequest,
+  isOfficialPublicHost,
+} from "../shared/site-origin";
 import { handleApi } from "./api";
 import { isPreview, type Env } from "./types";
 import { bindJpegDecWasm } from "./jpeg-decode";
@@ -15,42 +21,81 @@ const SECURITY_HEADERS: Record<string, string> = {
   "x-frame-options": "SAMEORIGIN",
 };
 
+function productionOrigin(env: Env): string | null {
+  return confirmedProductionOrigin(env.SITE_URL);
+}
+
+function htmlShouldNoindex(env: Env, path: string, status: number, host: string): boolean {
+  if (status === 404 || path === "/404") return true;
+  if ((ALWAYS_NOINDEX_EVEN_LATER as readonly string[]).includes(path)) return true;
+  if (path === "/editor") return true;
+  if (!productionOrigin(env)) return true;
+  // Even when SITE_URL is set, non-official hosts (including *.workers.dev) stay noindex.
+  if (!isOfficialPublicHost(host)) return true;
+  return !(CANDIDATE_INDEXABLE_AFTER_DOMAIN as readonly string[]).includes(path);
+}
+
 function applyCommonHeaders(res: Response, env: Env, noindex: boolean): Response {
   const headers = new Headers(res.headers);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
     if (!headers.has(k)) headers.set(k, v);
   }
-  // Preview / unbound: sitewide noindex, nofollow. Do not invent a canonical.
   if (noindex || isPreview(env)) {
     headers.set("x-robots-tag", "noindex, nofollow");
   }
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 
-function robotsTxt(): Response {
-  // Preview: disallow crawling. Do not advertise a sitemap.
-  const body = ["User-agent: *", "Disallow: /", ""].join("\n");
+function robotsTxt(env: Env): Response {
+  const origin = productionOrigin(env);
+  if (!origin) {
+    const body = ["User-agent: *", "Disallow: /", ""].join("\n");
+    return new Response(body, {
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "no-store",
+        "x-robots-tag": "noindex, nofollow",
+      },
+    });
+  }
+  const body = [
+    "User-agent: *",
+    "Allow: /",
+    "Disallow: /login",
+    "Disallow: /account",
+    "Disallow: /pricing",
+    "Disallow: /refund",
+    "Disallow: /editor",
+    `Sitemap: ${origin}/sitemap.xml`,
+    "",
+  ].join("\n");
   return new Response(body, {
     headers: {
       "content-type": "text/plain; charset=utf-8",
-      "cache-control": "no-store",
-      "x-robots-tag": "noindex, nofollow",
+      "cache-control": "public, max-age=300",
     },
   });
 }
 
-function sitemapXml(): Response {
-  // Implemented but not advertised in robots.txt while the official domain is unconfirmed.
+function sitemapXml(env: Env): Response {
+  const origin = productionOrigin(env);
+  const urls = origin
+    ? (CANDIDATE_INDEXABLE_AFTER_DOMAIN as readonly string[])
+        .map((path) => `  <url><loc>${absoluteUrl(origin, path)}</loc></url>`)
+        .join("\n")
+    : "";
+  const comment = origin
+    ? ""
+    : "  <!-- Preview environment: this sitemap is not advertised to crawlers. -->\n";
+  const inner = urls ? `\n${urls}\n` : `\n${comment}`;
   const body = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <!-- Preview environment: this sitemap is not advertised to crawlers. Official domain is unconfirmed. -->
-</urlset>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${inner}</urlset>
 `;
   return new Response(body, {
     headers: {
       "content-type": "application/xml; charset=utf-8",
-      "cache-control": "no-store",
-      "x-robots-tag": "noindex, nofollow",
+      "cache-control": origin ? "public, max-age=300" : "no-store",
+      ...(origin ? {} : { "x-robots-tag": "noindex, nofollow" }),
     },
   });
 }
@@ -67,7 +112,6 @@ async function pageAsset(env: Env, request: Request, pathname: string, status = 
   const file = pathname === "/" ? "/index.html" : `${pathname}/index.html`;
   const res = await asset(env, request, file, status);
   if (res.status === 404 && pathname !== "/") {
-    // Fall back to the SPA shell only if the prerendered file is missing.
     const index = await asset(env, request, "/index.html", status);
     return index;
   }
@@ -78,12 +122,12 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const path = normalizePath(url.pathname);
+    const host = hostnameFromRequest(request);
 
     if (request.method === "OPTIONS") {
       return applyCommonHeaders(new Response(null, { status: 204 }), env, true);
     }
 
-    // Legal aliases: HTTP 308 to canonical routes (not a second body, not client-only).
     const alias = LEGAL_ALIASES_308[path] || LEGAL_ALIASES_308[url.pathname];
     if (alias) {
       const loc = new URL(alias, url.origin);
@@ -92,10 +136,12 @@ export default {
     }
 
     if (path === "/robots.txt") {
-      return applyCommonHeaders(robotsTxt(), env, true);
+      const preview = isPreview(env);
+      return applyCommonHeaders(robotsTxt(env), env, preview);
     }
     if (path === "/sitemap.xml") {
-      return applyCommonHeaders(sitemapXml(), env, true);
+      const preview = isPreview(env);
+      return applyCommonHeaders(sitemapXml(env), env, preview);
     }
 
     if (path.startsWith("/api/")) {
@@ -115,7 +161,6 @@ export default {
       }
     }
 
-    // Static hashed assets, fonts, images.
     if (
       path.startsWith("/assets/") ||
       path.startsWith("/assets") ||
@@ -131,12 +176,12 @@ export default {
 
     if (isKnownPage(path)) {
       const res = await pageAsset(env, request, path, 200);
-      return applyCommonHeaders(res, env, true);
+      const noindex = htmlShouldNoindex(env, path, 200, host);
+      return applyCommonHeaders(res, env, noindex);
     }
 
     const notFound = await pageAsset(env, request, "/404", 404);
     if (notFound.status === 404 || notFound.ok === false) {
-      // If /404/index.html exists it may come back 200 from ASSETS; force 404 status.
       const forced = await asset(env, request, "/404/index.html", 404);
       if (forced.status !== 404 && forced.body) {
         return applyCommonHeaders(new Response(forced.body, { status: 404, headers: forced.headers }), env, true);
