@@ -220,6 +220,7 @@ const FOOTER = `
       <a href="/cookies">Cookies</a>
       <a href="/acceptable-use">Acceptable use</a>
       <a href="/refund">Refund</a>
+      <a href="/pricing">Pricing</a>
       <a href="/contact">Contact</a>
       <a href="/about">About</a>
     </div>
