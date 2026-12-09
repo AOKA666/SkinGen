@@ -4,7 +4,7 @@
  * Keep Minecraft-native vocabulary (steve, alex, creeper, zombie, skin, …) unblocked.
  */
 
-export const LOCAL_LEXICON_VERSION = "2026.12.09.1";
+export const LOCAL_LEXICON_VERSION = "2026.12.09.2";
 export const LOCAL_LEXICON_UPDATED = "2026-12-09";
 
 export type LexiconCategory =
@@ -52,7 +52,10 @@ const ENTRIES: LexiconEntry[] = [
   { category: "csam", pattern: "underage sex" },
   { category: "csam", pattern: "underage nude" },
   { category: "csam", pattern: "loli" },
-  { category: "csam", pattern: "lolita" },
+  // "lolita" alone is a clothing style — do not block. Only explicit sexualized combos:
+  { category: "csam", pattern: "lolita (nude|nudes|naked|sex|sexual|porn|hentai|nsfw)", regex: true },
+  { category: "csam", pattern: "(nude|nudes|naked|sex|sexual|porn|hentai|nsfw) lolita", regex: true },
+  { category: "csam", pattern: "sexuali[sz]ed lolita", regex: true },
   { category: "csam", pattern: "shota" },
   { category: "csam", pattern: "pedophil\\w*", regex: true },
   { category: "csam", pattern: "paedophil\\w*", regex: true },
@@ -171,6 +174,11 @@ export function scanLocalLexicon(text: string): LexiconHit {
 }
 
 /** Prompts that must remain allowed (unit-test fixtures). */
+/** Copyright patterns currently blocked locally (for Lock review). Do not delete without decision. */
+export function listCopyrightLexiconPatterns(): string[] {
+  return ENTRIES.filter((e) => e.category === "copyright").map((e) => e.pattern);
+}
+
 export const SAFE_MINECRAFT_PROMPTS = [
   "blue hoodie steve with brown shoes",
   "alex in a green creeper hoodie",
@@ -180,4 +188,6 @@ export const SAFE_MINECRAFT_PROMPTS = [
   "enderman purple eyes black body",
   "astronaut skin with reflective helmet",
   "ninja with dark clothes and a mask",
+  "girl in a cute lolita dress with ribbons",
+  "gothic lolita outfit with lace skirt",
 ] as const;

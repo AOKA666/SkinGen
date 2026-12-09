@@ -36,7 +36,10 @@
             "invalid_oauth_state",
             "internal_error",
             "content_blocked",
-            "content_review"
+            "content_review",
+            "auth_required",
+            "payments_not_configured",
+            "checkout_unavailable"
           ]
         },
         "message": {

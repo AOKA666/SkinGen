@@ -104,7 +104,8 @@ function session(current: Job | null, ent: Entitlement = entitlement()): Session
   return {
     ok: true,
     backend: "live",
-    payments: { status: "closed" },
+    payments: { status: "closed", provider: null, mode: null },
+    emerald_balance: null,
     subject: {
       subject_type: "guest",
       subject_id: "test-subject",

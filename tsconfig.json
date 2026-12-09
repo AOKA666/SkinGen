@@ -2,7 +2,11 @@
   "compilerOptions": {
     "target": "ES2022",
     "useDefineForClassFields": true,
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "module": "ESNext",
     "skipLibCheck": true,
     "moduleResolution": "bundler",
@@ -18,10 +22,30 @@
     "resolveJsonModule": true,
     "baseUrl": ".",
     "paths": {
-      "@contracts/*": ["contracts/*"],
-      "@shared/*": ["shared/*"]
+      "@contracts/*": [
+        "contracts/*"
+      ],
+      "@shared/*": [
+        "shared/*"
+      ]
     }
   },
-  "include": ["src", "contracts", "shared", "scripts"],
-  "exclude": ["scripts/test-generate-live.ts", "scripts/test-stale-jobs.ts", "scripts/test-job-raw.ts", "scripts/test-complete-from-raw.ts", "scripts/test-generate-follow-through.ts", "scripts/test-relay-diagnostics.ts", "scripts/test-content-safety.ts", "scripts/test-complete-from-raw-output-gate.ts"]
+  "include": [
+    "src",
+    "contracts",
+    "shared",
+    "scripts"
+  ],
+  "exclude": [
+    "scripts/test-complete-from-raw-output-gate.ts",
+    "scripts/test-complete-from-raw.ts",
+    "scripts/test-content-safety.ts",
+    "scripts/test-front-view-and-raw-gate.ts",
+    "scripts/test-generate-follow-through.ts",
+    "scripts/test-generate-live.ts",
+    "scripts/test-job-raw.ts",
+    "scripts/test-relay-diagnostics.ts",
+    "scripts/test-stale-jobs.ts",
+    "scripts/test-waffo-payments.ts"
+  ]
 }

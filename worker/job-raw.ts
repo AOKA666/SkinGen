@@ -75,3 +75,19 @@ export async function rawAssetUrlIfPresent(
   if (await rawModelObjectExists(bucket, jobId)) return path;
   return null;
 }
+
+
+/** Whether /api/jobs/:id/raw may return the object bytes to the caller. */
+export function canServeRawModelBytes(args: {
+  key: string;
+  outputModerationVerdict: string | null | undefined;
+  jobStatus: string;
+}): boolean {
+  const isJson = args.key.endsWith(".json");
+  // Parameter JSON is not a displayable skin image — safe for debugging.
+  if (isJson) return true;
+  const verdict = typeof args.outputModerationVerdict === "string" ? args.outputModerationVerdict : "";
+  if (verdict === "block" || verdict === "failed") return false;
+  if (verdict !== "allow" && args.jobStatus !== "succeeded") return false;
+  return true;
+}

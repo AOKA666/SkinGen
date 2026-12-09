@@ -28,8 +28,15 @@ import {
 import { recoverStaleRunningGenerateJobs } from "./jobs-stale";
 import { completeGenerateFromRawIfNeeded } from "./complete-from-raw";
 import { runLiveGenerateFollowThrough } from "./generate-follow-through";
-import { findRawModelObject, rawAssetPath, rawAssetUrlIfPresent } from "./job-raw";
+import { canServeRawModelBytes, findRawModelObject, rawAssetPath, rawAssetUrlIfPresent } from "./job-raw";
 import { backendMode, isPreview, num, type Env } from "./types";
+import {
+  createEmeraldCheckoutSession,
+  handleWaffoWebhook,
+  loadEmeraldBalance,
+  parseEmeraldSku,
+  previewTestCheckoutOpen,
+} from "./payments";
 import {
   auditFieldsFromOutput,
   auditFieldsFromPre,
@@ -226,6 +233,8 @@ export async function handleApi(request: Request, env: Env, url: URL, ctx?: Work
   if (path === "/api/generate" && method === "POST") return generate(request, env, ctx);
   if (path === "/api/export" && method === "POST") return exportJob(request, env);
   if (path === "/api/contact" && method === "POST") return contact(request, env);
+  if (path === "/api/payments/checkout" && method === "POST") return paymentsCheckout(request, env);
+  if (path === "/api/payments/waffo-webhook" && method === "POST") return paymentsWaffoWebhook(request, env);
 
   const jobAsset = path.match(/^\/api\/jobs\/([^/]+)\/asset$/);
   if (jobAsset && method === "GET") return jobAssetGet(request, env, jobAsset[1]);
@@ -244,10 +253,14 @@ async function session(request: Request, env: Env): Promise<Response> {
   const ip = await ipHash(env, request);
   const now = nowIso();
   await ensureSubject(env, guest, ip, now);
-  const unlimitedGen = isUnlimitedGenSubject(env, guest);
-  const current = await loadCurrentGenerateJob(env, guest.subjectId, { ipHash: ip, unlimitedGen });
+  const current = await loadCurrentGenerateJob(env, guest.subjectId, {
+    ipHash: ip,
+    unlimitedGen: isUnlimitedGenSubject(env, guest),
+  });
   const entitlement = await loadEntitlementForSubject(env, guest);
-  return withCookies(json(sessionPayload(env, guest, entitlement, current)), guest.setCookie);
+  const emerald =
+    guest.subjectType === "user" ? await loadEmeraldBalance(env, guest.subjectId) : null;
+  return withCookies(json(sessionPayload(env, guest, entitlement, current, emerald)), guest.setCookie);
 }
 
 async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext): Promise<Response> {
@@ -594,10 +607,15 @@ async function jobStatus(request: Request, env: Env, jobId: string): Promise<Res
 async function jobRawGet(request: Request, env: Env, jobId: string): Promise<Response> {
   const guest = await resolveSubject(env, request);
   const row = await env.DB.prepare(
-    `SELECT job_id, job_type FROM jobs WHERE job_id = ? AND subject_id = ?`,
+    `SELECT job_id, job_type, job_status, output_moderation_verdict FROM jobs WHERE job_id = ? AND subject_id = ?`,
   )
     .bind(jobId, guest.subjectId)
-    .first<{ job_id: string; job_type: string }>();
+    .first<{
+      job_id: string;
+      job_type: string;
+      job_status: string;
+      output_moderation_verdict: string | null;
+    }>();
   if (!row || row.job_type !== "generate") {
     return apiError(404, "not_found", "No model output is available for this job.");
   }
@@ -607,6 +625,15 @@ async function jobRawGet(request: Request, env: Env, jobId: string): Promise<Res
     return apiError(404, "not_found", "No model output is available for this job.");
   }
   const isJson = found.key.endsWith(".json");
+  if (
+    !canServeRawModelBytes({
+      key: found.key,
+      outputModerationVerdict: row.output_moderation_verdict,
+      jobStatus: row.job_status,
+    })
+  ) {
+    return apiError(404, "not_found", "No model output is available for this job.");
+  }
   return new Response(found.bytes, {
     headers: {
       "content-type": isJson ? "application/json" : "image/png",
@@ -810,3 +837,53 @@ async function contact(request: Request, env: Env): Promise<Response> {
 
 // Satisfy unused import in typecheck if tree-shaken oddly
 void isPng;
+
+
+async function paymentsCheckout(request: Request, env: Env): Promise<Response> {
+  const guest = await resolveSubject(env, request);
+  if (guest.subjectType !== "user") {
+    return apiError(401, "auth_required", "Sign in with Google to buy Emeralds.");
+  }
+  if (!previewTestCheckoutOpen(env)) {
+    return apiError(403, "payments_closed", "Purchases are not open on this site.");
+  }
+  let skuRaw: unknown = null;
+  try {
+    const body = (await request.json()) as Record<string, unknown>;
+    skuRaw = body.sku_code ?? body.sku;
+  } catch {
+    return apiError(400, "invalid_input", "The checkout request could not be read.");
+  }
+  const sku = parseEmeraldSku(skuRaw);
+  if (!sku) {
+    return apiError(400, "invalid_input", "Choose a valid Emerald pack.");
+  }
+  const site = (env.SITE_URL || "").trim();
+  // Preview has empty SITE_URL — use the request origin.
+  const origin = site || new URL(request.url).origin;
+  const successUrl = `${origin}/pricing?checkout=success`;
+  const result = await createEmeraldCheckoutSession(env, {
+    userId: guest.subjectId,
+    buyerEmail: guest.email || null,
+    sku,
+    successUrl,
+  });
+  if (!result.ok) {
+    return apiError(result.status, result.code, result.message);
+  }
+  return json({
+    ok: true,
+    checkout_url: result.checkoutUrl,
+    session_id: result.sessionId,
+    order_id: result.orderId,
+    sku: result.sku,
+    expires_at: result.expiresAt,
+  });
+}
+
+async function paymentsWaffoWebhook(request: Request, env: Env): Promise<Response> {
+  const raw = await request.text();
+  const sig = request.headers.get("X-Waffo-Signature");
+  const result = await handleWaffoWebhook(env, raw, sig);
+  return new Response(result.body, { status: result.status });
+}

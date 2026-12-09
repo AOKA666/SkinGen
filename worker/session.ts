@@ -2,6 +2,7 @@ import { CONCURRENT_LIMIT_MESSAGE, type Entitlement, type Job, type SessionRespo
 import { STUB_LABEL } from "../contracts/types";
 import { emailMatchesPreviewUnlimitedAllowlist, sessionGenRemaining } from "./preview-unlimited";
 import { backendMode, cookieName, flag, num, type Env } from "./types";
+import { previewTestCheckoutOpen } from "./payments";
 
 export { STUB_LABEL };
 
@@ -191,12 +192,16 @@ export function sessionPayload(
   subject: SubjectCtx,
   entitlement: Entitlement,
   currentGenerate: Job | null = null,
+  emeraldBalance: number | null = null,
 ): SessionResponse {
   const signedIn = subject.subjectType === "user";
+  const testOpen = previewTestCheckoutOpen(env);
   return {
     ok: true,
     backend: backendMode(env),
-    payments: { status: "closed" },
+    payments: testOpen
+      ? { status: "test_open", provider: "waffo_pancake", mode: "test" }
+      : { status: "closed", provider: null, mode: null },
     subject: {
       subject_type: subject.subjectType,
       subject_id: subject.subjectId,
@@ -205,6 +210,7 @@ export function sessionPayload(
       email_hint: signedIn ? subject.emailHint || null : null,
     },
     entitlement,
+    emerald_balance: signedIn ? emeraldBalance : null,
     analytics: { ga4_configured: Boolean(env.GA4_MEASUREMENT_ID && env.GA4_MEASUREMENT_ID.trim()) },
     turnstile: { configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SITE_KEY.trim()) },
     current_generate: currentGenerate,

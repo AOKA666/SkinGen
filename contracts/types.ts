@@ -60,6 +60,9 @@ export const ERROR_CODES = [
   "internal_error",
   "content_blocked",
   "content_review",
+  "auth_required",
+  "payments_not_configured",
+  "checkout_unavailable",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -119,7 +122,10 @@ export interface SessionResponse {
   ok: true;
   backend: BackendMode;
   payments: {
-    status: "closed";
+    status: "closed" | "test_open";
+    /** Present when preview test checkout is configured. */
+    provider?: "waffo_pancake" | null;
+    mode?: "test" | null;
   };
   subject: {
     subject_type: SubjectType;
@@ -131,6 +137,8 @@ export interface SessionResponse {
     email_hint: string | null;
   };
   entitlement: Entitlement;
+  /** Emerald wallet for signed-in Google users; null for guests. */
+  emerald_balance: number | null;
   /**
    * Analytics / Turnstile are unset in preview unless the corresponding
    * env vars are provided. Do not invent live IDs or fire fake beacons.

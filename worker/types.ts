@@ -53,8 +53,22 @@ export interface Env {
   PREVIEW_UNLIMITED_GEN_EMAILS?: string;
   /** Waffo merchant id for Prompt Sift (secret). Never log the value. */
   WAFFO_MERCHANT_ID?: string;
-  /** Waffo RSA private key PEM for Prompt Sift signing (secret). Never log the value. */
+  /** Waffo RSA private key PEM for Prompt Sift / checkout signing (secret). Never log the value. */
   WAFFO_PRIVATE_KEY?: string;
+  /**
+   * Explicit Waffo environment binding for this Worker: "test" | "prod".
+   * Preview must use "test". Production checkout is never opened from this codebase path
+   * while PAYMENTS_CLOSED stays true on skingen.
+   */
+  WAFFO_ENV?: string;
+  /** Waffo store id (STO_…) for webhook store checks. Plain var or secret. */
+  WAFFO_STORE_ID?: string;
+  /** One-time product id for emerald_20 (PROD_…). */
+  WAFFO_PRODUCT_ID_EMERALD_20?: string;
+  /** One-time product id for emerald_100 (PROD_…). */
+  WAFFO_PRODUCT_ID_EMERALD_100?: string;
+  /** Waffo HTTP webhook verification public key PEM (secret). Environment-specific. */
+  WAFFO_WEBHOOK_PUBLIC_KEY?: string;
 }
 
 export function num(env: Env, key: keyof Env, fallback: number): number {

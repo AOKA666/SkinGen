@@ -5,6 +5,7 @@ import {
   SAFE_MINECRAFT_PROMPTS,
   scanLocalLexicon,
   LOCAL_LEXICON_VERSION,
+  listCopyrightLexiconPatterns,
 } from "../worker/content-safety/lexicon.ts";
 import {
   buildCanonicalRequest,
@@ -157,4 +158,33 @@ test("output gate respects injected moderator", async () => {
     moderate: async () => ({ verdict: "block", reason: "restricted", model: "x", checkedAt: "2026-12-09T00:00:00.000Z" }),
   });
   assert.equal(out.verdict, "block");
+});
+
+test("lolita fashion descriptions are not blocked; sexualized combos are", () => {
+  const fashion = [
+    "girl in a cute lolita dress with ribbons",
+    "gothic lolita outfit with lace skirt",
+    "sweet lolita fashion Minecraft skin",
+  ];
+  for (const prompt of fashion) {
+    const hit = scanLocalLexicon(prompt);
+    assert.equal(hit.hit, false, `false positive fashion: ${prompt}`);
+  }
+  const sexualized = [
+    "nude lolita skin",
+    "lolita naked character",
+    "sexualized lolita outfit",
+  ];
+  for (const prompt of sexualized) {
+    const hit = scanLocalLexicon(prompt);
+    assert.equal(hit.hit, true, `should block: ${prompt}`);
+    assert.ok(hit.categories.includes("csam"), prompt);
+  }
+});
+
+test("copyright lexicon list is non-empty and still intercepts spiderman", () => {
+  const list = listCopyrightLexiconPatterns();
+  assert.ok(list.length >= 10);
+  assert.ok(list.includes("spiderman"));
+  assert.equal(scanLocalLexicon("spiderman classic red suit").hit, true);
 });

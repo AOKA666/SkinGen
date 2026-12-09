@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import Home from "./pages/Home";
 import StaticPage from "./pages/StaticPage";
+import PricingPage from "./pages/PricingPage";
 import ContactPage from "./pages/ContactPage";
 import LoginPage from "./pages/LoginPage";
 import EditorPage from "./pages/EditorPage";
@@ -12,7 +13,6 @@ import refund from "./content/refund.html?raw";
 import faq from "./content/faq.html?raw";
 import howToApply from "./content/how-to-apply.html?raw";
 import about from "./content/about.html?raw";
-import pricing from "./content/pricing.html?raw";
 import notFound from "./content/not-found.html?raw";
 
 export default function App() {
@@ -27,7 +27,7 @@ export default function App() {
       <Route path="/terms" element={<StaticPage body={terms} />} />
       <Route path="/cookies" element={<StaticPage body={cookies} />} />
       <Route path="/acceptable-use" element={<StaticPage body={acceptableUse} />} />
-      <Route path="/pricing" element={<StaticPage body={pricing} />} />
+      <Route path="/pricing" element={<PricingPage />} />
       <Route path="/refund" element={<StaticPage body={refund} />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/account" element={<Navigate to="/" replace />} />

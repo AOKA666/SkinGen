@@ -1,0 +1,36 @@
+/** Server-side Emerald pack catalog. Frontend prices are not trusted. */
+
+export type EmeraldSku = "emerald_20" | "emerald_100";
+
+export type EmeraldPack = {
+  sku: EmeraldSku;
+  amountCents: number;
+  amountUsd: string;
+  emeralds: number;
+  productName: string;
+};
+
+export const EMERALD_PACKS: Record<EmeraldSku, EmeraldPack> = {
+  emerald_20: {
+    sku: "emerald_20",
+    amountCents: 500,
+    amountUsd: "5.00",
+    emeralds: 20,
+    productName: "20 Emeralds",
+  },
+  emerald_100: {
+    sku: "emerald_100",
+    amountCents: 1500,
+    amountUsd: "15.00",
+    emeralds: 100,
+    productName: "100 Emeralds",
+  },
+};
+
+export function parseEmeraldSku(raw: unknown): EmeraldSku | null {
+  if (raw === "emerald_20" || raw === "emerald_100") return raw;
+  return null;
+}
+
+/** Tax category for digital prepaid credits. [待确认] if Waffo catalog uses a different category. */
+export const EMERALD_TAX_CATEGORY = "digital_goods";

@@ -1,0 +1,104 @@
+import type { Env } from "../types";
+import { EMERALD_PACKS, EMERALD_TAX_CATEGORY, type EmeraldSku } from "./catalog";
+import { previewTestCheckoutOpen, productIdForSku } from "./config";
+import { waffoSignedPost } from "./waffo-http";
+
+const CREATE_SESSION_PATH = "/v1/actions/checkout/create-session";
+
+export type CreateCheckoutResult =
+  | {
+      ok: true;
+      orderId: string;
+      sessionId: string;
+      checkoutUrl: string;
+      expiresAt: string | null;
+      sku: EmeraldSku;
+    }
+  | { ok: false; code: string; message: string; status: number };
+
+export type CreateCheckoutDeps = {
+  fetch?: typeof fetch;
+  nowIso?: () => string;
+  randomId?: () => string;
+};
+
+export async function createEmeraldCheckoutSession(
+  env: Env,
+  args: {
+    userId: string;
+    buyerEmail: string | null;
+    sku: EmeraldSku;
+    successUrl: string;
+  },
+  deps: CreateCheckoutDeps = {},
+): Promise<CreateCheckoutResult> {
+  if (!previewTestCheckoutOpen(env)) {
+    return {
+      ok: false,
+      status: 403,
+      code: "payments_closed",
+      message: "Purchases are not open on this site.",
+    };
+  }
+  const pack = EMERALD_PACKS[args.sku];
+  const productId = productIdForSku(env, args.sku);
+  if (!productId) {
+    return { ok: false, status: 503, code: "payments_not_configured", message: "Checkout is not configured yet." };
+  }
+  const now = (deps.nowIso ?? (() => new Date().toISOString()))();
+  const orderId = (deps.randomId ?? (() => crypto.randomUUID()))();
+
+  await env.DB.prepare(
+    `INSERT INTO emerald_orders (
+       order_id, user_id, sku_code, amount_cents, emeralds_granted, currency, status,
+       payment_provider, created_at
+     ) VALUES (?, ?, ?, ?, ?, 'USD', 'created', 'waffo_pancake', ?)`,
+  )
+    .bind(orderId, args.userId, pack.sku, pack.amountCents, pack.emeralds, now)
+    .run();
+
+  const body: Record<string, unknown> = {
+    productId,
+    currency: "USD",
+    language: "en",
+    successUrl: args.successUrl,
+    expiresInSeconds: 3600,
+    orderMerchantExternalId: orderId,
+    metadata: { sku_code: pack.sku, skingen_order_id: orderId },
+    priceSnapshot: {
+      amount: pack.amountUsd,
+      taxIncluded: false,
+      taxCategory: EMERALD_TAX_CATEGORY,
+    },
+  };
+  if (args.buyerEmail) body.buyerEmail = args.buyerEmail;
+
+  const res = await waffoSignedPost(env, CREATE_SESSION_PATH, body, { fetch: deps.fetch });
+  if (!res.ok) {
+    await env.DB.prepare(`UPDATE emerald_orders SET status = 'failed' WHERE order_id = ?`).bind(orderId).run();
+    return {
+      ok: false,
+      status: 502,
+      code: "checkout_unavailable",
+      message: "Checkout could not be started. Please try again shortly.",
+    };
+  }
+  const root = res.json && typeof res.json === "object" ? (res.json as Record<string, unknown>) : null;
+  const data = root && root.data && typeof root.data === "object" ? (root.data as Record<string, unknown>) : root;
+  const sessionId = data && typeof data.sessionId === "string" ? data.sessionId : "";
+  const checkoutUrl = data && typeof data.checkoutUrl === "string" ? data.checkoutUrl : "";
+  const expiresAt = data && typeof data.expiresAt === "string" ? data.expiresAt : null;
+  if (!sessionId || !checkoutUrl) {
+    await env.DB.prepare(`UPDATE emerald_orders SET status = 'failed' WHERE order_id = ?`).bind(orderId).run();
+    return {
+      ok: false,
+      status: 502,
+      code: "checkout_unavailable",
+      message: "Checkout could not be started. Please try again shortly.",
+    };
+  }
+  await env.DB.prepare(`UPDATE emerald_orders SET mor_checkout_session_id = ? WHERE order_id = ?`)
+    .bind(sessionId, orderId)
+    .run();
+  return { ok: true, orderId, sessionId, checkoutUrl, expiresAt, sku: pack.sku };
+}

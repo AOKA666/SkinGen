@@ -8,6 +8,7 @@
     "payments",
     "subject",
     "entitlement",
+    "emerald_balance",
     "analytics",
     "turnstile"
   ],
@@ -29,7 +30,31 @@
       ],
       "properties": {
         "status": {
-          "const": "closed"
+          "type": "string",
+          "enum": [
+            "closed",
+            "test_open"
+          ]
+        },
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "waffo_pancake",
+            null
+          ]
+        },
+        "mode": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "test",
+            null
+          ]
         }
       }
     },
@@ -101,6 +126,13 @@
           "type": "boolean"
         }
       }
+    },
+    "emerald_balance": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Emerald wallet for signed-in Google users; null for guests."
     }
   }
 }

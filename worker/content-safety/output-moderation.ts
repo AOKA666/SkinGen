@@ -6,6 +6,7 @@
 
 import { hasDeepSeek, type Env } from "../types";
 import { deepseekBaseUrl, deepseekVisionModel } from "../generate-params";
+import { renderFrontViewPngFromUv } from "./front-view";
 
 export type OutputModerationVerdict = "allow" | "block" | "failed";
 
@@ -72,7 +73,14 @@ export async function moderateSkinOutput(
   const key = typeof env.DEEPSEEK_API_KEY === "string" ? env.DEEPSEEK_API_KEY.trim() : "";
   if (!key) return failed("vision_unavailable", model, checkedAt);
 
-  const dataUrl = `data:image/png;base64,${toBase64(png)}`;
+  // Prefer a front-facing character render so the vision model is not judging a UV sheet.
+  let reviewPng = png;
+  try {
+    reviewPng = renderFrontViewPngFromUv(png);
+  } catch {
+    reviewPng = png;
+  }
+  const dataUrl = `data:image/png;base64,${toBase64(reviewPng)}`;
   const body = {
     model,
     temperature: 0,
@@ -82,7 +90,7 @@ export async function moderateSkinOutput(
       {
         role: "user",
         content: [
-          { type: "text", text: "Review this Minecraft skin texture." },
+          { type: "text", text: "Review this Minecraft character front view (composed from a skin UV for review only)." },
           { type: "image_url", image_url: { url: dataUrl } },
         ],
       },
