@@ -27,6 +27,7 @@ function applyMigration(db: DatabaseSync) {
   // Minimal users table for FK
   db.exec(`CREATE TABLE IF NOT EXISTS users (user_id TEXT PRIMARY KEY, email TEXT);`);
   db.exec(readFileSync(new URL("../migrations/0007_emerald_waffo_orders.sql", import.meta.url), "utf8"));
+  db.exec(readFileSync(new URL("../migrations/0008_waffo_webhook_manual_review.sql", import.meta.url), "utf8"));
 }
 
 type Stmt = { sql: string; args: unknown[] };
@@ -372,4 +373,77 @@ test("webhook: concurrent different eventIds for one order credit only once (con
   const bal = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = 'user_3'`).get() as { balance: number };
   assert.equal(bal.balance, 20);
   assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_ledger`), 1);
+});
+
+test("webhook: order.completed on failed/refunded order → 200, recorded for manual review, not credited, idempotent", async () => {
+  const { privateKey, publicKey } = pemPair();
+  for (const st of ["failed", "refunded"]) {
+    const db = new DatabaseSync(":memory:");
+    applyMigration(db);
+    const orderId = `order_${st}`;
+    const userId = `user_${st}`;
+    seedOrder(db, orderId, userId);
+    db.prepare(`UPDATE emerald_orders SET status = ? WHERE order_id = ?`).run(st, orderId);
+    const env = {
+      SITE_URL: "",
+      WAFFO_ENV: "test",
+      WAFFO_STORE_ID: "store_1",
+      WAFFO_WEBHOOK_PUBLIC_KEY: publicKey,
+      DB: mockDb(db),
+    } as unknown as Env;
+
+    const ev = signedEvent(privateKey, `evt_${st}`, orderId);
+    const r1 = await handleWaffoWebhook(env, ev.rawBody, ev.header);
+    assert.equal(r1.status, 200, st);
+    assert.equal(r1.manualReview, true, st);
+    assert.notEqual(r1.credited, true, st);
+
+    const row = db.prepare(
+      `SELECT outcome, review_reason, order_id FROM waffo_webhook_events WHERE event_type = 'order.completed' AND event_id = ?`,
+    ).get(`evt_${st}`) as { outcome: string; review_reason: string; order_id: string };
+    assert.equal(row.outcome, "manual_review", st);
+    assert.equal(row.review_reason, `order_status_${st}`, st);
+    assert.equal(row.order_id, orderId, st);
+
+    // repeat delivery of the same event
+    const r2 = await handleWaffoWebhook(env, ev.rawBody, ev.header);
+    assert.equal(r2.status, 200, st);
+    // a different event id for the same terminal order
+    const ev2 = signedEvent(privateKey, `evt_${st}_2`, orderId);
+    const r3 = await handleWaffoWebhook(env, ev2.rawBody, ev2.header);
+    assert.equal(r3.status, 200, st);
+
+    assert.equal(count(db, `SELECT COUNT(*) AS n FROM waffo_webhook_events`), 2, st);
+    assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_ledger`), 0, st);
+    assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_wallets WHERE balance > 0`), 0, st);
+    const after = db.prepare(`SELECT status FROM emerald_orders WHERE order_id = ?`).get(orderId) as { status: string };
+    assert.equal(after.status, st);
+  }
+});
+
+test("webhook: order.completed with no local order → 500 (race with local write), nothing recorded", async () => {
+  const { privateKey, publicKey } = pemPair();
+  const db = new DatabaseSync(":memory:");
+  applyMigration(db);
+  const env = {
+    SITE_URL: "",
+    WAFFO_ENV: "test",
+    WAFFO_STORE_ID: "store_1",
+    WAFFO_WEBHOOK_PUBLIC_KEY: publicKey,
+    DB: mockDb(db),
+  } as unknown as Env;
+  const ev = signedEvent(privateKey, "evt_missing", "order_not_written_yet");
+  const r = await handleWaffoWebhook(env, ev.rawBody, ev.header);
+  assert.equal(r.status, 500);
+  assert.equal(r.body, "order_unmatched");
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM waffo_webhook_events`), 0);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_ledger`), 0);
+
+  // Local order row appears later → retry credits once.
+  seedOrder(db, "order_not_written_yet", "user_late");
+  const r2 = await handleWaffoWebhook(env, ev.rawBody, ev.header);
+  assert.equal(r2.status, 200);
+  assert.equal(r2.credited, true);
+  const bal = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = 'user_late'`).get() as { balance: number };
+  assert.equal(bal.balance, 20);
 });

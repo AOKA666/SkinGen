@@ -68,6 +68,7 @@ export type WebhookHandleResult = {
   body: string;
   credited?: boolean;
   duplicate?: boolean;
+  manualReview?: boolean;
 };
 
 export async function handleWaffoWebhook(
@@ -150,8 +151,21 @@ export async function handleWaffoWebhook(
         .run();
       return { status: 200, body: "ok", duplicate: true };
     }
-    if (String(order.status) !== "created") {
-      // failed / refunded orders are not credited automatically; surface for manual review.
+    const orderStatus = String(order.status);
+    if (orderStatus === "failed" || orderStatus === "refunded") {
+      // Terminal local states: do not credit, do not make Waffo retry. Record the event with a
+      // manual-review marker (outcome/review_reason/order_id) and acknowledge with 200.
+      // INSERT OR IGNORE on (event_type, event_id) keeps repeat deliveries idempotent.
+      await env.DB.prepare(
+        `INSERT OR IGNORE INTO waffo_webhook_events
+           (event_type, event_id, mode, payload_digest, processed_at, outcome, review_reason, order_id)
+         VALUES (?, ?, ?, NULL, ?, 'manual_review', ?, ?)`,
+      )
+        .bind(eventType, eventId, mode || null, now, `order_status_${orderStatus}`, externalId)
+        .run();
+      return { status: 200, body: "ok", manualReview: true };
+    }
+    if (orderStatus !== "created") {
       return { status: 500, body: "order_not_creditable" };
     }
     const sku = parseEmeraldSku(order.sku_code);
