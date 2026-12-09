@@ -83,9 +83,8 @@ export function canServeRawModelBytes(args: {
   outputModerationVerdict: string | null | undefined;
   jobStatus: string;
 }): boolean {
-  const isJson = args.key.endsWith(".json");
-  // Parameter JSON is not a displayable skin image — safe for debugging.
-  if (isJson) return true;
+  // JSON (generated/<job_id>.json param SkinSpec, reassemblable into a skin) and PNG
+  // share one gate: never hand out raw model output that output moderation did not pass.
   const verdict = typeof args.outputModerationVerdict === "string" ? args.outputModerationVerdict : "";
   if (verdict === "block" || verdict === "failed") return false;
   if (verdict !== "allow" && args.jobStatus !== "succeeded") return false;

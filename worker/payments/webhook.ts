@@ -107,18 +107,12 @@ export async function handleWaffoWebhook(
   const expectedStore = waffoStoreId(env);
   if (expectedStore && storeId && storeId !== expectedStore) return { status: 403, body: "forbidden" };
 
-  const inserted = await env.DB.prepare(
-    `INSERT OR IGNORE INTO waffo_webhook_events (event_type, event_id, mode, payload_digest, processed_at)
-     VALUES (?, ?, ?, ?, ?)`,
-  )
-    .bind(eventType, eventId, mode || null, null, new Date().toISOString())
-    .run();
-  const changes = inserted?.meta && typeof inserted.meta.changes === "number" ? inserted.meta.changes : 0;
-  if (changes === 0) {
-    return { status: 200, body: "ok", duplicate: true };
-  }
+  // Do NOT record the event before crediting. The event row is written only inside the
+  // same D1 batch (transaction) that credits the order, or after confirming the order is
+  // already paid. If crediting fails, nothing is recorded and we return non-2xx so Waffo retries.
 
   if (eventType !== "order.completed") {
+    // Unhandled event types are acknowledged (non-2xx would trigger needless retries).
     return { status: 200, body: "ok" };
   }
 
@@ -133,67 +127,86 @@ export async function handleWaffoWebhook(
           : null
         : null;
 
-  if (!externalId) {
-    return { status: 200, body: "ok" };
-  }
+  // A paid order we cannot match must not be silently acknowledged: retry later.
+  if (!externalId) return { status: 500, body: "order_unmatched" };
 
-  const order = await env.DB.prepare(`SELECT * FROM emerald_orders WHERE order_id = ?`)
-    .bind(externalId)
-    .first<Record<string, unknown>>();
-  if (!order) return { status: 200, body: "ok" };
-  if (String(order.status) === "paid") {
-    return { status: 200, body: "ok", duplicate: true };
-  }
-
-  const sku = parseEmeraldSku(order.sku_code);
-  if (!sku) return { status: 200, body: "ok" };
-  const pack = EMERALD_PACKS[sku];
-  const userId = String(order.user_id);
   const now = new Date().toISOString();
-  const idempotencyKey = `purchase:${eventType}:${eventId}`;
+  const ledgerId = crypto.randomUUID();
+  const orderKey = `purchase:order:${externalId}`;
 
-  // Credit wallet idempotently
-  const existingLedger = await env.DB.prepare(`SELECT ledger_id FROM emerald_ledger WHERE idempotency_key = ?`)
-    .bind(idempotencyKey)
-    .first<{ ledger_id: string }>();
-  if (existingLedger) {
-    await env.DB.prepare(
-      `UPDATE emerald_orders SET status = 'paid', mor_order_id = COALESCE(?, mor_order_id), waffo_event_id = ?, paid_at = COALESCE(paid_at, ?) WHERE order_id = ?`,
-    )
-      .bind(morOrderId, eventId, now, externalId)
-      .run();
-    return { status: 200, body: "ok", duplicate: true };
+  try {
+    const order = await env.DB.prepare(`SELECT order_id, user_id, sku_code, status FROM emerald_orders WHERE order_id = ?`)
+      .bind(externalId)
+      .first<{ order_id: string; user_id: string; sku_code: string; status: string }>();
+    if (!order) return { status: 500, body: "order_unmatched" };
+
+    if (String(order.status) === "paid") {
+      // Confirmed duplicate: the order was already credited by an earlier event.
+      await env.DB.prepare(
+        `INSERT OR IGNORE INTO waffo_webhook_events (event_type, event_id, mode, payload_digest, processed_at)
+         VALUES (?, ?, ?, NULL, ?)`,
+      )
+        .bind(eventType, eventId, mode || null, now)
+        .run();
+      return { status: 200, body: "ok", duplicate: true };
+    }
+    if (String(order.status) !== "created") {
+      // failed / refunded orders are not credited automatically; surface for manual review.
+      return { status: 500, body: "order_not_creditable" };
+    }
+    const sku = parseEmeraldSku(order.sku_code);
+    if (!sku) return { status: 500, body: "order_not_creditable" };
+    const pack = EMERALD_PACKS[sku];
+    const userId = String(order.user_id);
+
+    // One atomic batch. The ledger row (UNIQUE idempotency_key per ORDER, not per event) is
+    // the claim: it is inserted only while the order is still 'created'. Wallet increment,
+    // order → paid and event record all require that this attempt's ledger row exists.
+    const results = await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO emerald_wallets (user_id, balance, updated_at) VALUES (?, 0, ?)
+         ON CONFLICT(user_id) DO NOTHING`,
+      ).bind(userId, now),
+      env.DB.prepare(
+        `INSERT OR IGNORE INTO emerald_ledger (
+           ledger_id, user_id, entry_type, delta, balance_after, sku_code, order_id, job_id, idempotency_key, created_at
+         )
+         SELECT ?, ?, 'purchase', ?,
+                (SELECT balance FROM emerald_wallets WHERE user_id = ?) + ?,
+                ?, ?, NULL, ?, ?
+         WHERE EXISTS (SELECT 1 FROM emerald_orders WHERE order_id = ? AND status = 'created')`,
+      ).bind(ledgerId, userId, pack.emeralds, userId, pack.emeralds, sku, externalId, orderKey, now, externalId),
+      env.DB.prepare(
+        `UPDATE emerald_wallets SET balance = balance + ?, updated_at = ?
+         WHERE user_id = ? AND EXISTS (SELECT 1 FROM emerald_ledger WHERE ledger_id = ?)`,
+      ).bind(pack.emeralds, now, userId, ledgerId),
+      env.DB.prepare(
+        `UPDATE emerald_orders
+         SET status = 'paid', mor_order_id = COALESCE(?, mor_order_id), waffo_event_id = ?, paid_at = COALESCE(paid_at, ?)
+         WHERE order_id = ? AND status = 'created'
+           AND EXISTS (SELECT 1 FROM emerald_ledger WHERE ledger_id = ?)`,
+      ).bind(morOrderId, eventId, now, externalId, ledgerId),
+      env.DB.prepare(
+        `INSERT OR IGNORE INTO waffo_webhook_events (event_type, event_id, mode, payload_digest, processed_at)
+         SELECT ?, ?, ?, NULL, ?
+         WHERE EXISTS (SELECT 1 FROM emerald_orders WHERE order_id = ? AND status = 'paid')`,
+      ).bind(eventType, eventId, mode || null, now, externalId),
+    ]);
+
+    const claimed = (results[1]?.meta?.changes ?? 0) > 0;
+    const after = await env.DB.prepare(`SELECT status FROM emerald_orders WHERE order_id = ?`)
+      .bind(externalId)
+      .first<{ status: string }>();
+    if (!after || String(after.status) !== "paid") {
+      // Not credited and not a confirmed duplicate → ask Waffo to retry.
+      return { status: 500, body: "credit_failed" };
+    }
+    return claimed
+      ? { status: 200, body: "ok", credited: true }
+      : { status: 200, body: "ok", duplicate: true };
+  } catch {
+    return { status: 500, body: "credit_failed" };
   }
-
-  await env.DB.prepare(
-    `INSERT INTO emerald_wallets (user_id, balance, updated_at) VALUES (?, 0, ?)
-     ON CONFLICT(user_id) DO NOTHING`,
-  )
-    .bind(userId, now)
-    .run();
-
-  const wallet = await env.DB.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = ?`)
-    .bind(userId)
-    .first<{ balance: number }>();
-  const before = wallet?.balance ?? 0;
-  const after = before + pack.emeralds;
-  await env.DB.prepare(`UPDATE emerald_wallets SET balance = ?, updated_at = ? WHERE user_id = ?`)
-    .bind(after, now, userId)
-    .run();
-  await env.DB.prepare(
-    `INSERT INTO emerald_ledger (
-       ledger_id, user_id, entry_type, delta, balance_after, sku_code, order_id, job_id, idempotency_key, created_at
-     ) VALUES (?, ?, 'purchase', ?, ?, ?, ?, NULL, ?, ?)`,
-  )
-    .bind(crypto.randomUUID(), userId, pack.emeralds, after, sku, externalId, idempotencyKey, now)
-    .run();
-  await env.DB.prepare(
-    `UPDATE emerald_orders SET status = 'paid', mor_order_id = ?, waffo_event_id = ?, paid_at = ? WHERE order_id = ?`,
-  )
-    .bind(morOrderId, eventId, now, externalId)
-    .run();
-
-  return { status: 200, body: "ok", credited: true };
 }
 
 function isPreviewSafe(env: Env): boolean {

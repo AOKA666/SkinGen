@@ -29,36 +29,50 @@ function applyMigration(db: DatabaseSync) {
   db.exec(readFileSync(new URL("../migrations/0007_emerald_waffo_orders.sql", import.meta.url), "utf8"));
 }
 
-function mockDb(db: DatabaseSync): Env["DB"] {
+type Stmt = { sql: string; args: unknown[] };
+
+function makeStmt(db: DatabaseSync, sql: string, args: unknown[] = []): any {
+  return {
+    __stmt: { sql, args } as Stmt,
+    bind(...next: unknown[]) {
+      return makeStmt(db, sql, next);
+    },
+    async first<T>() {
+      return (db.prepare(sql).get(...(args as never[])) as T) ?? null;
+    },
+    async run() {
+      const info = db.prepare(sql).run(...(args as never[]));
+      return { success: true, meta: { changes: Number(info.changes) } };
+    },
+    async all() {
+      return { results: db.prepare(sql).all(...(args as never[])) };
+    },
+  };
+}
+
+/** failOn: throw (and roll back) when a batched statement contains this substring. */
+function mockDb(db: DatabaseSync, opts: { failOn?: string } = {}): Env["DB"] {
   return {
     prepare(sql: string) {
-      const stmt = db.prepare(sql);
-      return {
-        bind(...args: unknown[]) {
-          const bound = args;
-          return {
-            async first<T>() {
-              const row = stmt.get(...bound);
-              return (row as T) ?? null;
-            },
-            async run() {
-              const info = stmt.run(...bound);
-              return { success: true, meta: { changes: info.changes } };
-            },
-            async all() {
-              return { results: stmt.all(...bound) };
-            },
-          };
-        },
-        async first<T>() {
-          const row = stmt.get();
-          return (row as T) ?? null;
-        },
-        async run() {
-          const info = stmt.run();
-          return { success: true, meta: { changes: info.changes } };
-        },
-      };
+      return makeStmt(db, sql);
+    },
+    // D1 batch = one transaction: all statements commit or none.
+    async batch(statements: Array<{ __stmt: Stmt }>) {
+      db.exec("BEGIN");
+      try {
+        const out = [];
+        for (const s of statements) {
+          const { sql, args } = s.__stmt;
+          if (opts.failOn && sql.includes(opts.failOn)) throw new Error("simulated_d1_failure");
+          const info = db.prepare(sql).run(...(args as never[]));
+          out.push({ success: true, meta: { changes: Number(info.changes) } });
+        }
+        db.exec("COMMIT");
+        return out;
+      } catch (err) {
+        db.exec("ROLLBACK");
+        throw err;
+      }
     },
   } as unknown as Env["DB"];
 }
@@ -246,4 +260,116 @@ test("webhook rejects prod mode on preview and rejects production SITE_URL", asy
   const res2 = await handleWaffoWebhook(envProd, rawBody.replace('"mode":"prod"', '"mode":"test"'), header);
   // signature won't match after body change — still must not credit; expect 401 or 403
   assert.ok(res2.status === 401 || res2.status === 403);
+});
+
+function seedOrder(db: DatabaseSync, orderId = "order_1", userId = "user_1", sku = "emerald_20", emeralds = 20) {
+  db.prepare(`INSERT OR IGNORE INTO users (user_id, email) VALUES (?, ?)`).run(userId, "a@example.com");
+  db.prepare(
+    `INSERT INTO emerald_orders (order_id, user_id, sku_code, amount_cents, emeralds_granted, currency, status, payment_provider, created_at)
+     VALUES (?, ?, ?, 500, ?, 'USD', 'created', 'waffo_pancake', '2026-12-09T02:00:00.000Z')`,
+  ).run(orderId, userId, sku, emeralds);
+}
+
+function signedEvent(privateKey: string, eventId: string, orderId: string) {
+  const rawBody = JSON.stringify({
+    eventType: "order.completed",
+    eventId,
+    mode: "test",
+    storeId: "store_1",
+    data: { orderId: `ORD_${eventId}`, orderMerchantExternalId: orderId },
+  });
+  const t = String(Date.now());
+  const sig = createSign("RSA-SHA256").update(`${t}.${rawBody}`).end().sign(privateKey).toString("base64");
+  return { rawBody, header: `t=${t},v1=${sig}` };
+}
+
+function count(db: DatabaseSync, sql: string): number {
+  return Number((db.prepare(sql).get() as { n: number }).n);
+}
+
+test("webhook: credit fails mid-batch → non-2xx, nothing recorded; retry credits exactly once", async () => {
+  const { privateKey, publicKey } = pemPair();
+  const db = new DatabaseSync(":memory:");
+  applyMigration(db);
+  seedOrder(db);
+  const base = {
+    SITE_URL: "",
+    WAFFO_ENV: "test",
+    WAFFO_STORE_ID: "store_1",
+    WAFFO_WEBHOOK_PUBLIC_KEY: publicKey,
+  };
+  const failing = { ...base, DB: mockDb(db, { failOn: "UPDATE emerald_wallets SET balance" }) } as unknown as Env;
+  const healthy = { ...base, DB: mockDb(db) } as unknown as Env;
+  const ev = signedEvent(privateKey, "evt_fail_1", "order_1");
+
+  const first = await handleWaffoWebhook(failing, ev.rawBody, ev.header);
+  assert.ok(first.status >= 500, `expected non-2xx, got ${first.status}`);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM waffo_webhook_events`), 0, "event must not be recorded on failure");
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_ledger`), 0, "ledger rolled back");
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_wallets WHERE balance > 0`), 0);
+  const st1 = db.prepare(`SELECT status FROM emerald_orders WHERE order_id = 'order_1'`).get() as { status: string };
+  assert.equal(st1.status, "created");
+
+  const retry = await handleWaffoWebhook(healthy, ev.rawBody, ev.header);
+  assert.equal(retry.status, 200);
+  assert.equal(retry.credited, true);
+  const bal = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = 'user_1'`).get() as { balance: number };
+  assert.equal(bal.balance, 20);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM waffo_webhook_events`), 1);
+
+  const again = await handleWaffoWebhook(healthy, ev.rawBody, ev.header);
+  assert.equal(again.status, 200);
+  assert.equal(again.duplicate, true);
+  const bal2 = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = 'user_1'`).get() as { balance: number };
+  assert.equal(bal2.balance, 20);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_ledger`), 1);
+});
+
+test("webhook: same order with different eventIds credits only once", async () => {
+  const { privateKey, publicKey } = pemPair();
+  const db = new DatabaseSync(":memory:");
+  applyMigration(db);
+  seedOrder(db, "order_2", "user_2", "emerald_100", 100);
+  const env = {
+    SITE_URL: "",
+    WAFFO_ENV: "test",
+    WAFFO_STORE_ID: "store_1",
+    WAFFO_WEBHOOK_PUBLIC_KEY: publicKey,
+    DB: mockDb(db),
+  } as unknown as Env;
+
+  const a = signedEvent(privateKey, "evt_A", "order_2");
+  const b = signedEvent(privateKey, "evt_B", "order_2");
+  const ra = await handleWaffoWebhook(env, a.rawBody, a.header);
+  const rb = await handleWaffoWebhook(env, b.rawBody, b.header);
+  assert.equal(ra.credited, true);
+  assert.equal(rb.status, 200);
+  assert.equal(rb.duplicate, true);
+  const bal = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = 'user_2'`).get() as { balance: number };
+  assert.equal(bal.balance, 100);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_ledger`), 1);
+});
+
+test("webhook: concurrent different eventIds for one order credit only once (conditional claim)", async () => {
+  const { privateKey, publicKey } = pemPair();
+  const db = new DatabaseSync(":memory:");
+  applyMigration(db);
+  seedOrder(db, "order_3", "user_3");
+  const env = {
+    SITE_URL: "",
+    WAFFO_ENV: "test",
+    WAFFO_STORE_ID: "store_1",
+    WAFFO_WEBHOOK_PUBLIC_KEY: publicKey,
+    DB: mockDb(db),
+  } as unknown as Env;
+  const a = signedEvent(privateKey, "evt_C", "order_3");
+  const b = signedEvent(privateKey, "evt_D", "order_3");
+  const [ra, rb] = await Promise.all([
+    handleWaffoWebhook(env, a.rawBody, a.header),
+    handleWaffoWebhook(env, b.rawBody, b.header),
+  ]);
+  assert.equal([ra, rb].filter((r) => r.credited).length, 1);
+  const bal = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = 'user_3'`).get() as { balance: number };
+  assert.equal(bal.balance, 20);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_ledger`), 1);
 });

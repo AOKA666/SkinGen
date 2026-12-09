@@ -37,8 +37,21 @@ test("renderFrontViewPngFromUv produces larger front sprite from 64x64 UV", () =
 });
 
 test("canServeRawModelBytes gates PNG on output moderation", () => {
+  // Param JSON (generated/<job_id>.json, reassemblable into a skin) uses the same gate as PNG.
   assert.equal(
     canServeRawModelBytes({ key: "generated/j1.json", outputModerationVerdict: "block", jobStatus: "failed" }),
+    false,
+  );
+  assert.equal(
+    canServeRawModelBytes({ key: "generated/j1.json", outputModerationVerdict: "failed", jobStatus: "succeeded" }),
+    false,
+  );
+  assert.equal(
+    canServeRawModelBytes({ key: "generated/j1.json", outputModerationVerdict: null, jobStatus: "running" }),
+    false,
+  );
+  assert.equal(
+    canServeRawModelBytes({ key: "generated/j1.json", outputModerationVerdict: "allow", jobStatus: "succeeded" }),
     true,
   );
   assert.equal(
