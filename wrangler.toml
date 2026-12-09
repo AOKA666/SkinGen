@@ -59,6 +59,9 @@ DEEPSEEK_VISION_MODEL = "deepseek-flash"
 # Preview-only Worker secret PREVIEW_UNLIMITED_GEN_EMAILS may be set on this
 # Worker (default empty: nobody is unlimited). Do not put an address here or
 # copy a filled value to production.
+# Waffo Prompt Sift secrets (names only; never put values here):
+# WAFFO_MERCHANT_ID, WAFFO_PRIVATE_KEY. Without both, text/image-caption
+# generations fail closed (no forged allow). Do not deploy that mode until set.
 
 # Preview D1 — IDs filled after the preview database is created. Never use Writey D1 IDs.
 [[d1_databases]]

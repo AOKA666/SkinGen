@@ -58,6 +58,8 @@ export const ERROR_CODES = [
   "auth_failed",
   "invalid_oauth_state",
   "internal_error",
+  "content_blocked",
+  "content_review",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

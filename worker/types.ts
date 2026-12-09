@@ -51,6 +51,10 @@ export interface Env {
    * Do not put a value in wrangler defaults or frontend JS.
    */
   PREVIEW_UNLIMITED_GEN_EMAILS?: string;
+  /** Waffo merchant id for Prompt Sift (secret). Never log the value. */
+  WAFFO_MERCHANT_ID?: string;
+  /** Waffo RSA private key PEM for Prompt Sift signing (secret). Never log the value. */
+  WAFFO_PRIVATE_KEY?: string;
 }
 
 export function num(env: Env, key: keyof Env, fallback: number): number {
@@ -125,4 +129,15 @@ export function googleClientId(env: Env): string {
 
 export function googleRedirectUri(env: Env): string {
   return (env.GOOGLE_REDIRECT_URI || GOOGLE_REDIRECT_URI_DEFAULT).trim();
+}
+
+/**
+ * True when both WAFFO_MERCHANT_ID and WAFFO_PRIVATE_KEY are bound.
+ * Does not return or log the values. Missing either → Prompt Sift cannot run
+ * (fail-closed; never forge allow).
+ */
+export function hasWaffoPromptSift(env: Env): boolean {
+  const id = typeof env.WAFFO_MERCHANT_ID === "string" ? env.WAFFO_MERCHANT_ID.trim() : "";
+  const key = typeof env.WAFFO_PRIVATE_KEY === "string" ? env.WAFFO_PRIVATE_KEY.trim() : "";
+  return Boolean(id && key);
 }

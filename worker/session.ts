@@ -251,6 +251,21 @@ export async function chargeSuccess(env: Env, subjectId: string, ip: string, per
     .run();
 }
 
+/** Reverse one successful generation charge (subject + IP period). Floor at 0. */
+export async function refundSuccess(env: Env, subjectId: string, ip: string, periodStart: string, nowIso: string): Promise<void> {
+  await env.DB.prepare(
+    `UPDATE entitlements SET gen_success_used = CASE WHEN gen_success_used > 0 THEN gen_success_used - 1 ELSE 0 END, updated_at = ? WHERE subject_id = ?`,
+  )
+    .bind(nowIso, subjectId)
+    .run();
+  await env.DB.prepare(
+    `UPDATE ip_quota SET gen_success_used = CASE WHEN gen_success_used > 0 THEN gen_success_used - 1 ELSE 0 END
+     WHERE ip_hash = ? AND period_start = ?`,
+  )
+    .bind(ip, periodStart)
+    .run();
+}
+
 export async function bumpExportCount(env: Env, subjectId: string, nowIso: string): Promise<void> {
   const today = nowIso.slice(0, 10);
   const row = await env.DB.prepare(`SELECT export_day, export_jobs_today_used FROM entitlements WHERE subject_id = ?`)

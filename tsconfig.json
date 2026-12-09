@@ -23,5 +23,5 @@
     }
   },
   "include": ["src", "contracts", "shared", "scripts"],
-  "exclude": ["scripts/test-generate-live.ts", "scripts/test-stale-jobs.ts", "scripts/test-job-raw.ts", "scripts/test-complete-from-raw.ts", "scripts/test-generate-follow-through.ts", "scripts/test-relay-diagnostics.ts"]
+  "exclude": ["scripts/test-generate-live.ts", "scripts/test-stale-jobs.ts", "scripts/test-job-raw.ts", "scripts/test-complete-from-raw.ts", "scripts/test-generate-follow-through.ts", "scripts/test-relay-diagnostics.ts", "scripts/test-content-safety.ts"]
 }

@@ -1,7 +1,16 @@
-import { chargeSuccess } from "./session";
+import { chargeSuccess, refundSuccess } from "./session";
 import { generateLiveSkin, type LiveGenerateInput, userFacingGenerateError } from "./generate-live";
 import { persistRelayDiagnostics, relayDiagnosticsFromError } from "./generate-params";
 import { beginGenerateFollowThrough, endGenerateFollowThrough } from "./complete-from-raw";
+import {
+  auditFieldsFromOutput,
+  gateSkinBeforeDisplay,
+  MSG_OUTPUT_BLOCKED,
+  MSG_OUTPUT_FAILED,
+  persistJobModeration,
+  type ModerationAuditFields,
+  type OutputGateDeps,
+} from "./content-safety";
 import type { Env } from "./types";
 
 export type LiveGenerateFollowThroughResult = {
@@ -20,16 +29,20 @@ export type LiveGenerateFollowThroughArgs = {
   chargeQuota: boolean;
   periodStart: string;
   input: LiveGenerateInput;
+  /** Pre-generation Prompt Sift / lexicon audit fields (may be empty for no-text). */
+  moderationPre?: ModerationAuditFields;
 };
 
 /**
  * After the running job row exists: call the model, persist generated/<job_id>.png
- * first, then convert, write skins/, and mark the job succeeded or failed.
+ * first, then convert, call skins/, run output moderation, and mark the job
+ * succeeded or failed. Charge only after output moderation allows.
  * Intended to run under ctx.waitUntil so a client disconnect does not leave
  * the row running after the raw is already stored. Does not recordRate.
  */
 export type LiveGenerateFollowThroughDeps = {
   generateLiveSkin?: typeof generateLiveSkin;
+  outputGate?: OutputGateDeps;
 };
 
 export async function runLiveGenerateFollowThrough(
@@ -37,15 +50,53 @@ export async function runLiveGenerateFollowThrough(
   args: LiveGenerateFollowThroughArgs,
   deps: LiveGenerateFollowThroughDeps = {},
 ): Promise<LiveGenerateFollowThroughResult> {
-  const { jobId, subjectId, ipHash, chargeQuota, periodStart, input } = args;
+  const { jobId, subjectId, ipHash, chargeQuota, periodStart, input, moderationPre } = args;
   const runModel = deps.generateLiveSkin ?? generateLiveSkin;
   if (!beginGenerateFollowThrough(jobId)) {
     return { action: "failed", message: "in_flight" };
   }
   try {
     try {
+      if (moderationPre) {
+        await persistJobModeration(env, jobId, moderationPre);
+      }
       const live = await runModel(env, input);
       if (!env.BUCKET) throw new Error("R2 bucket is not bound");
+
+      const out = await gateSkinBeforeDisplay(env, live.png, deps.outputGate);
+      if (moderationPre) {
+        await persistJobModeration(env, jobId, auditFieldsFromOutput(moderationPre, out));
+      } else {
+        await persistJobModeration(env, jobId, {
+          has_user_text: 0,
+          local_lexicon_version: null,
+          local_lexicon_hit: null,
+          local_lexicon_categories: null,
+          sift_request_id: null,
+          sift_action: "skipped_no_text",
+          sift_reason_code: "no_user_text",
+          sift_matched_categories: null,
+          sift_transport: "skipped",
+          output_moderation_verdict: out.verdict,
+          output_moderation_reason: out.reason,
+          output_moderation_at: out.checkedAt,
+        });
+      }
+
+      if (out.verdict !== "allow") {
+        const failedAt = out.checkedAt || new Date().toISOString();
+        const message = out.verdict === "block" ? MSG_OUTPUT_BLOCKED : MSG_OUTPUT_FAILED;
+        await env.DB.prepare(
+          `UPDATE jobs SET job_status = 'failed', error_code = ?, error_message = ?, entitlement_charged = 0, updated_at = ? WHERE job_id = ?`,
+        )
+          .bind(out.verdict === "block" ? "content_blocked" : "content_review", message, failedAt, jobId)
+          .run();
+        if (live.relay) {
+          await persistRelayDiagnostics(env, jobId, live.relay);
+        }
+        return { action: "failed", message };
+      }
+
       const assetKey = `skins/${jobId}.png`;
       await env.BUCKET.put(assetKey, live.png, { httpMetadata: { contentType: "image/png" } });
       const done = new Date().toISOString();
@@ -95,3 +146,5 @@ export async function runLiveGenerateFollowThrough(
   }
 }
 
+/** Exported for tests that simulate a late refund after a mistaken charge. */
+export { refundSuccess };

@@ -30,6 +30,15 @@ import { completeGenerateFromRawIfNeeded } from "./complete-from-raw";
 import { runLiveGenerateFollowThrough } from "./generate-follow-through";
 import { findRawModelObject, rawAssetPath, rawAssetUrlIfPresent } from "./job-raw";
 import { backendMode, isPreview, num, type Env } from "./types";
+import {
+  auditFieldsFromOutput,
+  auditFieldsFromPre,
+  gateSkinBeforeDisplay,
+  MSG_OUTPUT_BLOCKED,
+  MSG_OUTPUT_FAILED,
+  persistJobModeration,
+  screenPromptBeforeGenerate,
+} from "./content-safety";
 
 const LOOKS = new Set<string>(PRESET_LOOK_IDS);
 
@@ -318,6 +327,46 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
     }
   }
 
+  // Content safety (local lexicon + Waffo Prompt Sift) before quota charge / job create.
+  // Remix or image with no user text → skip Prompt Sift, record as no_user_text.
+  const safety = await screenPromptBeforeGenerate(env, prompt);
+  const moderationPre = auditFieldsFromPre(safety);
+  if (!safety.allowed && safety.reject) {
+    const jobId = crypto.randomUUID();
+    const ttl = num(env, "JOB_TTL_SECONDS", 604800);
+    const expires = new Date(Date.now() + ttl * 1000).toISOString();
+    await env.DB.prepare(
+      `INSERT INTO jobs (
+         job_id, subject_id, job_type, job_status, source, model, prompt, look_id,
+         entitlement_charged, backend, error_code, error_message, created_at, updated_at, expires_at
+       ) VALUES (?, ?, 'generate', 'failed', ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(
+        jobId,
+        guest.subjectId,
+        source,
+        model,
+        prompt || null,
+        lookId,
+        backendMode(env),
+        safety.reject.code,
+        safety.reject.message,
+        now,
+        now,
+        expires,
+      )
+      .run();
+    await persistJobModeration(env, jobId, moderationPre);
+    return withCookies(
+      apiError(safety.reject.status, safety.reject.code, safety.reject.message, {
+        job_id: jobId,
+        sift_action: moderationPre.sift_action,
+        local_lexicon_hit: moderationPre.local_lexicon_hit,
+      }),
+      guest.setCookie,
+    );
+  }
+
   const consumes = source !== "remix" || entitlement.remix_consumes_quota;
   const chargeQuota = consumes && !unlimitedGen;
   if (chargeQuota && entitlement.gen_remaining <= 0) {
@@ -393,6 +442,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
       ipHash: ip,
       chargeQuota,
       periodStart: entitlement.period_start,
+      moderationPre,
       input: {
         source,
         prompt,
@@ -466,6 +516,23 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
     void uploadTtl;
   }
 
+  // Output moderation before display / charge (stub workshop skins too).
+  const out = await gateSkinBeforeDisplay(env, skin);
+  if (out.verdict !== "allow") {
+    const message = out.verdict === "block" ? MSG_OUTPUT_BLOCKED : MSG_OUTPUT_FAILED;
+    const code = out.verdict === "block" ? "content_blocked" : "content_review";
+    await env.DB.prepare(
+      `INSERT INTO jobs (
+         job_id, subject_id, job_type, job_status, source, model, prompt, look_id,
+         entitlement_charged, backend, error_code, error_message, upload_asset_key, created_at, updated_at, expires_at
+       ) VALUES (?, ?, 'generate', 'failed', ?, ?, ?, ?, 0, 'stub', ?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(jobId, guest.subjectId, source, model, prompt || null, source === "remix" ? lookId : chosen, code, message, uploadKey, now, now, expires)
+      .run();
+    await persistJobModeration(env, jobId, auditFieldsFromOutput(moderationPre, out));
+    return withCookies(apiError(out.verdict === "block" ? 400 : 503, code, message, { job_id: jobId }), guest.setCookie);
+  }
+
   const assetKey = `skins/${jobId}.png`;
   if (env.BUCKET) {
     await putObject(env, assetKey, skin, "image/png");
@@ -492,6 +559,8 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
       expires,
     )
     .run();
+
+  await persistJobModeration(env, jobId, auditFieldsFromOutput(moderationPre, out));
 
   if (chargeQuota) {
     await chargeSuccess(env, guest.subjectId, ip, entitlement.period_start, now);

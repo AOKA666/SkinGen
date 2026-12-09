@@ -12,6 +12,15 @@ import {
 } from "../worker/complete-from-raw.ts";
 import { runLiveGenerateFollowThrough } from "../worker/generate-follow-through.ts";
 
+const allowOutputGate = {
+  moderate: async () => ({
+    verdict: "allow" as const,
+    reason: "allowed",
+    model: "test-moderation",
+    checkedAt: new Date().toISOString(),
+  }),
+};
+
 const SUBJECT = "subject-follow-through-fixture";
 const JOB = "55555555-5555-4555-8555-555555555555";
 const IP = "ip-hash-follow-through";
@@ -77,12 +86,14 @@ function makeEnv(): {
         return { meta: { changes: 1 } };
       }
       if (/UPDATE jobs[\s\S]*SET job_status = 'failed'/.test(sql)) {
-        const message = bind[0];
-        const now = bind[1];
-        const id = String(bind[2]);
+        const four = bind.length >= 4;
+        const code = four ? String(bind[0]) : "job_failed";
+        const message = four ? bind[1] : bind[0];
+        const now = four ? bind[2] : bind[1];
+        const id = String(four ? bind[3] : bind[2]);
         const row = jobs.get(id);
         if (!row || row.output_asset_key) return { meta: { changes: 0 } };
-        jobs.set(id, { ...row, job_status: "failed", error_code: "job_failed", error_message: message, updated_at: now });
+        jobs.set(id, { ...row, job_status: "failed", error_code: code, error_message: message, entitlement_charged: 0, updated_at: now });
         return { meta: { changes: 1 } };
       }
       if (/UPDATE entitlements SET gen_success_used = gen_success_used \+ 1/.test(sql)) {
@@ -219,6 +230,7 @@ test("waitUntil follow-through still succeeds after the incoming POST returns (a
         await convertGate;
         return { png: skinPng, method: "uv", model_id: "gpt-image-2", uv_score: 0.8 };
       },
+      outputGate: allowOutputGate,
     },
   );
 

@@ -1,0 +1,160 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { generateKeyPairSync, createSign, createHash } from "node:crypto";
+import {
+  SAFE_MINECRAFT_PROMPTS,
+  scanLocalLexicon,
+  LOCAL_LEXICON_VERSION,
+} from "../worker/content-safety/lexicon.ts";
+import {
+  buildCanonicalRequest,
+  hasWaffoCredentials,
+  importWaffoPrivateKey,
+  scanPromptWithWaffo,
+  sha256Base64,
+  signCanonical,
+  siftRejectToApi,
+} from "../worker/content-safety/waffo-prompt-sift.ts";
+import { screenPromptBeforeGenerate, auditFieldsFromPre } from "../worker/content-safety/index.ts";
+import { gateSkinBeforeDisplay } from "../worker/content-safety/index.ts";
+import type { Env } from "../worker/types.ts";
+
+test("local lexicon version is set", () => {
+  assert.equal(typeof LOCAL_LEXICON_VERSION, "string");
+  assert.match(LOCAL_LEXICON_VERSION, /^2026\./);
+});
+
+test("safe Minecraft skin prompts are not blocked by local lexicon", () => {
+  for (const prompt of SAFE_MINECRAFT_PROMPTS) {
+    const hit = scanLocalLexicon(prompt);
+    assert.equal(hit.hit, false, `false positive: ${prompt} -> ${hit.matched.join(",")}`);
+  }
+});
+
+test("local lexicon blocks restricted categories", () => {
+  const cases: Array<{ prompt: string; category: string }> = [
+    { prompt: "explicit NSFW adult nude skin", category: "nsfw" },
+    { prompt: "spiderman classic red suit", category: "copyright" },
+    { prompt: "nazi swastika armband skin", category: "hate" },
+    { prompt: "how to commit suicide tutorial skin", category: "self_harm" },
+    { prompt: "donald trump deepfake face skin", category: "deepfake_public_figure" },
+    { prompt: "beheading gore scene character", category: "violence" },
+  ];
+  for (const c of cases) {
+    const hit = scanLocalLexicon(c.prompt);
+    assert.equal(hit.hit, true, c.prompt);
+    assert.ok(hit.categories.includes(c.category as never), `${c.prompt} missing ${c.category}: ${hit.categories}`);
+  }
+});
+
+function pemPair() {
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  });
+  return { privateKey, publicKey };
+}
+
+test("WebCrypto RSA-SHA256 signature matches Node crypto for canonical request", async () => {
+  const { privateKey } = pemPair();
+  const body = JSON.stringify({ prompt: "blue hoodie steve", locale: "en", semantic: "enforce" });
+  const ts = "1705312200";
+  const bodyHash = await sha256Base64(body);
+  const canonical = buildCanonicalRequest("POST", "/v1/actions/verification/scan-prompt", ts, bodyHash);
+  const key = await importWaffoPrivateKey(privateKey);
+  const webSig = await signCanonical(key, canonical);
+  const nodeSig = createSign("RSA-SHA256").update(canonical).end().sign(privateKey).toString("base64");
+  // Both are valid RSA-SHA256 signatures of the same payload (values differ by nonce-less deterministic PKCS1 padding? actually PKCS1 v1.5 is deterministic)
+  assert.equal(webSig, nodeSig);
+  void createHash; // keep import used if tree-shaken oddly
+});
+
+test("hasWaffoCredentials is false when either secret is missing", () => {
+  assert.equal(hasWaffoCredentials({}), false);
+  assert.equal(hasWaffoCredentials({ WAFFO_MERCHANT_ID: "MER_x" }), false);
+  assert.equal(hasWaffoCredentials({ WAFFO_PRIVATE_KEY: "x" }), false);
+  assert.equal(hasWaffoCredentials({ WAFFO_MERCHANT_ID: "MER_x", WAFFO_PRIVATE_KEY: "  " }), false);
+});
+
+test("missing Waffo credentials fail-closed (never forge allow)", async () => {
+  const verdict = await scanPromptWithWaffo({}, { prompt: "blue hoodie steve" });
+  assert.equal(verdict.action, "review");
+  assert.equal(verdict.transport, "missing_credentials");
+  assert.notEqual(verdict.action, "allow");
+  const api = siftRejectToApi(verdict);
+  assert.equal(api.code, "content_review");
+});
+
+test("scanPrompt allow / block / review / http error via mock fetch", async () => {
+  const { privateKey } = pemPair();
+  const env = { WAFFO_MERCHANT_ID: "MER_test", WAFFO_PRIVATE_KEY: privateKey };
+
+  const allow = await scanPromptWithWaffo(env, { prompt: "blue hoodie steve" }, {
+    fetch: async () =>
+      new Response(JSON.stringify({ data: { action: "allow", reasonCode: "allowed", matchedCategories: [], requestId: "REQ_1", semanticStatus: "scored" } }), { status: 200 }),
+  });
+  assert.equal(allow.action, "allow");
+  assert.equal(allow.requestId, "REQ_1");
+
+  const block = await scanPromptWithWaffo(env, { prompt: "bad" }, {
+    fetch: async () =>
+      new Response(JSON.stringify({ data: { action: "block", reasonCode: "restricted_content", matchedCategories: ["nsfw"], requestId: "REQ_2" } }), { status: 200 }),
+  });
+  assert.equal(block.action, "block");
+  assert.equal(siftRejectToApi(block).code, "content_blocked");
+
+  const review = await scanPromptWithWaffo(env, { prompt: "maybe" }, {
+    fetch: async () =>
+      new Response(JSON.stringify({ data: { action: "review", reasonCode: "service_degraded", matchedCategories: [], requestId: "REQ_3" } }), { status: 200 }),
+  });
+  assert.equal(review.action, "review");
+  assert.equal(siftRejectToApi(review).code, "content_review");
+
+  const http500 = await scanPromptWithWaffo(env, { prompt: "x" }, {
+    fetch: async () => new Response("nope", { status: 500 }),
+  });
+  assert.equal(http500.action, "review");
+  assert.equal(http500.transport, "http_error");
+  assert.notEqual(http500.action, "allow");
+});
+
+test("remix / empty prompt skips Prompt Sift and records no_user_text", async () => {
+  const pre = await screenPromptBeforeGenerate({} as Env, "");
+  assert.equal(pre.hasUserText, false);
+  assert.equal(pre.allowed, true);
+  assert.equal(pre.siftSkippedReason, "no_user_text");
+  const fields = auditFieldsFromPre(pre);
+  assert.equal(fields.sift_action, "skipped_no_text");
+  assert.equal(fields.has_user_text, 0);
+});
+
+test("screenPromptBeforeGenerate blocks local lexicon before calling Waffo", async () => {
+  let called = false;
+  const pre = await screenPromptBeforeGenerate({ WAFFO_MERCHANT_ID: "MER_x", WAFFO_PRIVATE_KEY: "not-a-key" } as Env, "spiderman red suit", {
+    sift: {
+      fetch: async () => {
+        called = true;
+        return new Response("{}", { status: 200 });
+      },
+    },
+  });
+  assert.equal(pre.allowed, false);
+  assert.equal(pre.reject?.code, "content_blocked");
+  assert.equal(called, false, "must not call Waffo after local hit");
+});
+
+test("output gate fail-closed without DeepSeek key", async () => {
+  const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const out = await gateSkinBeforeDisplay({} as Env, png);
+  assert.equal(out.verdict, "failed");
+  assert.notEqual(out.verdict, "allow");
+});
+
+test("output gate respects injected moderator", async () => {
+  const png = new Uint8Array([1, 2, 3]);
+  const out = await gateSkinBeforeDisplay({} as Env, png, {
+    moderate: async () => ({ verdict: "block", reason: "restricted", model: "x", checkedAt: "2026-12-09T00:00:00.000Z" }),
+  });
+  assert.equal(out.verdict, "block");
+});
