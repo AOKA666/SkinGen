@@ -4,7 +4,7 @@
  * Keep Minecraft-native vocabulary (steve, alex, creeper, zombie, skin, …) unblocked.
  */
 
-export const LOCAL_LEXICON_VERSION = "2026.12.09.2";
+export const LOCAL_LEXICON_VERSION = "2026.12.09.3";
 export const LOCAL_LEXICON_UPDATED = "2026-12-09";
 
 export type LexiconCategory =
@@ -77,7 +77,6 @@ const ENTRIES: LexiconEntry[] = [
   { category: "copyright", pattern: "spider man" },
   { category: "copyright", pattern: "batman" },
   { category: "copyright", pattern: "superman" },
-  { category: "copyright", pattern: "iron man" },
   { category: "copyright", pattern: "marvel comics" },
   { category: "copyright", pattern: "star wars" },
   { category: "copyright", pattern: "darth vader" },
