@@ -387,6 +387,15 @@ test("a successful Chat Completions JSON persists outcome ok and status 200", as
       chargeQuota: false,
       periodStart: "2026-12-01T00:00:00.000Z",
       input: { source: "text", prompt: "a red apple", model: "classic", jobId: JOB },
+    }, {
+      outputGate: {
+        moderate: async () => ({
+          verdict: "allow" as const,
+          reason: "allowed",
+          model: "test-moderation",
+          checkedAt: "2026-12-09T02:00:00.000Z",
+        }),
+      },
     });
     assert.equal(result.action, "succeeded");
     assert.equal(result.method, "param");
