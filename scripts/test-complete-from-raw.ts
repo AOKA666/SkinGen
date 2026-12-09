@@ -19,6 +19,15 @@ import {
 } from "../worker/complete-from-raw.ts";
 import { FAILED_GENERATED_PREFIX, GENERATED_PREFIX } from "../worker/generate-live.ts";
 
+const allowOutputGate = {
+  moderate: async () => ({
+    verdict: "allow" as const,
+    reason: "allowed",
+    model: "test-moderation",
+    checkedAt: "2026-12-09T02:00:00.000Z",
+  }),
+};
+
 const T238U_RAW =
   "/workspace/minecraft-skin-maker/frontend/screenshots/service-interrupted-keep-raw-2026-12-01/t238u-raw.png";
 const T238U_RAW_SHA = "a78db9e466aadac19b0747a01bb48b4813b843b08a0cc48381090cc4995b2848";
@@ -159,12 +168,33 @@ function makeEnv(opts?: { unlimitedEmails?: string }): {
         return { meta: { changes: 1 } };
       }
       if (/UPDATE jobs[\s\S]*SET job_status = 'failed'[\s\S]*WHERE job_id = \?/.test(sql)) {
-        const message = bind[0];
-        const now = bind[1];
-        const id = String(bind[2]);
+        // markGenerateFailed now binds error_code first (4 binds); legacy shape had 3.
+        const four = bind.length >= 4;
+        const code = four ? String(bind[0]) : "job_failed";
+        const message = four ? bind[1] : bind[0];
+        const now = four ? bind[2] : bind[1];
+        const id = String(four ? bind[3] : bind[2]);
         const row = jobs.get(id);
         if (!row || row.output_asset_key) return { meta: { changes: 0 } };
-        jobs.set(id, { ...row, job_status: "failed", error_code: "job_failed", error_message: message, updated_at: now });
+        jobs.set(id, { ...row, job_status: "failed", error_code: code, error_message: message, updated_at: now });
+        return { meta: { changes: 1 } };
+      }
+      if (/UPDATE jobs[\s\S]*SET[\s\S]*output_moderation_verdict = \?/.test(sql)) {
+        // persistOutputModerationResult: output columns + COALESCE for pre-generation columns.
+        const id = String(bind[bind.length - 1]);
+        const row = jobs.get(id);
+        if (!row) return { meta: { changes: 0 } };
+        const coal = (existing: unknown, next: unknown) => (existing === null || existing === undefined ? next : existing);
+        jobs.set(id, {
+          ...row,
+          output_moderation_verdict: bind[0],
+          output_moderation_reason: bind[1],
+          output_moderation_at: bind[2],
+          has_user_text: coal(row.has_user_text, bind[3]),
+          sift_action: coal(row.sift_action, bind[4]),
+          sift_reason_code: coal(row.sift_reason_code, bind[5]),
+          sift_transport: coal(row.sift_transport, bind[6]),
+        });
         return { meta: { changes: 1 } };
       }
       if (/UPDATE entitlements SET gen_success_used = gen_success_used \+ 1/.test(sql)) {
@@ -288,7 +318,7 @@ test("running job with generated raw completes to succeeded as method uv on sess
   const { env, jobs, objects, entitlements, ipQuota, gets, puts } = makeEnv();
   jobs.set(JOB_RUNNING, baseJob(JOB_RUNNING, "running"));
   objects.set(`generated/${JOB_RUNNING}.png`, rawBytes);
-  const result = await completeGenerateFromRawIfNeeded(env, jobs.get(JOB_RUNNING)!, { ipHash: IP, unlimitedGen: false });
+  const result = await completeGenerateFromRawIfNeeded(env, jobs.get(JOB_RUNNING)!, { ipHash: IP, unlimitedGen: false }, { outputGate: allowOutputGate });
   assert.equal(result.action, "succeeded");
   assert.equal(result.method, "uv");
   assert.equal(result.charged, true);
@@ -314,7 +344,7 @@ test("already stale-failed with raw and no skin is healed on the next complete c
   const { env, jobs, objects } = makeEnv();
   jobs.set(JOB_STALE, baseJob(JOB_STALE, "failed"));
   objects.set(`generated/${JOB_STALE}.png`, rawBytes);
-  const result = await completeGenerateFromRawIfNeeded(env, jobs.get(JOB_STALE)!, { ipHash: IP, unlimitedGen: false });
+  const result = await completeGenerateFromRawIfNeeded(env, jobs.get(JOB_STALE)!, { ipHash: IP, unlimitedGen: false }, { outputGate: allowOutputGate });
   assert.equal(result.action, "succeeded");
   assert.equal(result.method, "uv");
   const row = jobs.get(JOB_STALE)!;
@@ -332,7 +362,7 @@ test("stale recovery converts a running job with raw instead of stale-failing it
   const old = new Date(nowMs - STALE_RUNNING_GENERATE_MS - 1000).toISOString();
   jobs.set(JOB_RUNNING, baseJob(JOB_RUNNING, "running", { created_at: old, updated_at: old }));
   objects.set(`generated/${JOB_RUNNING}.png`, rawBytes);
-  const detailed = await recoverStaleRunningGenerateJobsDetailed(env, nowMs);
+  const detailed = await recoverStaleRunningGenerateJobsDetailed(env, nowMs, { outputGate: allowOutputGate });
   assert.equal(detailed.completed, 1);
   assert.equal(detailed.staleFailed, 0);
   assert.equal(jobs.get(JOB_RUNNING)!.job_status, "succeeded");
@@ -394,7 +424,7 @@ test("unlimited subjects stay uncharged on a complete-from-raw success", async (
   const { env, jobs, objects, entitlements } = makeEnv();
   jobs.set(JOB_RUNNING, baseJob(JOB_RUNNING, "running"));
   objects.set(`generated/${JOB_RUNNING}.png`, rawBytes);
-  const result = await completeGenerateFromRawIfNeeded(env, jobs.get(JOB_RUNNING)!, { ipHash: IP, unlimitedGen: true });
+  const result = await completeGenerateFromRawIfNeeded(env, jobs.get(JOB_RUNNING)!, { ipHash: IP, unlimitedGen: true }, { outputGate: allowOutputGate });
   assert.equal(result.action, "succeeded");
   assert.equal(result.charged, false);
   assert.equal(Number(jobs.get(JOB_RUNNING)!.entitlement_charged), 0);
@@ -430,7 +460,7 @@ test("running job with generated parameter JSON completes as method param and do
   const raw = encodeParamRaw(spec);
   jobs.set(JOB_RUNNING, baseJob(JOB_RUNNING, "running", { model: "classic" }));
   objects.set(`generated/${JOB_RUNNING}.json`, raw);
-  const result = await completeGenerateFromRawIfNeeded(env, jobs.get(JOB_RUNNING)!, { ipHash: IP, unlimitedGen: false });
+  const result = await completeGenerateFromRawIfNeeded(env, jobs.get(JOB_RUNNING)!, { ipHash: IP, unlimitedGen: false }, { outputGate: allowOutputGate });
   assert.equal(result.action, "succeeded");
   assert.equal(result.method, "param");
   const row = jobs.get(JOB_RUNNING)!;

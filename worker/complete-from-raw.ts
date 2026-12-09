@@ -8,6 +8,14 @@ import { assembleSkinPng, looksLikeParamRaw, parseParamRaw } from "./generate-pa
 import { calendarMonthUtc, chargeSuccess } from "./session";
 import { emailMatchesPreviewUnlimitedAllowlist } from "./preview-unlimited";
 import { flag, type Env } from "./types";
+import {
+  gateSkinBeforeDisplay,
+  MSG_OUTPUT_BLOCKED,
+  MSG_OUTPUT_FAILED,
+  persistOutputModerationResult,
+  type OutputGateDeps,
+  type OutputModerationResult,
+} from "./content-safety";
 
 export type CompleteFromRawAction = "skipped" | "succeeded" | "failed";
 
@@ -23,6 +31,11 @@ export type CompleteFromRawResult = {
 export type CompleteFromRawCharge = {
   ipHash?: string | null;
   unlimitedGen?: boolean;
+};
+
+export type CompleteFromRawDeps = {
+  /** Test hook for the output-moderation gate. Production uses the default DeepSeek-vision gate. */
+  outputGate?: OutputGateDeps;
 };
 
 /** Same-isolate lock so waitUntil follow-through and complete-from-raw do not convert twice. */
@@ -148,6 +161,7 @@ export async function completeGenerateFromRawIfNeeded(
   env: Env,
   row: Record<string, unknown>,
   charge: CompleteFromRawCharge = {},
+  deps: CompleteFromRawDeps = {},
 ): Promise<CompleteFromRawResult> {
   if (!isEligibleToCompleteFromRaw(row)) {
     return { action: "skipped", reason: "not_eligible", row };
@@ -202,6 +216,26 @@ export async function completeGenerateFromRawIfNeeded(
   if (!env.BUCKET) {
     return { action: "skipped", reason: "no_bucket", row };
   }
+
+  // Output moderation of the final 64×64 skin BEFORE writing skins/, marking
+  // succeeded, or charging. This recovery path (job polling, session, stale
+  // recovery) can run on another isolate while the follow-through is still
+  // moderating, so it must apply the same gate. Fail closed.
+  const noUserText = !(typeof row.prompt === "string" && row.prompt.trim());
+  let out: OutputModerationResult;
+  try {
+    out = await gateSkinBeforeDisplay(env, png, deps.outputGate);
+  } catch {
+    out = { verdict: "failed", reason: "moderation_error", model: null, checkedAt: new Date().toISOString() };
+  }
+  await persistOutputModerationResult(env, jobId, out, { noUserText });
+  if (out.verdict !== "allow") {
+    const message = out.verdict === "block" ? MSG_OUTPUT_BLOCKED : MSG_OUTPUT_FAILED;
+    const code = out.verdict === "block" ? "content_blocked" : "content_review";
+    const failed = await markGenerateFailed(env, jobId, message, code);
+    return { action: "failed", reason: "output_moderation", row: failed || row, message };
+  }
+
   await env.BUCKET.put(assetKey, png, { httpMetadata: { contentType: "image/png" } });
 
   const subjectId = String(row.subject_id || "");
@@ -256,17 +290,22 @@ export async function completeGenerateFromRawIfNeeded(
 }
 
 
-async function markGenerateFailed(env: Env, jobId: string, message: string): Promise<Record<string, unknown> | null> {
+async function markGenerateFailed(
+  env: Env,
+  jobId: string,
+  message: string,
+  code: "job_failed" | "content_blocked" | "content_review" = "job_failed",
+): Promise<Record<string, unknown> | null> {
   if (!env.DB) return null;
   const now = new Date().toISOString();
   await env.DB.prepare(
     `UPDATE jobs
-        SET job_status = 'failed', error_code = 'job_failed', error_message = ?, updated_at = ?
+        SET job_status = 'failed', error_code = ?, error_message = ?, updated_at = ?
       WHERE job_id = ?
         AND job_type = 'generate'
         AND (output_asset_key IS NULL OR output_asset_key = '')`,
   )
-    .bind(message, now, jobId)
+    .bind(code, message, now, jobId)
     .run();
   return (await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>()) || null;
 }

@@ -34,6 +34,7 @@ export {
   MSG_OUTPUT_BLOCKED,
   MSG_OUTPUT_FAILED,
 };
+export type { OutputModerationResult } from "./output-moderation";
 
 export type PreGenerateSafety = {
   /** True when the request includes user text that must be screened. */
@@ -208,4 +209,41 @@ export async function gateSkinBeforeDisplay(
 ): Promise<OutputModerationResult> {
   const run = deps.moderate ?? moderateSkinOutput;
   return run(env, png, deps);
+}
+
+/**
+ * Record only the output-moderation result for a job (e.g. complete-from-raw recovery).
+ * Prompt Sift / lexicon columns are never overwritten when they already hold a value:
+ * each pre-generation column uses COALESCE(existing, new). For jobs with no user text,
+ * the "skipped_no_text" markers are filled in only if those columns are still NULL.
+ */
+export async function persistOutputModerationResult(
+  env: Env,
+  jobId: string,
+  out: OutputModerationResult,
+  opts: { noUserText: boolean },
+): Promise<void> {
+  const noText = opts.noUserText;
+  await env.DB.prepare(
+    `UPDATE jobs SET
+       output_moderation_verdict = ?,
+       output_moderation_reason = ?,
+       output_moderation_at = ?,
+       has_user_text = COALESCE(has_user_text, ?),
+       sift_action = COALESCE(sift_action, ?),
+       sift_reason_code = COALESCE(sift_reason_code, ?),
+       sift_transport = COALESCE(sift_transport, ?)
+     WHERE job_id = ?`,
+  )
+    .bind(
+      out.verdict,
+      out.reason,
+      out.checkedAt,
+      noText ? 0 : null,
+      noText ? "skipped_no_text" : null,
+      noText ? "no_user_text" : null,
+      noText ? "skipped" : null,
+      jobId,
+    )
+    .run();
 }

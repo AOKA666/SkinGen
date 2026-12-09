@@ -3,6 +3,7 @@ import {
   completeGenerateFromRawIfNeeded,
   isEligibleToCompleteFromRaw,
   releaseGenerateHourSlotForJob,
+  type CompleteFromRawDeps,
 } from "./complete-from-raw";
 import { STALE_RUNNING_GENERATE_MESSAGE, STALE_RUNNING_GENERATE_MS } from "./stale-generate";
 
@@ -25,14 +26,16 @@ export type RecoverStaleGenerateResult = {
 export async function recoverStaleRunningGenerateJobs(
   env: Env,
   nowMs = Date.now(),
+  deps: CompleteFromRawDeps = {},
 ): Promise<number> {
-  const result = await recoverStaleRunningGenerateJobsDetailed(env, nowMs);
+  const result = await recoverStaleRunningGenerateJobsDetailed(env, nowMs, deps);
   return result.staleFailed + result.completed + result.convertFailed;
 }
 
 export async function recoverStaleRunningGenerateJobsDetailed(
   env: Env,
   nowMs = Date.now(),
+  deps: CompleteFromRawDeps = {},
 ): Promise<RecoverStaleGenerateResult> {
   const out: RecoverStaleGenerateResult = { staleFailed: 0, completed: 0, convertFailed: 0 };
   if (!env.DB) return out;
@@ -48,7 +51,7 @@ export async function recoverStaleRunningGenerateJobsDetailed(
   const jobs = Array.isArray(rows) ? rows : [];
   for (const row of jobs) {
     if (!isEligibleToCompleteFromRaw(row)) continue;
-    const completed = await completeGenerateFromRawIfNeeded(env, row);
+    const completed = await completeGenerateFromRawIfNeeded(env, row, {}, deps);
     if (completed.action === "succeeded") {
       out.completed += 1;
       continue;
