@@ -56,14 +56,14 @@ Unique fully-opaque color counts below were measured on the shipped 64×64 files
 
 | File | Unique opaque colors | Notes |
 |---|---|---|
-| `assets/skins/remix/remix-pit-miner-64.png` + `card-pit-miner.png` | 122 | Original “Pit miner” — riveted charcoal cap, amber headlamp, tool belt and pouches, reflective tape, leather gloves, knee pads. Also the result-state demo skin. |
-| `assets/skins/remix/remix-reed-archer-64.png` + `card-reed-archer.png` | 119 | Original “Reed archer” — sage hood, cream tunic with rust chevrons, chest strap, forearm bracer, quiver and fletchings on the back. |
-| `assets/skins/remix/remix-snowfield-scout-64.png` + `card-snowfield-scout.png` | 104 | Original “Snowfield scout” — fur-lined cream parka, quilt stitching, sky-blue scarf, forehead goggles, mittens and gaiters. Also the right-hand atmosphere figure. |
-| `assets/skins/remix/remix-ash-road-walker-64.png` + `card-ash-road-walker.png` | 126 | Original “Ash road walker” — burgundy wrap cap and open coat, amber cloth sash and pouches, soot hem, bedroll on the back (cloth sash, not gold piglin armor). |
-| `assets/skins/remix/remix-dock-rigger-64.png` + `card-dock-rigger.png` | 113 | Original “Dock rigger” — ribbed knit cap, navy shirt with sand stripes, leather X harness, rope coil and hook, work gloves. |
-| `assets/skins/remix/remix-mesa-kiln-hand-64.png` + `card-mesa-kiln-hand.png` | 118 | Original “Mesa kiln hand” — terracotta headscarf, cream apron with clay smears and a geometric stamp, tool pocket, heat flush. |
-| `assets/skins/remix/remix-lantern-clerk-64.png` + `card-lantern-clerk.png` | 132 | Original “Lantern clerk” — plum-black bob and glasses, open plum coat over an ivory waistcoat, belt lantern and keys (not a villager robe or unibrow). |
-| `assets/skins/remix/remix-greenhouse-tinker-64.png` + `card-greenhouse-tinker.png` | 109 | Original “Greenhouse tinker” — copper shirt, leaf-green apron with vine stitch and seed pockets, forehead goggles, hair sprig, shears. |
+| `assets/skins/remix/remix-orange-hoodie-64.png` + `card-orange-hoodie.png` | 132 | “Orange hoodie” — spiky dark hair, orange pullover hoodie with white drawstrings, dark navy jeans, white sneakers. |
+| `assets/skins/remix/remix-trail-backpacker-64.png` + `card-trail-backpacker.png` | 166 | “Trail backpacker” — brown leather jacket, sage-green backpack, blue jeans, buckled dark boots. |
+| `assets/skins/remix/remix-crowned-knight-64.png` + `card-crowned-knight.png` | 153 | “Crowned knight” — golden crown with red gem, silver chest armor and gauntlets, dark slate pants, armored boots. |
+| `assets/skins/remix/remix-heart-tee-scholar-64.png` + `card-heart-tee-scholar.png` | 134 | “Heart tee scholar” — dark navy bob, round glasses, cream t-shirt with red heart emblem, olive shorts, striped socks. |
+| `assets/skins/remix/remix-scarf-sweater-64.png` + `card-scarf-sweater.png` | 158 | “Scarf sweater” — pink headband, cream sweater with crimson scarf, slate trousers, buckled brown boots. |
+| `assets/skins/remix/remix-crimson-tie-coat-64.png` + `card-crimson-tie-coat.png` | 222 | “Crimson tie coat” — long dark-brown hair, charcoal coat with crimson tie and red trim, tall black boots. |
+| `assets/skins/remix/remix-crimson-gold-mech-64.png` + `card-crimson-gold-mech.png` | 190 | “Crimson gold mech” — red and gold plated armor with glowing cyan visor eyes and chest core. |
+| `assets/skins/remix/remix-sailor-uniform-64.png` + `card-sailor-uniform.png` | 115 | “Sailor uniform” — red-and-white cap, navy-trimmed white sailor uniform with red bow, pleated skirt, striped knee socks. |
 | `assets/illustrations/atmosphere-clay-pal.png` | — | Overwritten in place on 2026-11-24 from the reviewed design source. Posed 3/4 mid-stride render of the Pit miner 64×64 skin, transparent background, light foot contact shadow only; no sticker tile or black edge. Path unchanged. |
 | `assets/illustrations/atmosphere-sage-pal.png` | — | Overwritten in place on 2026-11-24 from the reviewed design source. Posed 3/4 side-wave render of the Snowfield scout 64×64 skin, transparent background, light foot contact shadow only; no sticker tile or black edge. Path unchanged. |
 | `assets/decor/first-screen-ground.png` | — | Copied from the reviewed design source. Desktop first-screen ground, 1280×260: mixed block ground, left stone/dirt stack with chest, right wood/ore stack with workbench, torches, pick, shards. Transparent background; the page cream shows through. |

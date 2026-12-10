@@ -240,14 +240,14 @@ export const STUB_LABEL =
   "Non-production stub. This is a workshop starting skin used to wire the tool, not a result from a live generation model.";
 
 export const PRESET_LOOK_IDS = [
-  "pit-miner",
-  "reed-archer",
-  "snowfield-scout",
-  "ash-road-walker",
-  "dock-rigger",
-  "mesa-kiln-hand",
-  "lantern-clerk",
-  "greenhouse-tinker",
+  "orange-hoodie",
+  "trail-backpacker",
+  "crowned-knight",
+  "heart-tee-scholar",
+  "scarf-sweater",
+  "crimson-tie-coat",
+  "crimson-gold-mech",
+  "sailor-uniform",
 ] as const;
 export type PresetLookId = (typeof PRESET_LOOK_IDS)[number];
 

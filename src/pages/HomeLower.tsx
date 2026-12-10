@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { SkinPreview3D } from "../components/SkinPreview3D";
 import { PRESETS, type PresetLook } from "../lib/presets";
 
 export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) {
@@ -27,7 +28,14 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
             {PRESETS.map((look) => (
               <article className={`remix-card ${look.tint}`} key={look.id}>
                 <div className="remix-art">
-                  <img src={look.card} width={224} height={416} alt={look.alt} />
+                  <SkinPreview3D
+                    skinUrl={look.skin}
+                    model="classic"
+                    variant="remix"
+                    autoRotate={false}
+                    walking
+                    ariaLabel={`${look.alt} Drag to rotate, scroll or pinch to zoom.`}
+                  />
                 </div>
                 <div className="remix-body">
                   <h3>{look.name}</h3>
@@ -87,18 +95,50 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
             and stays see-through where it is empty. After you generate or import a skin, you can edit both layers in this
             tool.
           </p>
-          <div className="layer-diagram" aria-hidden="true">
+          <div className="layer-diagram">
             <figure className="layer-card tint-sage">
-              <div className="layer-swatch swatch-base"></div>
-              <figcaption>Base</figcaption>
+              <div className="layer-figure-well">
+                <img
+                  src="/assets/skins/layers/layer-base.png"
+                  width={88}
+                  height={176}
+                  alt="Base layer only: face, hair, plain shirt, and trousers with no outer armor or crown."
+                />
+              </div>
+              <figcaption>
+                <strong>Base</strong>
+                <span>Face, skin &amp; inner clothes</span>
+              </figcaption>
             </figure>
+            <div className="layer-op" aria-hidden="true">+</div>
             <figure className="layer-card tint-sky">
-              <div className="layer-swatch swatch-overlay"></div>
-              <figcaption>Overlay</figcaption>
+              <div className="layer-figure-well">
+                <img
+                  src="/assets/skins/layers/layer-overlay.png"
+                  width={88}
+                  height={176}
+                  alt="Overlay layer only: golden crown, silver chest armor, gauntlets, and buckled boots over a transparent checkerboard where empty."
+                />
+              </div>
+              <figcaption>
+                <strong>Overlay</strong>
+                <span>Crown, armor &amp; details (clear where empty)</span>
+              </figcaption>
             </figure>
+            <div className="layer-op" aria-hidden="true">=</div>
             <figure className="layer-card tint-peach">
-              <div className="layer-swatch swatch-together"></div>
-              <figcaption>Together</figcaption>
+              <div className="layer-figure-well">
+                <img
+                  src="/assets/skins/layers/layer-together.png"
+                  width={88}
+                  height={176}
+                  alt="Combined skin: base and overlay layers stacked together into the complete crowned knight character."
+                />
+              </div>
+              <figcaption>
+                <strong>Together</strong>
+                <span>Finished wearable 64×64 skin</span>
+              </figcaption>
             </figure>
           </div>
         </div>

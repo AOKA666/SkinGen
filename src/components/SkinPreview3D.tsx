@@ -7,6 +7,7 @@ export type PreviewAngle = "front" | "back" | "arms";
 // A leisurely full orbit of 30 seconds: 2π / 30 ≈ 0.2094 rad/s.
 const AUTO_ROTATE_SPEED = (Math.PI * 2) / 30;
 const STAGE_ZOOM = 0.86;
+const REMIX_ZOOM = 0.72;
 const CARD_ZOOM_FRONT = 0.9;
 const CARD_ZOOM_ARMS = 1.35;
 
@@ -46,6 +47,7 @@ export function SkinPreview3D({
   onUserPause,
   variant = "card",
   walking = false,
+  ariaLabel,
   textureOverride = null,
   textureOverrideVersion = 0,
 }: {
@@ -54,13 +56,14 @@ export function SkinPreview3D({
   angle?: PreviewAngle;
   autoRotate?: boolean;
   onUserPause?: () => void;
-  variant?: "card" | "stage";
+  variant?: "card" | "stage" | "remix";
   /**
    * Play skinview3d's WalkingAnimation (limb swing) on the character.
    * Independent of autoRotate, which orbits playerWrapper. Skipped when the
    * user prefers reduced motion.
    */
   walking?: boolean;
+  ariaLabel?: string;
   /**
    * Optional 64×64 canvas painted into the viewer's skin texture in place
    * (no viewer rebuild, so camera, zoom, spin and walking progress are kept).
@@ -102,16 +105,28 @@ export function SkinPreview3D({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const parent = canvas.parentElement;
-    const startWidth = variant === "stage" ? parent?.clientWidth || 480 : Math.min(parent?.clientWidth || 320, 420);
+    const startWidth =
+      variant === "stage"
+        ? parent?.clientWidth || 480
+        : variant === "remix"
+          ? parent?.clientWidth || 220
+          : Math.min(parent?.clientWidth || 320, 420);
     const startHeight =
-      variant === "stage" ? parent?.clientHeight || 420 : Math.min(240, Math.round(startWidth * 0.75));
+      variant === "stage"
+        ? parent?.clientHeight || 420
+        : variant === "remix"
+          ? parent?.clientHeight || 210
+          : Math.min(240, Math.round(startWidth * 0.75));
     const viewer = new SkinViewer({
       canvas,
       width: startWidth,
       height: startHeight,
       model: model === "slim" ? "slim" : "default",
-      zoom: variant === "stage" ? STAGE_ZOOM : CARD_ZOOM_FRONT,
+      zoom: variant === "stage" ? STAGE_ZOOM : variant === "remix" ? REMIX_ZOOM : CARD_ZOOM_FRONT,
     });
+    if (variant === "remix") {
+      viewer.playerWrapper.rotation.y = 0.35;
+    }
     viewer.controls.enableRotate = true;
     viewer.controls.enableZoom = true;
     viewer.controls.enablePan = false;
@@ -134,9 +149,9 @@ export function SkinPreview3D({
       if (viewer.disposed) return;
       const host = canvas.parentElement;
       if (!host) return;
-      if (variant === "stage") {
-        const w = host.clientWidth || 480;
-        const h = host.clientHeight || 420;
+      if (variant === "stage" || variant === "remix") {
+        const w = host.clientWidth || (variant === "stage" ? 480 : 220);
+        const h = host.clientHeight || (variant === "stage" ? 420 : 210);
         if (w > 0 && h > 0) {
           viewer.width = w;
           viewer.height = h;
@@ -239,11 +254,14 @@ export function SkinPreview3D({
     // skinUrl intentionally excluded: a texture change must not reset the camera.
   }, [angle, model]);
 
+  const figureClass =
+    variant === "stage" ? "stage-preview-figure" : variant === "remix" ? "remix-preview-figure" : "preview-figure";
+
   return (
-    <div className={variant === "stage" ? "stage-preview-figure" : "preview-figure"}>
+    <div className={figureClass}>
       <canvas
         ref={canvasRef}
-        aria-label="3D skin preview that slowly auto-rotates. Drag to rotate, scroll or pinch to zoom."
+        aria-label={ariaLabel || "3D skin preview that slowly auto-rotates. Drag to rotate, scroll or pinch to zoom."}
       />
     </div>
   );

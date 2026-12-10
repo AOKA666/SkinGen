@@ -284,14 +284,14 @@ function innerUnchanged(before: RgbaImage, after: RgbaImage): boolean {
 }
 
 const workshop = [
-  "remix/remix-pit-miner-64.png",
-  "remix/remix-lantern-clerk-64.png",
-  "remix/remix-greenhouse-tinker-64.png",
-  "remix/remix-snowfield-scout-64.png",
-  "remix/remix-reed-archer-64.png",
-  "remix/remix-ash-road-walker-64.png",
-  "remix/remix-dock-rigger-64.png",
-  "remix/remix-mesa-kiln-hand-64.png",
+  "remix/remix-orange-hoodie-64.png",
+  "remix/remix-trail-backpacker-64.png",
+  "remix/remix-crowned-knight-64.png",
+  "remix/remix-heart-tee-scholar-64.png",
+  "remix/remix-scarf-sweater-64.png",
+  "remix/remix-crimson-tie-coat-64.png",
+  "remix/remix-crimson-gold-mech-64.png",
+  "remix/remix-sailor-uniform-64.png",
   "demo-workshop-figure-64.png",
 ];
 
@@ -352,7 +352,7 @@ test("front-view character on a 512 canvas packs to a wearable UV, not a sliced 
 });
 
 test("preferPack still accepts a real official UV atlas", () => {
-  const miner = load("remix/remix-pit-miner-64.png");
+  const miner = load("remix/remix-orange-hoodie-64.png");
   const up = resizeNearest(miner, 512, 512);
   assert.equal(looksLikeOfficialUv(up, "classic"), true);
   assert.equal(convertModelImageToSkin(up, "classic").method, "uv");
@@ -363,7 +363,7 @@ test("preferPack still accepts a real official UV atlas", () => {
 });
 
 test("a copied face on the torso is rejected as an official UV", () => {
-  const miner = load("remix/remix-pit-miner-64.png");
+  const miner = load("remix/remix-orange-hoodie-64.png");
   const fake: RgbaImage = { width: 64, height: 64, data: new Uint8Array(miner.data) };
   // Copy head front onto torso front (Lock-style second face).
   for (let y = 0; y < 8; y++) {
@@ -406,7 +406,7 @@ test("upper-left sprite on a 512 canvas is packed, not accepted as a UV atlas", 
 });
 
 test("slightly underfilled official UV still converts via atlas fallback", () => {
-  const miner = load("remix/remix-pit-miner-64.png");
+  const miner = load("remix/remix-orange-hoodie-64.png");
   const tweaked: RgbaImage = { width: 64, height: 64, data: new Uint8Array(miner.data) };
   // Clear most of the left-arm island so the strict official-UV gate fails.
   for (let y = 52; y < 64; y++) {
@@ -1229,7 +1229,7 @@ function makeChatGptStyleComposite(atlas: RgbaImage, size = 1024): RgbaImage {
 }
 
 test("a clean official UV including 512×512 is accepted as method uv even if preferPack is set", () => {
-  const miner = load("remix/remix-pit-miner-64.png");
+  const miner = load("remix/remix-orange-hoodie-64.png");
   const up = resizeNearest(miner, 512, 512);
   assert.equal(looksLikeOfficialUv(miner, "classic"), true);
   assert.equal(looksLikeOfficialUv(up, "classic"), true);
@@ -1251,7 +1251,7 @@ test("a clean official UV including 512×512 is accepted as method uv even if pr
 });
 
 test("a ChatGPT-style composite extracts only the UV region and is not packed as a portrait", () => {
-  const miner = load("remix/remix-pit-miner-64.png");
+  const miner = load("remix/remix-orange-hoodie-64.png");
   const composite = makeChatGptStyleComposite(miner, 1024);
   assert.equal(looksLikeOfficialUv(composite, "classic"), false, "the full composition is not itself an atlas");
   const found = extractUvAtlasRegion(composite, "classic");
@@ -1289,7 +1289,7 @@ test("a clearly single front-view character still packs; an already-folded 64 is
   assert.equal(packed.method, "packed");
   assert.equal(skinLooksWearable(packed.skin, "classic"), true);
 
-  const miner = load("remix/remix-pit-miner-64.png");
+  const miner = load("remix/remix-orange-hoodie-64.png");
   assert.equal(looksLikeUvChart(miner, "classic"), true);
   const folded = convertModelImageToSkin(miner, "classic", null, { preferPack: true });
   assert.equal(folded.method, "uv");
@@ -1306,7 +1306,7 @@ test("a clearly single front-view character still packs; an already-folded 64 is
 
 
 test("a padded non-multiple-of-64 full atlas is extracted as the large sheet, not a 256 island crop", () => {
-  const miner = load("remix/remix-pit-miner-64.png");
+  const miner = load("remix/remix-orange-hoodie-64.png");
   const atlas = resizeNearest(miner, 1216, 1216);
   const canvas: RgbaImage = { width: 1254, height: 1254, data: new Uint8Array(1254 * 1254 * 4) };
   const ox = 19, oy = 15;
@@ -1378,7 +1378,7 @@ function sha256Hex(bytes: Uint8Array): string {
 }
 
 test("an official atlas with opaque checkerboard or flat near-white unused gaps is accepted as uv, not packed", () => {
-  const miner = load("remix/remix-pit-miner-64.png");
+  const miner = load("remix/remix-orange-hoodie-64.png");
   const checker = paintUnused(miner, "classic", (x, y) => ((x + y) & 1) === 0 ? [255, 255, 255, 255] : [226, 226, 226, 255]);
   const flat = paintUnused(miner, "classic", () => [248, 248, 248, 255]);
   for (const [name, img] of [["checker", checker], ["flat", flat]] as const) {

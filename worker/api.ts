@@ -670,7 +670,7 @@ async function jobAssetGet(request: Request, env: Env, jobId: string): Promise<R
   if (row.backend === "live") {
     return apiError(404, "not_found", "The skin file is no longer available.");
   }
-  const look = row.look_id && LOOKS.has(row.look_id) ? row.look_id : "pit-miner";
+  const look = row.look_id && LOOKS.has(row.look_id) ? row.look_id : PRESET_LOOK_IDS[0];
   try {
     const skin = await loadBundledSkin(env, request, look);
     return new Response(skin, {
@@ -726,7 +726,7 @@ async function exportJob(request: Request, env: Env): Promise<Response> {
     if (row.model === "slim" || row.model === "classic") model = row.model;
     if (row.output_asset_key) png = await getObject(env, row.output_asset_key);
     if (!png) {
-      const look = row.look_id && LOOKS.has(row.look_id) ? row.look_id : "pit-miner";
+      const look = row.look_id && LOOKS.has(row.look_id) ? row.look_id : PRESET_LOOK_IDS[0];
       png = await loadBundledSkin(env, request, look);
     }
   } else {
