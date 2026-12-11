@@ -55,7 +55,7 @@ export default function EditorPage() {
             not use a generation. SkinGen is not a public gallery.
           </p>
         </div>
-        <div className="btn-row" style={{ margin: "12px 0 20px" }}>
+        <div className="btn-row" style={{ margin: "12px 0 8px" }}>
           <button type="button" className="btn btn-primary" onClick={() => importRef.current?.click()}>
             Import a skin PNG
           </button>
@@ -69,6 +69,17 @@ export default function EditorPage() {
             Back to the generator
           </Link>
         </div>
+        <aside className="pricing-upsell" aria-label="Paid generation plans">
+          <div>
+            <p className="pricing-upsell-title">Need more Emerald?</p>
+            <p className="pricing-upsell-copy">
+              View one-time paid plans for $5.00 (20 Emerald) or $15.00 (100 Emerald). There is no automatic renewal.
+            </p>
+          </div>
+          <Link className="btn btn-primary" to="/pricing">
+            View pricing
+          </Link>
+        </aside>
         {msg && <p className="callout callout-error">{msg}</p>}
         <div className="studio-result">
           <div>
