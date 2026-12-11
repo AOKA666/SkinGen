@@ -33,6 +33,7 @@
           "type": "string",
           "enum": [
             "closed",
+            "open",
             "test_open"
           ]
         },
