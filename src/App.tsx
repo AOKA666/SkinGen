@@ -21,16 +21,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<Home />} />
       <Route path="/how-to-apply" element={<StaticPage body={howToApply} />} />
-      <Route
-        path="/image-to-minecraft-skin"
-        element={
-          <StaticPage
-            body={imageToMinecraftSkin}
-            title="Image to Minecraft Skin Converter: Template Mapping Steps | SkinG"
-            description="How to convert a photo to a 64×64 Minecraft skin: reference choice, PNG rules, Classic vs Slim arms, layer mapping and where SkinGen gives you a starting point."
-          />
-        }
-      />
+      <Route path="/image-to-minecraft-skin" element={<StaticPage body={imageToMinecraftSkin} />} />
       <Route path="/faq" element={<StaticPage body={faq} />} />
       <Route path="/about" element={<StaticPage body={about} />} />
       <Route path="/contact" element={<ContactPage />} />
