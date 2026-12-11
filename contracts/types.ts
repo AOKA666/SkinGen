@@ -41,7 +41,7 @@ export type Job = {
 };
 
 export type ProductPlan = {
-  sku: string;
+  sku: "free" | "emerald_20" | "emerald_100";
   name: string;
   description: string;
   priceUsd: number;
