@@ -1,0 +1,80 @@
+<div class="page-head">
+        <p class="kicker">Manual image-to-skin workflow</p>
+        <h1>How to convert an image to a Minecraft skin</h1>
+        <p class="lead">An image to Minecraft skin converter cannot simply shrink a picture into a wearable character. You must map the reference onto Minecraft’s 64×64 PNG template, choose Classic or Slim, paint every visible side, and inspect the result in 3D. This guide explains that manual process and where SkinGen can provide only a generated starting point.</p>
+        <p><small>Content updated: <time datetime="2026-12-11">December 11, 2026</time></small></p>
+      </div>
+      <div class="prose">
+        <h2>What “convert image to Minecraft skin” really means</h2>
+        <p>A normal image is flat and usually shows only one viewpoint. A Minecraft skin is an unfolded texture for a block-shaped head, torso, two arms, and two legs. Converting one requires design decisions: which features to keep, where hidden sides should continue, how colors should be simplified, and whether raised-looking details belong on the outer layer.</p>
+        <p><a href="/">SkinGen</a> can generate a starting 64×64 skin from an uploaded image and lets you preview and edit that result. It does not guarantee an exact conversion, infer every hidden view correctly, or automatically turn every arbitrary picture into a faithful finished skin. The steps below describe how to plan and refine the conversion yourself.</p>
+
+        <h2>Before you start: choose a usable reference</h2>
+        <p>Use an image you have the right to use. A front-facing character with clear clothing boundaries and even lighting is easier to interpret than a cropped portrait, dramatic pose, busy background, or heavily shaded photograph. If possible, collect front, back, and side references. Decide which two or three features—such as hair shape, jacket color, or boots—must remain recognizable after simplification.</p>
+
+        <h2>File and canvas requirements</h2>
+        <ul>
+          <li><strong>Finished format:</strong> save the wearable texture as PNG. JPEG does not preserve transparent pixels and can introduce blurry compression artifacts.</li>
+          <li><strong>Finished dimensions:</strong> use exactly 64×64 pixels for the modern skin layout supported by SkinGen. Do not resize with smoothing.</li>
+          <li><strong>Pixel handling:</strong> draw with a hard one-pixel pencil and use nearest-neighbor scaling whenever you zoom or resize a working view.</li>
+          <li><strong>Transparency:</strong> keep required base-layer body regions painted. Use transparency only where the optional outer layer should be absent.</li>
+          <li><strong>Color mode:</strong> standard RGB or RGBA PNG is the safest choice. Avoid indexed export settings that unexpectedly replace transparent or low-opacity pixels.</li>
+        </ul>
+        <p>Older 64×32 skins use a legacy mirrored-limb layout. This guide targets the modern 64×64 format, which has separate texture areas for both arms and both legs.</p>
+
+        <h2>Classic versus Slim arms</h2>
+        <p>Choose the model before painting the arms. The Classic model has arms that are 4 pixels wide on the character. The Slim model has 3-pixel-wide arms and uses different arm face positions within the same 64×64 canvas. A texture painted for one model can show missing columns, seams, or misplaced sleeves on the other.</p>
+        <p>The head, torso, and legs follow the same overall modern template concept, but that does not make the arm layouts interchangeable. Record the model choice and use it consistently in your editor, 3D preview, download, and Minecraft import.</p>
+
+        <h2>Step-by-step manual conversion</h2>
+        <ol>
+          <li><strong>Open a correct 64×64 template.</strong> Use a skin editor that displays labeled faces or a trustworthy blank modern template. Do not paint over guide labels in the exported texture.</li>
+          <li><strong>Choose Classic or Slim.</strong> Set the arm geometry before adding sleeves, hands, or shoulder details.</li>
+          <li><strong>Reduce the reference to a palette.</strong> Pick a small set of colors for skin, hair, main clothing, secondary clothing, footwear, highlights, and shadows. Sampled photographic colors often need manual adjustment so neighboring areas remain distinct.</li>
+          <li><strong>Block in the base layer.</strong> Paint the head, torso, arms, and legs as complete solid forms. Start with large color regions rather than eyes, buttons, or single-pixel highlights.</li>
+          <li><strong>Map the front view.</strong> Place the face, hairline, shirt or jacket front, trousers, and shoes. Center important features and remember that the available faces are only a few pixels wide.</li>
+          <li><strong>Design the back and sides.</strong> Continue seams, hair, belts, sleeves, and footwear around corners. When the reference does not show a surface, make a consistent design choice instead of pretending the image supplied that information.</li>
+          <li><strong>Separate the limbs.</strong> Check the left and right arm and leg regions independently. Copying without considering orientation can produce reversed symbols or seams on the inner faces.</li>
+          <li><strong>Add restrained shading.</strong> Use small value changes to distinguish planes. Avoid copying smooth photographic gradients pixel by pixel; broad, readable clusters work better at Minecraft skin scale.</li>
+          <li><strong>Add the outer layer.</strong> Use the hat, jacket, sleeve, and trouser overlays for hair volume, brims, cuffs, armor, or raised trim. Leave unused overlay pixels fully transparent.</li>
+          <li><strong>Inspect in 3D.</strong> Rotate the character and check the front, back, both sides, tops and bottoms of limbs, under the head, and the spaces revealed while walking.</li>
+          <li><strong>Correct seams and export.</strong> Fix disconnected lines, transparent holes in the base, model mismatches, and stray overlay pixels. Export an unsmoothed 64×64 PNG and inspect the exported file once more.</li>
+        </ol>
+
+        <h2>Base layer and outer layer</h2>
+        <p>The base layer is the character’s underlying skin and clothing. Treat it as the complete design: face, scalp or basic hair, torso, arms, legs, and shoes should still make sense if all outer layers are disabled.</p>
+        <p>The outer layer sits slightly above the base and can create a second surface for a hat, hair strands, jacket, sleeves, trouser details, or accessories. It does not create smooth curves or unlimited thickness. Large solid overlay areas can look bulky, flicker visually against the base, or hide useful shading. Keep empty overlay areas transparent and preview the skin with overlays both enabled and disabled.</p>
+
+        <h2>How to translate detail without making noise</h2>
+        <p>At this scale, one pixel may represent an eye, buckle, seam, or highlight. Prioritize silhouette and color grouping before tiny decoration. Use contrast to separate hair from the face and hands from sleeves. Place asymmetric details deliberately, because a mark that looks correct on the flat sheet may appear on the wrong arm or face after wrapping.</p>
+        <p>For facial features, inspect the front of the head at actual pixel scale rather than relying only on a highly enlarged canvas. For clothing, carry horizontal bands around adjacent faces and verify that their edge pixels meet. Avoid semi-transparent antialiasing around ordinary base-layer shapes; crisp edges are more predictable.</p>
+
+        <h2>Practical limitations</h2>
+        <ul>
+          <li><strong>Missing viewpoints:</strong> a front image contains no reliable information about the back, sides, or hidden surfaces. Those areas must be designed or supported by additional references.</li>
+          <li><strong>Different geometry:</strong> curves, flowing fabric, fingers, facial contours, and realistic hair must be simplified onto rectangular body parts.</li>
+          <li><strong>Very low resolution:</strong> logos, text, jewelry, facial resemblance, and patterned fabric may be impossible to preserve clearly.</li>
+          <li><strong>Lighting is not material:</strong> highlights and shadows in a photo may come from the scene rather than the character. Copying them literally can make the skin look uneven when rotated.</li>
+          <li><strong>Perspective distortion:</strong> a turned or foreshortened limb cannot be pasted directly onto an orthographic skin face without redrawing it.</li>
+          <li><strong>No exact look-alike guarantee:</strong> manual work and generated starting skins both require interpretation, and a block character cannot reproduce every property of the source image.</li>
+          <li><strong>Platform restrictions:</strong> completing the PNG does not mean every Minecraft platform can import it. Xbox, PlayStation, and Switch do not support arbitrary custom skin import.</li>
+        </ul>
+
+        <h2>Using SkinGen as a starting point</h2>
+        <p>If you prefer a generated draft, return to the <a href="/">SkinGen image tool</a>, upload a permitted PNG, JPEG, or WebP reference, choose Classic or Slim, and generate a starting skin. Rotate the preview, edit incorrect pixels and layers, and download the 64×64 PNG. Generation may simplify, omit, or reinterpret features, so compare all sides against your plan before using the result.</p>
+        <p>After downloading, follow the <a href="/how-to-apply">SkinGen application guide</a> for Java, supported Bedrock devices, and console limitations. The broader <a href="/faq">FAQ</a> explains file, account, and generation questions.</p>
+
+        <h2>Frequently asked questions</h2>
+        <div class="faq">
+          <details open><summary>Can an image to Minecraft skin converter make an exact skin automatically?</summary><p>No converter can recover viewpoints that are absent from one flat image or preserve unlimited detail on a 64×64 block texture. SkinGen can generate a starting interpretation from an uploaded image, but you should inspect and edit it rather than assume an exact conversion.</p></details>
+          <details><summary>Can I paste a photo directly onto the skin template?</summary><p>Not effectively. A photo uses perspective, smooth shading, and a rectangular frame, while the template contains separate orthographic faces. Reduce the reference to colors and features, then redraw those features on the correct body faces.</p></details>
+          <details><summary>Must the final Minecraft skin be a PNG?</summary><p>Yes for this workflow. Export a 64×64 PNG so crisp pixels and transparent outer-layer areas are preserved. Do not export the finished skin as JPEG.</p></details>
+          <details><summary>What is the difference between Classic and Slim?</summary><p>Classic uses 4-pixel-wide character arms, while Slim uses 3-pixel-wide arms. Their arm texture layouts differ, so choose one before painting and select the same model when importing the skin.</p></details>
+          <details><summary>Should clothing go on the base or outer layer?</summary><p>Paint a complete underlying character on the base. Add only raised-looking details—such as a jacket edge, cuff, hair strand, brim, or armor trim—to the outer layer, leaving unused outer pixels transparent.</p></details>
+          <details><summary>Why do lines break at the side of the body?</summary><p>The pixels on adjacent template faces may not meet where expected, or one face may be oriented differently on the flat sheet. Inspect the wrapped skin in 3D, identify the two edge rows, and adjust them together.</p></details>
+          <details><summary>Can I use a 128×128 or 256×256 image as the finished skin?</summary><p>Use reference images at any convenient size, but this SkinGen workflow exports and edits the standard 64×64 skin format. Resize or redraw onto a 64×64 template with nearest-neighbor handling rather than assuming a higher-resolution image will import.</p></details>
+          <details><summary>Will a completed skin work on consoles?</summary><p>No. Xbox, PlayStation, and Nintendo Switch do not support importing an arbitrary custom skin PNG. See the <a href="/how-to-apply">application guide</a> for supported routes and official references.</p></details>
+        </div>
+
+        <div class="btn-row"><a class="btn btn-primary" href="/">Generate a starting skin</a><a class="btn" href="/how-to-apply">Apply a downloaded skin</a><a class="btn" href="/faq">Read the FAQ</a></div>
+      </div>
