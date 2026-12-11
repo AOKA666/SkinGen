@@ -79,3 +79,47 @@ export const PRODUCT_PLANS: readonly ProductPlan[] = [
     autoRenew: false,
   },
 ] as const;
+
+// Payment catalog contract shared by the Worker and frontend.
+export type EmeraldSku = "emerald_20" | "emerald_100";
+
+export type EmeraldPack = {
+  sku: EmeraldSku;
+  amountCents: number;
+  amountUsd: string;
+  emeralds: number;
+  productName: string;
+};
+
+export type PaymentStatus = "closed" | "open" | "test_open";
+
+export type PaymentsState = {
+  status: PaymentStatus;
+  provider: "waffo_pancake" | null;
+  mode: "test" | "prod" | null;
+};
+
+export type CatalogPack = EmeraldPack;
+
+export type CatalogResponse = {
+  ok: boolean;
+  packs: CatalogPack[];
+};
+
+export type CheckoutResponse = {
+  ok: boolean;
+  checkout_url?: string;
+  session_id?: string;
+  order_id?: string;
+  sku?: EmeraldSku;
+  expires_at?: string | null;
+  error?: { code?: string; message?: string };
+};
+
+export type WaffoCheckoutStatus = "open" | "closed" | "unavailable";
+
+export type WaffoCheckoutSession = {
+  sessionId: string;
+  checkoutUrl: string;
+  expiresAt: string | null;
+};
