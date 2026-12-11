@@ -39,3 +39,43 @@ export type Job = {
   updated_at: string;
   expires_at: string | null;
 };
+
+export type ProductPlan = {
+  sku: string;
+  name: string;
+  description: string;
+  priceUsd: number;
+  currency: "USD";
+  oneTime: true;
+  autoRenew: false;
+};
+
+export const PRODUCT_PLANS: readonly ProductPlan[] = [
+  {
+    sku: "free",
+    name: "Free",
+    description: "Free tier with a monthly successful-generation allowance.",
+    priceUsd: 0,
+    currency: "USD",
+    oneTime: false,
+    autoRenew: false,
+  },
+  {
+    sku: "emerald_20",
+    name: "20 Emeralds",
+    description: "Prepaid Emeralds for AI generations.",
+    priceUsd: 5,
+    currency: "USD",
+    oneTime: true,
+    autoRenew: false,
+  },
+  {
+    sku: "emerald_100",
+    name: "100 Emeralds",
+    description: "Prepaid Emeralds for AI generations.",
+    priceUsd: 15,
+    currency: "USD",
+    oneTime: true,
+    autoRenew: false,
+  },
+] as const;
