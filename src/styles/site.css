@@ -163,6 +163,31 @@ h3, .h3 { font-size: 18px; margin: 0 0 8px; font-weight: 600; }
 .prose p, .prose li { color: var(--text-muted); }
 .prose a { color: #9A3E14; }
 .prose h2 { margin-top: 32px; }
+
+.pricing-upsell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--card-gold);
+}
+.pricing-upsell-title {
+  margin: 0 0 2px;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 650;
+}
+.pricing-upsell-copy {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.pricing-upsell .btn { flex: none; }
 .pending { font-family: var(--font-mono); font-size: 0.86em; color: #9A3E14; }
 
 .btn {
@@ -1069,6 +1094,14 @@ textarea { min-height: 140px; resize: vertical; }
   .legal-notice-disclaimer .disclaimer-kicker { font-size: 15px; }
   .legal-notice-adjacent { font-size: 13px; padding: 8px 0 10px; }
   .keyword-lead { font-size: 15px; margin: 12px 0 16px; }
+  .pricing-upsell {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 16px;
+    padding: 12px 14px;
+  }
+  .pricing-upsell .btn { width: 100%; }
   .band { padding: 36px 0; }
   .page-head { padding: 24px 0 8px; }
   .callout .title { font-size: 16px; margin-bottom: 4px; }
