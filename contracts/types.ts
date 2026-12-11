@@ -1,3 +1,81 @@
+export type ApiErrorBody = {
+  ok: false;
+  error: {
+    code: string;
+    message: string;
+    details?: Record<string, unknown>;
+  };
+};
+
+export type ApiError = ApiErrorBody["error"];
+
+export type SessionResponse = {
+  ok: true;
+  backend: "stub" | "live";
+  payments: PaymentsState;
+  subject: {
+    subject_type: "guest" | "user";
+    subject_id: string;
+    auth_provider: "google" | null;
+    display_name: string | null;
+    email_hint: string | null;
+  };
+  entitlement: EntitlementResponse;
+  emerald_balance: number | null;
+  analytics: { ga4_configured: boolean };
+  turnstile: { configured: boolean };
+};
+
+export type EntitlementResponse = {
+  plan_code: "free_guest" | "pro_monthly" | "pro_annual" | "waitlist_only";
+  plan_status: "active" | "none" | "canceled" | "pending";
+  period_start: string;
+  period_end: string;
+  gen_success_limit: number;
+  gen_success_limit_pending: true;
+  gen_success_used: number;
+  gen_remaining: number;
+  gen_unlimited: boolean;
+  max_concurrent_jobs: number;
+  max_upload_bytes: number;
+  max_upload_bytes_pending: true;
+  gen_jobs_per_hour_limit: number;
+  export_jobs_per_day_limit: number;
+  export_jobs_today_used: number;
+  mcpack_export_enabled: true;
+  watermark_on_skin_file: false;
+  cloud_save_enabled: false;
+  payments_closed: boolean;
+  remix_consumes_quota: boolean;
+  remix_consumes_quota_pending: true;
+};
+
+export type GenerateResponse = {
+  ok: true;
+  backend: "stub" | "live";
+  job: Job;
+  entitlement: EntitlementResponse;
+  image_model?: string;
+};
+
+export type JobResponse = {
+  ok: true;
+  backend: "stub" | "live";
+  job: Job;
+  entitlement: EntitlementResponse;
+};
+
+export type ExportResponse = {
+  ok: true;
+  export: {
+    export_id: string;
+    format: "png" | "mcpack";
+    download_url: string;
+    expires_at: string;
+    watermark_on_skin_file: false;
+  };
+};
+
 export const PRESET_LOOK_IDS = [
   "card-crimson-gold-mech",
   "card-heart-tee-scholar",
