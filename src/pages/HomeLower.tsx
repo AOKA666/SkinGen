@@ -5,17 +5,147 @@ import { PRESETS, type PresetLook } from "../lib/presets";
 export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) {
   return (
     <div className="home-lower">
-      <div className="wrap">
-        <p className="keyword-lead">
-          SkinGen is a minecraft ai skin generator from image. You upload a photo or drawing, get a starting 64×64
-          wearable skin, then preview and edit it in the same tool before you download a clean PNG. No account is
-          required.
-        </p>
-        <p className="fold-note">
-          One generation is a starting skin, not a look-alike guarantee. Use a photo or drawing you have the right to
-          use — not a celebrity photo or a copyrighted character used as a demo. Upload PNG, JPEG, or WebP up to 8 MB.
-        </p>
-      </div>
+      <section className="band" id="upload-generate">
+        <div className="wrap">
+          <p className="kicker">Step 1</p>
+          <h2>上传图片，生成 64×64 皮肤</h2>
+          <p className="keyword-lead">
+            SkinGen is a minecraft skin generator and minecraft ai skin generator from image. Upload a photo or drawing,
+            choose the arm model, then generate a starting 64×64 wearable skin before previewing, editing, and exporting
+            it in the same tool. No account is required.
+          </p>
+          <p className="fold-note">
+            One generation is a starting skin, not a look-alike guarantee. Use a photo or drawing you have the right to
+            use — not a celebrity photo or a copyrighted character used as a demo. Upload PNG, JPEG, or WebP up to 8 MB.
+          </p>
+          <p>
+            Prefer to understand the layout before uploading? Read our{" "}
+            <Link to="/image-to-minecraft-skin">image to minecraft skin</Link> guide.
+          </p>
+          <a className="btn btn-primary" href="#main">
+            Upload an image
+          </a>
+        </div>
+      </section>
+      <section className="band band-alt" id="choose-model">
+        <div className="wrap">
+          <p className="kicker">Step 2</p>
+          <h2>先选对模型：经典手臂与细手臂</h2>
+          <p className="lead-inline">
+            Choose Classic for four-pixel-wide arms or Slim for three-pixel-wide arms before generating. The model choice
+            affects the wearable skin layout, so it should match the Minecraft profile where you plan to use it.
+          </p>
+          <div className="verify">
+            <li>
+              <strong>Classic</strong> uses 4px arms. Pick it when your Minecraft account uses the standard character
+              model.
+            </li>
+            <li>
+              <strong>Slim</strong> uses 3px arms. Pick it when your Minecraft account uses the slim character model.
+            </li>
+          </div>
+        </div>
+      </section>
+      <section className="band" id="preview-edit">
+        <div className="wrap">
+          <p className="kicker">Step 3</p>
+          <h2>生成后在页面里 3D 预览与手动修改</h2>
+          <p className="lead-inline">
+            Stay on this page after generation. Rotate the 3D preview to inspect the front, back, and arms, then use the
+            pixel editor to fix colors and details before exporting. Your edited pixels update the live preview as you
+            work.
+          </p>
+          <a className="btn" href="#studio-edit">
+            Preview and edit your skin
+          </a>
+        </div>
+      </section>
+      <section className="band band-alt" id="real-example">
+        <div className="wrap">
+          <p className="kicker">Step 4</p>
+          <h2>真实例子：一张照片到一张可用的皮肤</h2>
+          <p className="lead-inline">
+            Start with a clear portrait or drawing, select the correct Classic or Slim model, and generate a 64×64
+            starting skin. Rotate the result, correct the face and clothing with the pixel editor, and continue until it
+            works as your Minecraft character rather than as a perfect photorealistic copy. A flat photo cannot reveal
+            every side, so manual correction is part of the process.
+          </p>
+        </div>
+      </section>
+      <section className="band" id="download-import">
+        <div className="wrap">
+          <p className="kicker">Step 5</p>
+          <h2>下载 PNG 并导入 Minecraft</h2>
+          <p className="lead-inline">
+            Download a clean, watermark-free 64×64 PNG from the workbench, then import it in Minecraft: Java Edition or on
+            a Bedrock platform that officially supports custom skin imports. Console editions such as Xbox, PlayStation,
+            and Switch do not support importing custom skins.
+          </p>
+          <div className="btn-row">
+            <Link className="btn btn-primary" to="/how-to-apply">
+              How to import your skin
+            </Link>
+            <a className="btn" href="#main">
+              Download PNG
+            </a>
+          </div>
+        </div>
+      </section>
+      <section className="band band-alt" id="tool-limits">
+        <div className="wrap">
+          <p className="kicker">Step 6</p>
+          <h2>这个工具做不到什么</h2>
+          <p className="lead-inline">
+            skingen cannot reproduce every visible detail from a flat photo, recover hidden sides, or create native mobile
+            apps. It produces standard 64×64 skin files rather than HD 128×128 or 256×256 skins, does not install skins on
+            consoles, and cannot provide live in-account export history as a product feature.
+          </p>
+        </div>
+      </section>
+      <section className="band" id="faq">
+        <div className="wrap">
+          <p className="kicker">Step 7</p>
+          <h2>常见问题</h2>
+          <div className="faq">
+            <details open>
+              <summary>What file do I get?</summary>
+              <p>
+                You get a standard 64×64 PNG skin file. You can also download an optional .mcpack skin pack. These are
+                skin files, not an installer, executable, or ad-unlock page.
+              </p>
+            </details>
+            <details>
+              <summary>Do I need an account?</summary>
+              <p>
+                No. Guests can upload, generate, preview, edit, and download a clean PNG without signing in. Login, if
+                offered later, would only be optional and is not required for the core path.
+              </p>
+            </details>
+            <details>
+              <summary>Can I use this on consoles?</summary>
+              <p>
+                No. This tool does not let you import a custom skin on Xbox, PlayStation, or Switch. The official Character
+                Creator FAQ states: “We do not have plans for importing custom skins on consoles.” Source:{" "}
+                <a href="https://www.minecraft.net/en-us/article/character-creator-faq">
+                  https://www.minecraft.net/en-us/article/character-creator-faq
+                </a>
+                . You can apply a custom skin in Java Edition and on some Bedrock platforms that officially support import.
+              </p>
+            </details>
+            <details>
+              <summary>What is a minecraft ai skin generator from image?</summary>
+              <p>
+                A minecraft ai skin generator from image takes a photo or drawing you upload and creates a starting 64×64
+                wearable skin. On this site you can preview and edit that result in the same tool before you download it.
+                One generation is not guaranteed to look just like your source image.
+              </p>
+            </details>
+          </div>
+          <p>
+            <Link to="/faq">Read all questions</Link>
+          </p>
+        </div>
+      </section>
       <section className="band" id="remix">
         <div className="wrap">
           <p className="kicker">Starting looks</p>
@@ -195,49 +325,6 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
             You can use the core path as a guest. Guests currently get 3 successful generations per calendar month.
             Preview, editing, import, and re-download of a skin you already made do not use a generation. Paid plans are
             not currently offered.
-          </p>
-        </div>
-      </section>
-      <section className="band" id="faq">
-        <div className="wrap">
-          <h2>Frequently asked questions</h2>
-          <div className="faq">
-            <details open>
-              <summary>What file do I get?</summary>
-              <p>
-                You get a standard 64×64 PNG skin file. You can also download an optional .mcpack skin pack. These are
-                skin files, not an installer, executable, or ad-unlock page.
-              </p>
-            </details>
-            <details>
-              <summary>Do I need an account?</summary>
-              <p>
-                No. Guests can upload, generate, preview, edit, and download a clean PNG without signing in. Login, if
-                offered later, would only be optional and is not required for the core path.
-              </p>
-            </details>
-            <details>
-              <summary>Can I use this on consoles?</summary>
-              <p>
-                No. This tool does not let you import a custom skin on Xbox, PlayStation, or Switch. The official Character
-                Creator FAQ states: “We do not have plans for importing custom skins on consoles.” Source:{" "}
-                <a href="https://www.minecraft.net/en-us/article/character-creator-faq">
-                  https://www.minecraft.net/en-us/article/character-creator-faq
-                </a>
-                . You can apply a custom skin in Java Edition and on some Bedrock platforms that officially support import.
-              </p>
-            </details>
-            <details>
-              <summary>What is a minecraft ai skin generator from image?</summary>
-              <p>
-                A minecraft ai skin generator from image takes a photo or drawing you upload and creates a starting 64×64
-                wearable skin. On this site you can preview and edit that result in the same tool before you download it.
-                One generation is not guaranteed to look just like your source image.
-              </p>
-            </details>
-          </div>
-          <p>
-            <Link to="/faq">Read all questions</Link>
           </p>
         </div>
       </section>

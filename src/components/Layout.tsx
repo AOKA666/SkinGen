@@ -61,7 +61,6 @@ export function Footer() {
           <Link to="/terms">Terms</Link>
           <Link to="/cookies">Cookies</Link>
           <Link to="/acceptable-use">Acceptable use</Link>
-          <Link to="/refund">Refund</Link>
           <Link to="/pricing">Pricing</Link>
           <Link to="/contact">Contact</Link>
           <Link to="/about">About</Link>
