@@ -46,8 +46,8 @@ export type ProductPlan = {
   description: string;
   priceUsd: number;
   currency: "USD";
-  oneTime: true;
-  autoRenew: false;
+  oneTime: boolean;
+  autoRenew: boolean;
 };
 
 export const PRODUCT_PLANS: readonly ProductPlan[] = [
