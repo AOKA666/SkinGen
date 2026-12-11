@@ -113,11 +113,20 @@ const pages = [
   {
     path: "/how-to-apply",
     file: "how-to-apply/index.html",
-    title: "How to Apply Your Custom Skin (Java, Bedrock, and Consoles) | SkinGen",
+    title: "How to Use SkinGen and Apply a Minecraft Skin | SkinGen",
     description:
-      "Apply a custom 64×64 skin in Java Edition and on supported Bedrock platforms. Xbox, PlayStation, and Switch cannot import custom skins.",
+      "Generate a 64×64 skin in SkinGen, preview and edit it, download the PNG, then apply it in Java Edition or on Bedrock devices that support import.",
     indexableLater: true,
     body: loadBody("how-to-apply.html"),
+  },
+  {
+    path: "/image-to-minecraft-skin",
+    file: "image-to-minecraft-skin/index.html",
+    title: "Image to Minecraft Skin Converter: How Conversion Really Works | SkinGen",
+    description:
+      "Converting an image to a Minecraft skin means redrawing a reference onto the 64×64 template. See the steps, PNG rules, Classic vs Slim arms, and real limits.",
+    indexableLater: true,
+    body: loadBody("image-to-minecraft-skin.html"),
   },
   {
     path: "/faq",
