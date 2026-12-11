@@ -21,10 +21,13 @@ export type SessionResponse = {
     email_hint: string | null;
   };
   entitlement: EntitlementResponse;
+  current_generate: Job | null;
   emerald_balance: number | null;
   analytics: { ga4_configured: boolean };
   turnstile: { configured: boolean };
 };
+
+export type Entitlement = EntitlementResponse;
 
 export type EntitlementResponse = {
   plan_code: "free_guest" | "pro_monthly" | "pro_annual" | "waitlist_only";
@@ -58,12 +61,16 @@ export type GenerateResponse = {
   image_model?: string;
 };
 
+export type GenerateSuccess = GenerateResponse;
+
 export type JobResponse = {
   ok: true;
   backend: "stub" | "live";
   job: Job;
   entitlement: EntitlementResponse;
 };
+
+export type JobStatusSuccess = JobResponse;
 
 export type ExportResponse = {
   ok: true;
