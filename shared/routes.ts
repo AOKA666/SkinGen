@@ -31,6 +31,7 @@ export const LEGAL_ALIASES_308: Record<string, string> = {
 export const PAGE_ROUTES = [
   "/",
   "/how-to-apply",
+  "/image-to-minecraft-skin",
   "/faq",
   "/about",
   "/contact",
@@ -49,6 +50,7 @@ export const PAGE_ROUTES = [
 export const CANDIDATE_INDEXABLE_AFTER_DOMAIN = [
   "/",
   "/how-to-apply",
+  "/image-to-minecraft-skin",
   "/faq",
   "/about",
   "/contact",
