@@ -84,7 +84,12 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
               is available for the same result.
             </li>
           </ol>
-          <p>Preview, pixel editing, and importing a skin you already have do not use a generation.</p>
+          <p>
+            Preview, pixel editing, and importing a skin you already have do not use a generation. If you would rather plan
+            the mapping yourself, read{" "}
+            <Link to="/image-to-minecraft-skin">how to convert an image to a Minecraft skin</Link> — it covers the 64×64
+            template, the Classic and Slim arm layouts, and what a single flat photo cannot tell you.
+          </p>
         </div>
       </section>
       <section className="band" id="layers">
@@ -249,6 +254,9 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
               </a>
               <Link className="btn" to="/how-to-apply">
                 How to apply
+              </Link>
+              <Link className="btn" to="/image-to-minecraft-skin">
+                Image to Minecraft skin guide
               </Link>
             </div>
           </div>

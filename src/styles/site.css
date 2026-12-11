@@ -1230,6 +1230,16 @@ textarea { min-height: 140px; resize: vertical; }
   .prompt-input { font-size: 14px; }
 }
 
+/* Long-form static guides (/how-to-apply, /image-to-minecraft-skin): keep
+   headings, lists, and closing link rows readable on narrow screens. */
+@media (max-width: 860px) {
+  .prose h2 { font-size: 22px; margin-top: 28px; }
+  .prose ol, .prose ul { padding-left: 20px; }
+  .prose li { margin-bottom: 6px; }
+  .prose .btn-row { margin-top: 20px; }
+  .prose .btn-row .btn { flex: 1 1 100%; }
+}
+
 
 /* First-packet prerender is visible without JS; hidden once React mounts. */
 #prerender[hidden],
