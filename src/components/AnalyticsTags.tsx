@@ -60,7 +60,9 @@ export function AnalyticsTags() {
       analyticsWindow.clarity =
         analyticsWindow.clarity ||
         function () {
-          (analyticsWindow.clarity.q = analyticsWindow.clarity.q || []).push(arguments);
+          const clarity = analyticsWindow.clarity;
+          if (!clarity) return;
+          (clarity.q = clarity.q || []).push(arguments);
         };
       appendScript(`https://www.clarity.ms/tag/${clarity}`);
     }
