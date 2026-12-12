@@ -12,7 +12,7 @@ type AnalyticsTags = {
   };
 };
 
-type AnalyticsWindow = Window & {
+type AnalyticsWindow = {
   dataLayer: unknown[];
   gtag: (...args: unknown[]) => void;
   clarity: ((...args: unknown[]) => void) & { q?: unknown[] };
@@ -42,7 +42,7 @@ export function AnalyticsTags() {
     const siteConfig = siteConfigJson as { siteConfig?: { analyticsTags?: AnalyticsTags } };
     const tags = siteConfig.siteConfig?.analyticsTags ?? {};
 
-    const analyticsWindow = window as AnalyticsWindow;
+    const analyticsWindow = window as unknown as AnalyticsWindow;
 
     if (tags.ga4) {
       const ga4 = tags.ga4;
