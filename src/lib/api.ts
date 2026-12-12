@@ -57,6 +57,12 @@ export function apiErrorMessage(code: string, message?: string | null): string {
   return message;
 }
 
+export function safeVisitorErrorMessage(error: unknown, fallback = "Something went wrong. Please try again in a moment."): string {
+  if (error instanceof ApiError) return apiErrorMessage(error.code, error.message);
+  if (error instanceof Error && isEnglishText(error.message)) return error.message;
+  return fallback;
+}
+
 export async function parse<T>(res: Response): Promise<T> {
   const text = await res.text();
   let data: unknown;
