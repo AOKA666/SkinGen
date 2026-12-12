@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { InnerChrome } from "../components/Layout";
 import { PixelEditor, exportEditorPng, importEditorPng } from "../components/PixelEditor";
 import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
-import { ApiError, requestExport } from "../lib/api";
+import { ApiError, apiErrorMessage, requestExport } from "../lib/api";
 import type { SkinModel } from "@contracts/types";
 
 /**
@@ -38,7 +38,7 @@ export default function EditorPage() {
       a.click();
       a.remove();
     } catch (err) {
-      setMsg(err instanceof ApiError ? err.message : err instanceof Error ? err.message : "Download failed.");
+      setMsg(err instanceof ApiError ? apiErrorMessage(err.code, err.message) : err instanceof Error ? err.message : "Download failed.");
     }
   };
 

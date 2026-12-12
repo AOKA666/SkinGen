@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { Entitlement, GenerateSuccess, Job, JobStatusSuccess, SessionResponse, SkinModel } from "@contracts/types";
-import { ApiError, SERVICE_INTERRUPTED_MESSAGE, generateSkin, getJob, getSession, isQuota } from "./api";
+import { ApiError, SERVICE_INTERRUPTED_MESSAGE, apiErrorMessage, generateSkin, getJob, getSession, isQuota } from "./api";
 import { PRESETS } from "./presets";
 
 export type Phase = "empty" | "invalid" | "generating" | "failure" | "result" | "quota" | "download-success";
@@ -308,7 +308,7 @@ function applyTerminalJob(job: Job, entitlement?: Entitlement, backend?: Session
     patchWorkbench({
       session,
       job,
-      errorText: job.error_message || "We could not finish this generation.",
+      errorText: apiErrorMessage("job_failed", job.error_message),
       phase: "failure",
       startedAt: null,
       inFlight: null,
@@ -365,7 +365,7 @@ async function watchGenerateJob(job: Job, id: number): Promise<void> {
     clearCurrentGenerateJobId();
     patchWorkbench({
       job: current,
-      errorText: err instanceof Error ? err.message : "We could not finish this generation.",
+      errorText: err instanceof ApiError ? apiErrorMessage(err.code, err.message) : "We could not finish this generation.",
       phase: "failure",
       startedAt: null,
       inFlight: null,
@@ -562,7 +562,7 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
         (err.code === "unsupported_media" || err.code === "payload_too_large" || err.code === "invalid_input")
       ) {
         clearCurrentGenerateJobId();
-        patchWorkbench({ errorText: err.message, phase: "invalid", startedAt: null, inFlight: null });
+        patchWorkbench({ errorText: apiErrorMessage(err.code, err.message), phase: "invalid", startedAt: null, inFlight: null });
         return;
       }
       if (isInterruptedGenerateError(err)) {
@@ -585,7 +585,12 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
       }
       clearCurrentGenerateJobId();
       patchWorkbench({
-        errorText: err instanceof Error ? err.message : "We could not finish this generation.",
+        errorText:
+          err instanceof ApiError
+            ? apiErrorMessage(err.code, err.message)
+            : err instanceof Error && err.message
+              ? err.message
+              : "We could not finish this generation.",
         phase: "failure",
         startedAt: null,
         inFlight: null,

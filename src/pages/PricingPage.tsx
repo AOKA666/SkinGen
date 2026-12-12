@@ -48,7 +48,7 @@ export default function PricingPage() {
           getSession(),
           fetch("/api/payments/catalog", { credentials: "same-origin" }).then(async (res) => {
             const body = (await res.json()) as CatalogResponse;
-            if (!res.ok) throw new Error(body.error?.message || "Catalog could not be loaded.");
+            if (!res.ok) throw new Error("The purchase catalog could not be loaded. Please try again in a moment.");
             return body;
           }),
         ]);
@@ -110,7 +110,7 @@ export default function PricingPage() {
           });
           const body = (await res.json()) as { ok?: boolean; checkout_url?: string; error?: { message?: string } };
           if (!res.ok || !body.checkout_url) {
-            setNote(body.error?.message || "Checkout could not be started.");
+            setNote("Checkout could not be started. Please try again in a moment.");
             return;
           }
           window.location.href = body.checkout_url;
