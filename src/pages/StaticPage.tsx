@@ -14,7 +14,7 @@ export default function StaticPage({
 
   useEffect(() => {
     document.title = "SkinGen — Minecraft AI Skin Generator from Image";
-  }, []);
+  }, [body]);
 
   return (
     <InnerChrome>
