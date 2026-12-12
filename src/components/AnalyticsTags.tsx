@@ -12,6 +12,12 @@ type AnalyticsTags = {
   };
 };
 
+type AnalyticsWindow = Window & {
+  dataLayer: unknown[];
+  gtag: (...args: unknown[]) => void;
+  clarity: ((...args: unknown[]) => void) & { q?: unknown[] };
+};
+
 function appendScript(src: string, attributes: Record<string, string> = {}): void {
   const script = document.createElement("script");
   script.src = src;
@@ -29,31 +35,33 @@ export function AnalyticsTags() {
 
     const tags = (siteConfig.siteConfig?.analyticsTags ?? {}) as AnalyticsTags;
 
+    const analyticsWindow = window as AnalyticsWindow;
+
     if (tags.ga4) {
       const ga4 = tags.ga4;
-      window.dataLayer = window.dataLayer || [];
-      window.gtag = function () {
-        window.dataLayer.push(arguments);
+      analyticsWindow.dataLayer = analyticsWindow.dataLayer || [];
+      analyticsWindow.gtag = function () {
+        analyticsWindow.dataLayer.push(arguments);
       };
-      window.gtag("js", new Date());
-      window.gtag("config", ga4);
+      analyticsWindow.gtag("js", new Date());
+      analyticsWindow.gtag("config", ga4);
       appendScript(`https://www.googletagmanager.com/gtag/js?id=${ga4}`);
     }
 
     if (tags.clarity) {
       const clarity = tags.clarity;
-      window.clarity =
-        window.clarity ||
+      analyticsWindow.clarity =
+        analyticsWindow.clarity ||
         function () {
-          (window.clarity.q = window.clarity.q || []).push(arguments);
+          (analyticsWindow.clarity.q = analyticsWindow.clarity.q || []).push(arguments);
         };
       appendScript(`https://www.clarity.ms/tag/${clarity}`);
     }
 
     if (tags.gtm) {
       const gtm = tags.gtm;
-      window.dataLayer = window.dataLayer || [];
-      window.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
+      analyticsWindow.dataLayer = analyticsWindow.dataLayer || [];
+      analyticsWindow.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
       appendScript(`https://www.googletagmanager.com/gtm.js?id=${gtm}`);
     }
 
