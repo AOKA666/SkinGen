@@ -48,7 +48,6 @@ export default function Home() {
     skinUrl,
     skinName,
     spinning,
-    dirty,
     startedAt,
     selectedFile,
   } = useWorkbench();
@@ -236,18 +235,60 @@ export default function Home() {
     if (phase === "invalid" || phase === "failure") setPhase(hasSkin ? "result" : "empty");
   };
 
+  /**
+   * Remix a look: load the bundled 64×64 example skin straight into the workbench.
+   * The example PNGs ship with the site assets, so every card loads deterministically —
+   * no generate POST, no quota charge, and no error from the live backend's remix path.
+   * The skin lands in the same editor as an import: 3D preview, Edit skin, and Download all work.
+   */
   const onRemix = (look: PresetLook) => {
+    if (busy) return;
+    setSkinUrl(look.skin);
+    setDirty(true);
+    setJob(null);
     setSkinName(look.name);
-    void runGenerate({ source: "remix", lookId: look.id });
+    setSpinning(true);
+    setPhase("result");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const currentPngBase64 = (): string | undefined => {
+  /** Encode a job-less skin URL (imported file or bundled example look) into base64 PNG bytes. */
+  const skinUrlToPngBase64 = (src: string): Promise<string | undefined> =>
+    new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement("canvas");
+        c.width = img.naturalWidth || 64;
+        c.height = img.naturalHeight || 64;
+        const ctx = c.getContext("2d");
+        if (!ctx) {
+          resolve(undefined);
+          return;
+        }
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(img, 0, 0);
+        try {
+          const dataUrl = c.toDataURL("image/png");
+          resolve(dataUrl.includes(",") ? dataUrl.slice(dataUrl.indexOf(",") + 1) : dataUrl);
+        } catch {
+          resolve(undefined);
+        }
+      };
+      img.onerror = () => resolve(undefined);
+      img.src = src;
+    });
+
+  const currentPngBase64 = async (): Promise<string | undefined> => {
     bindEditorCanvas();
     let url = exportEditorPng(editorCanvasRef.current);
     if (!url) {
       // Editor unmounted (user switched back to Generate): use the edited composite cached by the editor.
       url = getEditorPixelCache(skinUrl)?.fullDataUrl ?? null;
+    }
+    if (!url && skinUrl && !job) {
+      // Job-less skins (imported or a bundled example look) have no server asset to
+      // export: draw the skin itself so Download PNG works before Edit is opened.
+      return skinUrlToPngBase64(skinUrl);
     }
     if (!url) return undefined;
     return url.includes(",") ? url.slice(url.indexOf(",") + 1) : url;
@@ -255,7 +296,7 @@ export default function Home() {
 
   const download = async (format: "png" | "mcpack") => {
     try {
-      const pngBase64 = dirty || !job ? currentPngBase64() : currentPngBase64();
+      const pngBase64 = await currentPngBase64();
       const res = await requestExport({
         format,
         jobId: job?.job_id,
