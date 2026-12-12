@@ -62,8 +62,7 @@ export const CANDIDATE_INDEXABLE_AFTER_DOMAIN = [
 
 /** Remain noindex even after a domain is confirmed (until facts change). */
 export const ALWAYS_NOINDEX_EVEN_LATER = [
-  "/pricing",
-  "/refund", // until paid checkout exists
+  "/refund", // until a real refund flow is ready
   "/login",
   "/account",
 ] as const;

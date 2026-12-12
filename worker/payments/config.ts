@@ -19,16 +19,21 @@ export function hasWaffoPaymentConfig(env: Env): boolean {
 }
 
 /**
- * Preview-only test checkout gate.
- * - Production (SITE_URL set): always closed for Waffo checkout, regardless of secrets.
+ * Checkout gate.
+ * - Production (SITE_URL set): requires WAFFO_ENV=prod, PAYMENTS_CLOSED=false,
+ *   and complete Waffo credentials/configuration.
  * - Preview: requires WAFFO_ENV=test, PAYMENTS_CLOSED=false, and payment config present.
- * Production wrangler keeps PAYMENTS_CLOSED=true; never set WAFFO_ENV=prod on preview.
  */
 export function previewTestCheckoutOpen(env: Env): boolean {
-  if (!isPreview(env)) return false;
-  if (waffoEnvMode(env) !== "test") return false;
   if (flag(env, "PAYMENTS_CLOSED", true)) return false;
-  return hasWaffoPaymentConfig(env);
+  if (isPreview(env)) {
+    if (waffoEnvMode(env) !== "test") return false;
+    return hasWaffoPaymentConfig(env);
+  }
+  if (waffoEnvMode(env) !== "prod") return false;
+  const id = typeof env.WAFFO_MERCHANT_ID === "string" ? env.WAFFO_MERCHANT_ID.trim() : "";
+  const key = typeof env.WAFFO_PRIVATE_KEY === "string" ? env.WAFFO_PRIVATE_KEY.trim() : "";
+  return Boolean(id && key);
 }
 
 export function productIdForSku(env: Env, sku: "emerald_20" | "emerald_100"): string {

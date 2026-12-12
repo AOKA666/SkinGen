@@ -77,8 +77,9 @@ export async function handleWaffoWebhook(
   signatureHeader: string | null,
   deps: { nowMs?: () => number } = {},
 ): Promise<WebhookHandleResult> {
-  // Webhooks may arrive even while checkout UI is closed; still require test mode on preview.
-  if (!isPreviewSafe(env)) {
+  // Webhooks may arrive even while checkout UI is closed. Preview accepts only test-mode
+  // events; the production Worker accepts only prod-mode events.
+  if (!isWebhookEnvironmentAllowed(env)) {
     return { status: 403, body: "forbidden" };
   }
   const pem = typeof env.WAFFO_WEBHOOK_PUBLIC_KEY === "string" ? env.WAFFO_WEBHOOK_PUBLIC_KEY.trim() : "";
@@ -223,10 +224,12 @@ export async function handleWaffoWebhook(
   }
 }
 
-function isPreviewSafe(env: Env): boolean {
-  // Production Worker must not credit from this handler even if misconfigured.
-  if (!isPreview(env)) return false;
+function isWebhookEnvironmentAllowed(env: Env): boolean {
   const mode = waffoEnvMode(env);
-  // Require explicit test mode. Never accept prod-mode events on preview.
-  return mode === "test";
+  if (isPreview(env)) {
+    // Never accept prod-mode events on preview.
+    return mode === "test";
+  }
+  // The production Worker must never accept test-mode events.
+  return mode === "prod";
 }

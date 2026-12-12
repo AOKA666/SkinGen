@@ -190,15 +190,17 @@ const pages = [
     path: "/pricing",
     file: "pricing/index.html",
     title: "Pricing — Emerald Packs | SkinGen",
-    description: "Prepaid Emeralds for SkinGen AI generations. Two packs: 20 Emeralds for $5, 100 Emeralds for $15. Purchases opening soon.",
-    indexableLater: false,
+    description:
+      "Prepaid Emeralds for SkinGen AI generations. Two one-time packs: 20 Emeralds for $5, 100 Emeralds for $15, with no subscription or auto-renewal.",
+    indexableLater: true,
     body: loadBody("pricing.html"),
   },
   {
     path: "/refund",
     file: "refund/index.html",
     title: "Refund Policy | SkinGen",
-    description: "Emerald returns for failed generations and purchase refund rules for when Emerald packs open. Purchases are not open yet.",
+    description:
+      "Emerald returns for failed generations and purchase refund rules for prepaid Emerald packs.",
     indexableLater: false,
     body: loadBody("refund.html"),
   },
