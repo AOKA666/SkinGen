@@ -6,9 +6,13 @@ import type { SessionResponse } from "@contracts/types";
 
 const ERROR_COPY: Record<string, string> = {
   invalid_state: "That sign-in link expired or was not valid. You can try again, or continue as a guest.",
+  invalid_oauth_state: "That sign-in link expired or was not valid. You can try again, or continue as a guest.",
   access_denied: "Google sign-in was cancelled. You can try again, or continue as a guest.",
   auth_failed: "Google sign-in did not complete. You can try again, or continue as a guest.",
   auth_not_configured: "Optional Google sign-in is temporarily unavailable. You can still generate and download as a guest.",
+  auth_not_available: "Sign-in is temporarily unavailable. You can continue as a guest.",
+  service_interrupted: "Sign-in was interrupted. Please try again, or continue as a guest.",
+  internal_error: "Sign-in did not complete. Please try again, or continue as a guest.",
 };
 
 function safeNext(raw: string | null): string | null {

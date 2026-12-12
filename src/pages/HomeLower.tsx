@@ -8,7 +8,7 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
       <section className="band" id="upload-generate">
         <div className="wrap">
           <p className="kicker">Step 1</p>
-          <h2>上传图片，生成 64×64 皮肤</h2>
+          <h2>Upload an image to generate a 64×64 skin</h2>
           <p className="keyword-lead">
             SkinGen is a minecraft skin generator and minecraft ai skin generator from image. Upload a photo or drawing,
             choose the arm model, then generate a starting 64×64 wearable skin before previewing, editing, and exporting
@@ -30,7 +30,7 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
       <section className="band band-alt" id="choose-model">
         <div className="wrap">
           <p className="kicker">Step 2</p>
-          <h2>先选对模型：经典手臂与细手臂</h2>
+          <h2>Choose the right model: Classic or Slim arms</h2>
           <p className="lead-inline">
             Choose Classic for four-pixel-wide arms or Slim for three-pixel-wide arms before generating. The model choice
             affects the wearable skin layout, so it should match the Minecraft profile where you plan to use it.
@@ -49,7 +49,7 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
       <section className="band" id="preview-edit">
         <div className="wrap">
           <p className="kicker">Step 3</p>
-          <h2>生成后在页面里 3D 预览与手动修改</h2>
+          <h2>Preview in 3D and edit your skin on the page</h2>
           <p className="lead-inline">
             Stay on this page after generation. Rotate the 3D preview to inspect the front, back, and arms, then use the
             pixel editor to fix colors and details before exporting. Your edited pixels update the live preview as you
@@ -63,7 +63,7 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
       <section className="band band-alt" id="real-example">
         <div className="wrap">
           <p className="kicker">Step 4</p>
-          <h2>真实例子：一张照片到一张可用的皮肤</h2>
+          <h2>A practical example: from one photo to a usable skin</h2>
           <p className="lead-inline">
             Start with a clear portrait or drawing, select the correct Classic or Slim model, and generate a 64×64
             starting skin. Rotate the result, correct the face and clothing with the pixel editor, and continue until it
@@ -75,7 +75,7 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
       <section className="band" id="download-import">
         <div className="wrap">
           <p className="kicker">Step 5</p>
-          <h2>下载 PNG 并导入 Minecraft</h2>
+          <h2>Download the PNG and import it into Minecraft</h2>
           <p className="lead-inline">
             Download a clean, watermark-free 64×64 PNG from the workbench, then import it in Minecraft: Java Edition or on
             a Bedrock platform that officially supports custom skin imports. Console editions such as Xbox, PlayStation,
@@ -94,7 +94,7 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
       <section className="band band-alt" id="tool-limits">
         <div className="wrap">
           <p className="kicker">Step 6</p>
-          <h2>这个工具做不到什么</h2>
+          <h2>What this tool cannot do</h2>
           <p className="lead-inline">
             skingen cannot reproduce every visible detail from a flat photo, recover hidden sides, or create native mobile
             apps. It produces standard 64×64 skin files rather than HD 128×128 or 256×256 skins, does not install skins on
@@ -105,7 +105,7 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
       <section className="band" id="faq">
         <div className="wrap">
           <p className="kicker">Step 7</p>
-          <h2>常见问题</h2>
+          <h2>Frequently asked questions</h2>
           <div className="faq">
             <details open>
               <summary>What file do I get?</summary>

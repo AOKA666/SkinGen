@@ -4,7 +4,7 @@ import { Footer, Nav, Skip } from "../components/Layout";
 import { PixelEditor, exportEditorPng, importEditorPng, type EditorPixelsSnapshot } from "../components/PixelEditor";
 import { getEditorPixelCache } from "../lib/editor-pixel-cache";
 import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
-import { getSession, requestExport, type Entitlement } from "../lib/api";
+import { getSession, requestExport, safeVisitorErrorMessage, type Entitlement } from "../lib/api";
 import {
   getWorkbenchState,
   patchWorkbench,
@@ -274,7 +274,7 @@ export default function Home() {
       URL.revokeObjectURL(a.href);
       setPhase("download-success");
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : "Download failed.");
+      setErrorText(safeVisitorErrorMessage(err, "The download could not be prepared. Please try again."));
     }
   };
 
