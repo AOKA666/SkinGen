@@ -9,8 +9,7 @@ export type ApiErrorBody = {
 
 export type ApiError = ApiErrorBody["error"];
 
-export const CONCURRENT_LIMIT_MESSAGE =
-  "You already have a generation in progress. Wait for it to finish before starting another.";
+export const CONCURRENT_LIMIT_MESSAGE = "A generation is already in progress.";
 
 export type SubjectType = "guest" | "user";
 
