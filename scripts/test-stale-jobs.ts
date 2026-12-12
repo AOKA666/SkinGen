@@ -20,6 +20,7 @@ test("stale running generate recovery updates only old running rows and does not
     job_status: "running",
     entitlement_charged: 0,
     output_asset_key: null,
+    raw_asset_url: null,
     error_message: null,
     created_at: old,
     updated_at: old,
