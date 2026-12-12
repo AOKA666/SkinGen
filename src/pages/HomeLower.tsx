@@ -1,9 +1,7 @@
 import { Link } from "react-router-dom";
-import { SkinPreview3D } from "../components/SkinPreview3D";
-import { PRESETS, type PresetLook } from "../lib/presets";
+import { REMIX_LOOKS, STARTING_LOOKS, type PresetLook } from "../lib/presets";
 
 export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) {
-  const featured = PRESETS[0];
   return (
     <div className="home-lower">
       <section className="band" id="how-it-works">
@@ -38,38 +36,116 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
           </p>
         </div>
       </section>
-      <section className="band band-alt" id="remix">
+      <section className="band band-alt" id="starting-looks">
         <div className="wrap">
-          <p className="kicker">Featured example</p>
+          <p className="kicker">Example skins</p>
+          <h2>Starting looks</h2>
+          <p className="lead-inline">
+            Click a look to load it straight into the tool above, then preview, edit, and download it. Loading a look
+            never uses a generation and never needs an account.
+          </p>
+          <div className="remix-grid">
+            {STARTING_LOOKS.map((look) => (
+              <LookCard key={look.id} look={look} cta="Load this look" onRemix={onRemix} />
+            ))}
+          </div>
+        </div>
+      </section>
+      <section className="band" id="remix">
+        <div className="wrap">
+          <p className="kicker">More examples</p>
           <h2>Remix a look</h2>
           <p className="lead-inline">
-            Load one original workshop look into the tool above, then preview and edit it in the same editor. These
+            Four more workshop looks that load the same way — one click puts the skin into the editor above. These
             looks are not a look-alike gallery.
           </p>
           <div className="remix-grid">
-            {featured && (
-              <article className={`remix-card ${featured.tint}`}>
-                <div className="remix-art">
-                  <SkinPreview3D
-                    skinUrl={featured.skin}
-                    model="classic"
-                    variant="remix"
-                    autoRotate={false}
-                    walking
-                    ariaLabel={`${featured.alt} Drag to rotate, scroll or pinch to zoom.`}
-                  />
-                </div>
-                <div className="remix-body">
-                  <h3>{featured.name}</h3>
-                  <button type="button" className="btn" onClick={() => onRemix(featured)}>
-                    Remix this look
-                  </button>
-                </div>
-              </article>
-            )}
+            {REMIX_LOOKS.map((look) => (
+              <LookCard key={look.id} look={look} cta="Remix this look" onRemix={onRemix} />
+            ))}
+          </div>
+        </div>
+      </section>
+      <section className="band band-alt" id="faq">
+        <div className="wrap">
+          <p className="kicker">Answers</p>
+          <h2>Frequently asked questions</h2>
+          <p className="lead-inline">
+            Short answers about the file you get, accounts, and Emeralds. The full list lives on the{" "}
+            <Link to="/faq">FAQ page</Link>.
+          </p>
+          <div className="faq">
+            <details open>
+              <summary>What file do I get?</summary>
+              <p>
+                A standard 64×64 PNG skin file, plus an optional .mcpack skin pack. Downloads are clean and
+                watermark-free — not an installer or executable.
+              </p>
+            </details>
+            <details>
+              <summary>Do I need an account?</summary>
+              <p>
+                No. Guests can upload, generate, preview, edit, and download a skin without signing in. Optional
+                Google sign-in is only needed to buy Emeralds or hold an Emerald balance.
+              </p>
+            </details>
+            <details>
+              <summary>How many free generations do I get?</summary>
+              <p>
+                Guests get 3 successful generations per calendar month. After that, each successful generation uses
+                one Emerald from your balance. Preview, pixel editing, and importing an existing skin never use a
+                generation.
+              </p>
+            </details>
+            <details>
+              <summary>Can I buy Emeralds right now?</summary>
+              <p>
+                Yes. Checkout is live: two one-time packs — 20 Emeralds for $5 and 100 Emeralds for $15, no
+                subscription. Waffo Pancake processes payment as Merchant of Record, and failed generations return
+                the Emerald. See <Link to="/pricing">pricing</Link> and the <Link to="/refund">refund policy</Link>.
+              </p>
+            </details>
+            <details>
+              <summary>Will the skin look just like my photo?</summary>
+              <p>
+                Not guaranteed. A generation is an interpretation of your image — preview it in 3D, fix pixels in the
+                editor, and download when you are happy.
+              </p>
+            </details>
+            <details>
+              <summary>Which platforms can use the file?</summary>
+              <p>
+                Java Edition and Bedrock platforms that support import work; Xbox, PlayStation, and Switch cannot
+                import custom skins. The <Link to="/how-to-apply">how to apply</Link> guide covers the steps.
+              </p>
+            </details>
+          </div>
+          <div className="btn-row">
+            <Link className="btn" to="/faq">
+              See all FAQs
+            </Link>
+            <Link className="btn" to="/pricing">
+              View pricing
+            </Link>
           </div>
         </div>
       </section>
     </div>
+  );
+}
+
+function LookCard({ look, cta, onRemix }: { look: PresetLook; cta: string; onRemix: (look: PresetLook) => void }) {
+  return (
+    <article className={`remix-card ${look.tint}`}>
+      <div className="remix-art">
+        <img src={look.card} alt={look.alt} width={224} height={280} loading="lazy" />
+      </div>
+      <div className="remix-body">
+        <h3>{look.name}</h3>
+        <button type="button" className="btn" onClick={() => onRemix(look)}>
+          {cta}
+        </button>
+      </div>
+    </article>
   );
 }
