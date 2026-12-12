@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { InnerChrome } from "../components/Layout";
 import { ApiError, sendContact } from "../lib/api";
+import { track } from "../lib/site-events";
 
 export default function ContactPage() {
   const [email, setEmail] = useState("");
@@ -15,6 +16,7 @@ export default function ContactPage() {
     setErr("");
     try {
       await sendContact({ email, message, topic: "waitlist" });
+      track("contact_submitted", { topic: "waitlist" });
       setStatus("ok");
     } catch (error) {
       setStatus("err");
