@@ -29,10 +29,21 @@ function appendScript(src: string, attributes: Record<string, string> = {}): voi
   document.head.appendChild(script);
 }
 
-/** The build environment flag is read from the injected build-time env, not from a declared Vite env key. */
+/**
+ * Production build only: never on dev servers or preview deploys. Vite's PROD
+ * flag rules out `vite dev`; the release build (build:production) injects the
+ * public production origin (VITE_SITE_URL), and the platform may additionally
+ * inject NEXT_PUBLIC_BUILD_ENV=production. Plain `npm run build` (preview)
+ * leaves both unset, so no analytics tags load there.
+ */
 function isProductionBuild(): boolean {
-  const env = import.meta.env as unknown as Record<string, string | undefined>;
-  return env.NEXT_PUBLIC_BUILD_ENV === "production";
+  const env = import.meta.env as unknown as Record<string, string | boolean | undefined>;
+  if (env.PROD !== true) return false;
+  const buildEnv = env.NEXT_PUBLIC_BUILD_ENV;
+  if (typeof buildEnv === "string" && buildEnv !== "") {
+    return buildEnv === "production";
+  }
+  return typeof env.VITE_SITE_URL === "string" && env.VITE_SITE_URL !== "";
 }
 
 export function AnalyticsTags() {
