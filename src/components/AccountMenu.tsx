@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { logoutSession } from "../lib/api";
+import { logoutSession, safeVisitorErrorMessage } from "../lib/api";
 
 export function navUserLabel(displayName: string | null | undefined, emailHint: string | null | undefined): string {
   const name = (displayName || "").trim();
@@ -22,6 +22,7 @@ export function AccountMenu({
   const [hover, setHover] = useState(false);
   const [open, setOpen] = useState(forceOpen);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const signOutRef = useRef<HTMLButtonElement>(null);
@@ -57,6 +58,7 @@ export function AccountMenu({
   async function onSignOut() {
     if (busy) return;
     setBusy(true);
+    setError("");
     try {
       await logoutSession();
       setOpen(false);
@@ -66,8 +68,9 @@ export function AccountMenu({
       if (path === "/login" || path === "/account") {
         navigate("/", { replace: true });
       }
-    } catch {
+    } catch (err) {
       setBusy(false);
+      setError(safeVisitorErrorMessage(err, "We could not sign you out. Please try again."));
     }
   }
 
@@ -102,6 +105,7 @@ export function AccountMenu({
       </button>
       {visible && (
         <div className="nav-account-menu" id={menuId} role="menu">
+          {error ? <p role="alert">{error}</p> : null}
           <button
             type="button"
             role="menuitem"

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import StaticPage from "./StaticPage";
 import pricingHtml from "../content/pricing.html?raw";
-import { getSession } from "../lib/api";
+import { getSession, safeVisitorErrorMessage } from "../lib/api";
 
 type PackSku = "emerald_20" | "emerald_100";
 type CheckoutStatus = "loading" | "closed" | "open" | "signed_out";
@@ -17,7 +17,7 @@ type CatalogPack = {
 type CatalogResponse = {
   ok?: boolean;
   packs?: CatalogPack[];
-  error?: { message?: string };
+  error?: { code?: string; message?: string };
 };
 
 const PUBLIC_CATALOG: CatalogPack[] = [
@@ -39,6 +39,7 @@ export default function PricingPage() {
   const [packs, setPacks] = useState<CatalogPack[]>(PUBLIC_CATALOG);
   const [busy, setBusy] = useState<PackSku | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,7 +49,15 @@ export default function PricingPage() {
           getSession(),
           fetch("/api/payments/catalog", { credentials: "same-origin" }).then(async (res) => {
             const body = (await res.json()) as CatalogResponse;
-            if (!res.ok) throw new Error("The purchase catalog could not be loaded. Please try again in a moment.");
+            if (!res.ok) {
+              throw new Error(
+                body.error?.code
+                  ? safeVisitorErrorMessage(body.error.code, body.error.message)
+                  : body.error?.message && /^[\x20-\x7E]+$/.test(body.error.message)
+                    ? body.error.message
+                    : "The purchase catalog could not be loaded. Please try again in a moment.",
+              );
+            }
             return body;
           }),
         ]);
@@ -56,6 +65,7 @@ export default function PricingPage() {
 
         const serverPacks = catalogResponse.packs?.filter((pack) => isPackSku(pack.sku));
         if (serverPacks?.length) setPacks(serverPacks);
+        setCatalogError(null);
 
         const paymentStatus = sessionResponse.payments?.status;
         if (paymentStatus === "open" || paymentStatus === "test_open") {
@@ -63,8 +73,11 @@ export default function PricingPage() {
         } else {
           setStatus("closed");
         }
-      } catch {
-        if (!cancelled) setStatus("closed");
+      } catch (err) {
+        if (!cancelled) {
+          setStatus("closed");
+          setCatalogError(safeVisitorErrorMessage(err, "The purchase catalog could not be loaded. Please try again in a moment."));
+        }
       }
     })();
     return () => {
@@ -108,9 +121,13 @@ export default function PricingPage() {
             credentials: "same-origin",
             body: JSON.stringify({ sku_code: pack.sku }),
           });
-          const body = (await res.json()) as { ok?: boolean; checkout_url?: string; error?: { message?: string } };
+          const body = (await res.json()) as { ok?: boolean; checkout_url?: string; error?: { code?: string; message?: string } };
           if (!res.ok || !body.checkout_url) {
-            setNote("Checkout could not be started. Please try again in a moment.");
+            setNote(
+              body.error?.code
+                ? safeVisitorErrorMessage(body.error.code, body.error.message)
+                : "Checkout could not be started. Please try again in a moment.",
+            );
             return;
           }
           window.location.href = body.checkout_url;
@@ -152,9 +169,9 @@ export default function PricingPage() {
   return (
     <>
       <StaticPage body={pricingHtml} />
-      {note ? (
+      {note || catalogError ? (
         <p className="prose" style={{ margin: "0 auto 2rem", maxWidth: "40rem", color: "#a33" }} role="alert">
-          {note}
+          {note || catalogError}
         </p>
       ) : null}
     </>
