@@ -19,6 +19,17 @@ const SECURITY_HEADERS: Record<string, string> = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
   "x-frame-options": "SAMEORIGIN",
+  "content-security-policy":
+    "default-src 'self'; " +
+    "script-src 'self' https://www.googletagmanager.com https://*.google-analytics.com https://*.clarity.ms https://static.cloudflareinsights.com https://cloudflareinsights.com; " +
+    "style-src 'self' 'unsafe-inline'; " +
+    "img-src 'self' data: blob: https:; " +
+    "font-src 'self' data:; " +
+    "connect-src 'self' https://*.google-analytics.com https://*.clarity.ms https://cloudflareinsights.com; " +
+    "frame-src https://www.googletagmanager.com https://*.google-analytics.com https://*.clarity.ms; " +
+    "object-src 'none'; " +
+    "base-uri 'self'; " +
+    "frame-ancestors 'self'",
 };
 
 function productionOrigin(env: Env): string | null {
