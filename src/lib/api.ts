@@ -24,6 +24,39 @@ export class ApiError extends Error {
 
 export const SERVICE_INTERRUPTED_MESSAGE = "The service was interrupted. Please try again in a moment.";
 
+export const API_ERROR_MESSAGES: Record<string, string> = {
+  quota_exceeded: "You have used all available generations for this period.",
+  rate_limited: "Too many requests were made. Please wait a moment and try again.",
+  invalid_input: "Some of the submitted information is invalid. Please check it and try again.",
+  payload_too_large: "The uploaded file is too large. Choose a smaller file and try again.",
+  unsupported_media: "This file type is not supported. Choose a PNG, JPEG, or WebP image.",
+  concurrent_limit: "A generation is already in progress.",
+  payments_closed: "Checkout is currently unavailable.",
+  not_found: "The requested item could not be found.",
+  job_failed: "The job could not be completed. Please try again.",
+  job_not_ready: "The file is not ready yet. Please try again in a moment.",
+  auth_not_available: "Sign-in is temporarily unavailable. You can continue as a guest.",
+  auth_not_configured: "Optional Google sign-in is temporarily unavailable. You can still continue as a guest.",
+  auth_failed: "Google sign-in did not complete. You can try again, or continue as a guest.",
+  invalid_oauth_state: "That sign-in link expired or was not valid. You can try again, or continue as a guest.",
+  internal_error: "Something went wrong. Please try again in a moment.",
+  content_blocked: "This request cannot be processed. Please revise the description or image and try again.",
+  content_review: "This request cannot be processed. Please revise the description or image and try again.",
+  auth_required: "Please sign in to continue.",
+  payments_not_configured: "Checkout is currently unavailable.",
+  checkout_unavailable: "Checkout could not be started. Please try again in a moment.",
+};
+
+function isEnglishText(value: string): boolean {
+  return !/[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]/u.test(value);
+}
+
+export function apiErrorMessage(code: string, message?: string | null): string {
+  const fallback = API_ERROR_MESSAGES[code] || "Something went wrong. Please try again in a moment.";
+  if (!message || !isEnglishText(message)) return fallback;
+  return message;
+}
+
 export async function parse<T>(res: Response): Promise<T> {
   const text = await res.text();
   let data: unknown;
@@ -35,7 +68,8 @@ export async function parse<T>(res: Response): Promise<T> {
   const failed = !res.ok || (typeof data === "object" && data !== null && "ok" in data && (data as { ok: boolean }).ok === false);
   if (failed) {
     const err = data as ApiErrorBody;
-    throw new ApiError(res.status, err.error?.code || "internal_error", err.error?.message || res.statusText, err.error?.details);
+    const code = err.error?.code || "internal_error";
+    throw new ApiError(res.status, code, apiErrorMessage(code, err.error?.message), err.error?.details);
   }
   return data as T;
 }
