@@ -176,6 +176,22 @@ export type EmeraldPack = {
   productName: string;
 };
 
+export type PaymentCatalogPack = EmeraldPack;
+export type PaymentCatalogResponse = {
+  ok: boolean;
+  packs: EmeraldPack[];
+};
+
+export type PaymentCheckoutResponse = {
+  ok: boolean;
+  checkout_url?: string;
+  session_id?: string;
+  order_id?: string;
+  sku?: EmeraldSku;
+  expires_at?: string | null;
+  error?: { code?: string; message?: string };
+};
+
 export type PaymentStatus = "closed" | "open" | "test_open";
 
 export type PaymentsState = {
