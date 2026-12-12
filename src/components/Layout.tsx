@@ -26,7 +26,7 @@ export function Nav({ current }: { current?: string }) {
   void current;
   return (
     <header className="wrap">
-      <nav className="nav" aria-label="Primary">
+      <nav className="nav" aria-label="Primary navigation" lang="en">
         <Link className="brand" to="/">
           <img src="/assets/logo/mark-16.png" width={16} height={16} alt="" />
           <span className="brand-name">SkinGen</span>
@@ -51,7 +51,7 @@ export function Nav({ current }: { current?: string }) {
 
 export function Footer() {
   return (
-    <footer className="footer">
+    <footer className="footer" lang="en">
       <div className="wrap">
         <p>
           Public contact: hello@skingenerator.site.

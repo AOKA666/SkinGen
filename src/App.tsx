@@ -22,6 +22,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.lang = "en";
+    document.documentElement.setAttribute("translate", "no");
     document.title = "SkinGen — Minecraft AI Skin Generator from Image";
   }, [location.pathname]);
 
