@@ -17,6 +17,7 @@ import { formatElapsed, generatingCopyForElapsed } from "../lib/generating-progr
 import { type PresetLook } from "../lib/presets";
 import type { Job } from "@contracts/types";
 import { HomeLower } from "./HomeLower";
+import { track } from "../lib/site-events";
 
 
 
@@ -237,6 +238,7 @@ export default function Home() {
   };
 
   const onRemix = (look: PresetLook) => {
+    track("remix_clicked", { look_id: look.id });
     setSkinName(look.name);
     void runGenerate({ source: "remix", lookId: look.id });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -254,6 +256,7 @@ export default function Home() {
   };
 
   const download = async (format: "png" | "mcpack") => {
+    track("export_clicked", { format });
     try {
       const pngBase64 = dirty || !job ? currentPngBase64() : currentPngBase64();
       const res = await requestExport({

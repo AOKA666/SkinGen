@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { trackPageView } from "./lib/site-events";
 import Home from "./pages/Home";
 import StaticPage from "./pages/StaticPage";
 import PricingPage from "./pages/PricingPage";
@@ -24,6 +25,10 @@ export default function App() {
     document.documentElement.lang = "en";
     document.documentElement.setAttribute("translate", "no");
     document.title = "SkinGen — Minecraft AI Skin Generator from Image";
+  }, [location.pathname]);
+
+  useEffect(() => {
+    trackPageView(location.pathname);
   }, [location.pathname]);
 
   return (

@@ -4,6 +4,7 @@ import { InnerChrome } from "../components/Layout";
 import { PixelEditor, exportEditorPng, importEditorPng } from "../components/PixelEditor";
 import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
 import { ApiError, apiErrorMessage, requestExport } from "../lib/api";
+import { track } from "../lib/site-events";
 import type { SkinModel } from "@contracts/types";
 
 /**
@@ -19,6 +20,7 @@ export default function EditorPage() {
   const importRef = useRef<HTMLInputElement>(null);
 
   const download = async (format: "png" | "mcpack") => {
+    track("export_clicked", { format, page: "editor" });
     const canvas = document.querySelector(".editor-canvas-wrap canvas") as HTMLCanvasElement | null;
     const dataUrl = exportEditorPng(canvas);
     if (!dataUrl) {

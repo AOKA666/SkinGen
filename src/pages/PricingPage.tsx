@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import StaticPage from "./StaticPage";
 import pricingHtml from "../content/pricing.html?raw";
 import { getSession, safeVisitorErrorMessage } from "../lib/api";
+import { track } from "../lib/site-events";
 
 type PackSku = "emerald_20" | "emerald_100";
 type CheckoutStatus = "loading" | "closed" | "open" | "signed_out";
@@ -106,6 +107,7 @@ export default function PricingPage() {
       if (count) count.textContent = String(pack.emeralds);
 
       button.onclick = async () => {
+        track("pricing_checkout_clicked", { sku: pack.sku });
         if (status === "signed_out") {
           window.location.href = "/login?next=/pricing";
           return;

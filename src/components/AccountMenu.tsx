@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { logoutSession, safeVisitorErrorMessage } from "../lib/api";
+import { track } from "../lib/site-events";
 
 export function navUserLabel(displayName: string | null | undefined, emailHint: string | null | undefined): string {
   const name = (displayName || "").trim();
@@ -57,6 +58,7 @@ export function AccountMenu({
 
   async function onSignOut() {
     if (busy) return;
+    track("sign_out_clicked");
     setBusy(true);
     setError("");
     try {
