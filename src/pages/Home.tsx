@@ -775,12 +775,12 @@ function renderBanner(
       <div className="callout callout-warn">
         <p className="title">You’ve used this month’s free generations</p>
         <p>
-          Paid plans are not available yet. You can still edit and re-download skins you already made, or leave your email
-          on the contact / waitlist page.
+          You can buy Emeralds to keep generating: one successful generation uses one Emerald, and failed generations
+          return it to your balance. You can still edit and re-download skins you already made.
         </p>
         <div className="btn-row">
-          <Link className="btn btn-primary" to="/contact">
-            Contact / waitlist
+          <Link className="btn btn-primary" to="/pricing">
+            Buy Emeralds
           </Link>
           <button type="button" className="btn" onClick={() => actions.setPhase(hasSkin ? "result" : "empty")}>
             Keep editing
