@@ -29,6 +29,7 @@ test("raw model keys are only generated/ or failed-generated/ for a UUID job id"
     assert.equal(key.startsWith("skins/"), false);
   }
   assert.equal(rawAssetPath(JOB), `/api/jobs/${JOB}/raw`);
+  assert.equal(rawAssetPath("job-running"), null);
 });
 
 test("raw model keys reject non-UUID ids and never allow uploads/ or skins/", () => {

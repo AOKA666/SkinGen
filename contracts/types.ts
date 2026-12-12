@@ -9,6 +9,10 @@ export type ApiErrorBody = {
 
 export type ApiError = ApiErrorBody["error"];
 
+export const CONCURRENT_LIMIT_MESSAGE = "A generation is already in progress.";
+
+export type SubjectType = "guest" | "user";
+
 export type SessionResponse = {
   ok: true;
   backend: "stub" | "live";
@@ -63,6 +67,12 @@ export type GenerateResponse = {
 
 export type GenerateSuccess = GenerateResponse;
 
+export type ContactSuccess = {
+  ok: true;
+  received: true;
+  mailboxes_pending: boolean;
+};
+
 export type JobResponse = {
   ok: true;
   backend: "stub" | "live";
@@ -82,6 +92,23 @@ export type ExportResponse = {
     watermark_on_skin_file: false;
   };
 };
+
+export type ExportSuccess = ExportResponse;
+
+export type LogoutSuccess = {
+  ok: true;
+  signed_out: true;
+};
+
+export type PresetLookId =
+  | "orange-hoodie"
+  | "trail-backpacker"
+  | "crowned-knight"
+  | "heart-tee-scholar"
+  | "scarf-sweater"
+  | "crimson-tie-coat"
+  | "crimson-gold-mech"
+  | "sailor-uniform";
 
 export const PRESET_LOOK_IDS = [
   "card-crimson-gold-mech",
