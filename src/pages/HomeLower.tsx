@@ -79,7 +79,8 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
           <p className="lead-inline">
             Download a clean, watermark-free 64×64 PNG from the workbench, then import it in Minecraft: Java Edition or on
             a Bedrock platform that officially supports custom skin imports. Console editions such as Xbox, PlayStation,
-            and Switch do not support importing custom skins.
+            and Switch do not support importing custom skins. For the exact upload steps, read our{" "}
+            <Link to="/how-to-apply">how to apply</Link> guide.
           </p>
           <div className="btn-row">
             <Link className="btn btn-primary" to="/how-to-apply">
