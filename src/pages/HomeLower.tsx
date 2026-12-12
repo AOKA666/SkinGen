@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { SkinCardPreview3D } from "../components/SkinCardPreview3D";
 import { REMIX_LOOKS, STARTING_LOOKS, type PresetLook } from "../lib/presets";
 
 export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) {
@@ -138,7 +139,9 @@ function LookCard({ look, cta, onRemix }: { look: PresetLook; cta: string; onRem
   return (
     <article className={`remix-card ${look.tint}`}>
       <div className="remix-art">
-        <img src={look.card} alt={look.alt} width={224} height={280} loading="lazy" />
+        <div className="remix-preview-figure">
+          <SkinCardPreview3D skinUrl={look.skin} ariaLabel={look.alt} />
+        </div>
       </div>
       <div className="remix-body">
         <h3>{look.name}</h3>
