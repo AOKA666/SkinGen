@@ -236,18 +236,52 @@ export default function Home() {
     if (phase === "invalid" || phase === "failure") setPhase(hasSkin ? "result" : "empty");
   };
 
+  // Remix a look loads the bundled preset skin straight into the workbench,
+  // the same path as importing a skin PNG. It does not POST /api/generate, so
+  // a card click cannot fail on the backend and consumes no generation quota.
   const onRemix = (look: PresetLook) => {
-    setSkinName(look.name);
-    void runGenerate({ source: "remix", lookId: look.id });
+    patchWorkbench({
+      skinUrl: look.skin,
+      skinName: look.name,
+      job: null,
+      dirty: true,
+      spinning: true,
+      errorText: "",
+      phase: "result",
+    });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const currentPngBase64 = (): string | undefined => {
+  /** Last resort for export: read the current skin file itself (preset or imported skin with no editor cache yet). */
+  const skinUrlPngBase64 = (url: string): Promise<string | undefined> =>
+    new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement("canvas");
+        c.width = img.naturalWidth || 64;
+        c.height = img.naturalHeight || 64;
+        const ctx = c.getContext("2d");
+        if (!ctx) {
+          resolve(undefined);
+          return;
+        }
+        ctx.drawImage(img, 0, 0);
+        const dataUrl = c.toDataURL("image/png");
+        resolve(dataUrl.includes(",") ? dataUrl.slice(dataUrl.indexOf(",") + 1) : dataUrl);
+      };
+      img.onerror = () => resolve(undefined);
+      img.src = url;
+    });
+
+  const currentPngBase64 = async (): Promise<string | undefined> => {
     bindEditorCanvas();
     let url = exportEditorPng(editorCanvasRef.current);
     if (!url) {
       // Editor unmounted (user switched back to Generate): use the edited composite cached by the editor.
       url = getEditorPixelCache(skinUrl)?.fullDataUrl ?? null;
+    }
+    if (!url && skinUrl) {
+      return skinUrlPngBase64(skinUrl);
     }
     if (!url) return undefined;
     return url.includes(",") ? url.slice(url.indexOf(",") + 1) : url;
@@ -255,7 +289,7 @@ export default function Home() {
 
   const download = async (format: "png" | "mcpack") => {
     try {
-      const pngBase64 = dirty || !job ? currentPngBase64() : currentPngBase64();
+      const pngBase64 = await currentPngBase64();
       const res = await requestExport({
         format,
         jobId: job?.job_id,
