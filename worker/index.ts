@@ -6,6 +6,7 @@ import {
   isOfficialPublicHost,
 } from "../shared/site-origin";
 import { handleApi } from "./api";
+import { handleSiteEventPost, reportCheckoutStartedFromResponse } from "./analytics-events";
 import { isPreview, type Env } from "./types";
 import { bindJpegDecWasm } from "./jpeg-decode";
 import { bindWebpDecWasm } from "./webp-decode";
@@ -145,7 +146,19 @@ export default {
 
     if (path.startsWith("/api/")) {
       try {
-        const res = await handleApi(request, env, url, ctx);
+        let res: Response;
+        if (path === "/api/_site/events" && request.method === "POST") {
+          // Shipsite measurement kit endpoint: must answer (never 404). Rows
+          // go to the site's own D1 DB binding, table shipsite_events
+          // (migrations/0009_shipsite_events.sql).
+          res = await handleSiteEventPost(request, env, ctx);
+        } else {
+          res = await handleApi(request, env, url, ctx);
+          if (path === "/api/payments/checkout" && request.method === "POST" && res.status === 200) {
+            // checkout_started: once the provider checkout actually exists.
+            res = await reportCheckoutStartedFromResponse(request, env, ctx, res, path);
+          }
+        }
         return applyCommonHeaders(res, env, true);
       } catch (err) {
         const message = err instanceof Error ? err.message : "Internal error";
