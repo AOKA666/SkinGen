@@ -49,6 +49,9 @@ import {
 
 const LOOKS = new Set<string>(PRESET_LOOK_IDS);
 
+const SITE_EVENT_NAME = /^[a-z][a-z0-9_]{1,39}$/;
+const PAYMENT_EVENT_NAMES = new Set(["purchase", "refund", "checkout_started", "checkout_completed"]);
+
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -235,6 +238,7 @@ export async function handleApi(request: Request, env: Env, url: URL, ctx?: Work
   if (path === "/api/contact" && method === "POST") return contact(request, env);
   if (path === "/api/payments/checkout" && method === "POST") return paymentsCheckout(request, env);
   if (path === "/api/payments/waffo-webhook" && method === "POST") return paymentsWaffoWebhook(request, env);
+  if (path === "/api/_site/events" && method === "POST") return siteEvent(request, env);
 
   const jobAsset = path.match(/^\/api\/jobs\/([^/]+)\/asset$/);
   if (jobAsset && method === "GET") return jobAssetGet(request, env, jobAsset[1]);
@@ -838,6 +842,47 @@ async function contact(request: Request, env: Env): Promise<Response> {
 // Satisfy unused import in typecheck if tree-shaken oddly
 void isPng;
 
+async function siteEvent(request: Request, env: Env): Promise<Response> {
+  let body: Record<string, unknown>;
+  try {
+    const parsed: unknown = await request.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return apiError(400, "invalid_input", "The event payload must be a JSON object.");
+    }
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return apiError(400, "invalid_input", "The event payload could not be read.");
+  }
+
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  const path = typeof body.path === "string" ? body.path.trim() : "";
+  const props = body.props === undefined ? {} : body.props;
+  const sid = typeof body.sid === "string" ? body.sid.trim() : "";
+
+  if (!SITE_EVENT_NAME.test(name) || !path.startsWith("/") || path.length > 2048) {
+    return apiError(400, "invalid_input", "The event name or path is invalid.");
+  }
+  if (PAYMENT_EVENT_NAMES.has(name)) {
+    return apiError(400, "invalid_input", "Payment events are recorded by the payment handler.");
+  }
+  if (!props || typeof props !== "object" || Array.isArray(props)) {
+    return apiError(400, "invalid_input", "Event props must be a JSON object.");
+  }
+  if (sid && !/^[a-f0-9]{16}$/.test(sid)) {
+    return apiError(400, "invalid_input", "The event visit id is invalid.");
+  }
+
+  const id = `evt_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+  const occurredAt = nowIso();
+  await env.DB.prepare(
+    `INSERT INTO shipsite_events (id, name, path, props, occurred_at, sid)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(id, name, path, JSON.stringify(props), occurredAt, sid || null)
+    .run();
+
+  return json({ ok: true, id, occurred_at: occurredAt });
+}
 
 async function paymentsCheckout(request: Request, env: Env): Promise<Response> {
   const guest = await resolveSubject(env, request);
