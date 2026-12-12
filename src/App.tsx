@@ -1,4 +1,5 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { useEffect } from "react";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import Home from "./pages/Home";
 import StaticPage from "./pages/StaticPage";
 import PricingPage from "./pages/PricingPage";
@@ -17,6 +18,12 @@ import about from "./content/about.html?raw";
 import notFound from "./content/not-found.html?raw";
 
 export default function App() {
+  const location = useLocation();
+
+  useEffect(() => {
+    document.documentElement.lang = "en";
+  }, [location.pathname]);
+
   return (
     <Routes>
       <Route path="/" element={<Home />} />
