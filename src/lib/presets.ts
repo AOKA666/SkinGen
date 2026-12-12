@@ -75,3 +75,7 @@ export const PRESETS: PresetLook[] = [
     alt: "Converted player-skin look: a red-and-white cap, a navy-trimmed white sailor uniform with a red bow, pleated skirt, and striped knee socks.",
   },
 ];
+
+/** Homepage grouping: the first four looks are "Starting looks"; the rest are "Remix a look". */
+export const STARTING_LOOKS: PresetLook[] = PRESETS.slice(0, 4);
+export const REMIX_LOOKS: PresetLook[] = PRESETS.slice(4);
