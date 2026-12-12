@@ -274,7 +274,11 @@ export default function Home() {
       URL.revokeObjectURL(a.href);
       setPhase("download-success");
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : "Download failed.");
+      setErrorText(
+        err instanceof ApiError
+          ? "The download could not be prepared. Please try again."
+          : "The download could not be prepared. Please try again.",
+      );
     }
   };
 

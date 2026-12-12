@@ -18,7 +18,11 @@ export default function ContactPage() {
       setStatus("ok");
     } catch (error) {
       setStatus("err");
-      setErr(error instanceof ApiError ? error.message : "The message could not be sent.");
+      setErr(
+        error instanceof ApiError
+          ? "The message could not be sent. Please try again in a moment."
+          : "The message could not be sent. Please try again in a moment.",
+      );
     }
   };
 
