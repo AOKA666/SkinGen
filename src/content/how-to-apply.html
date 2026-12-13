@@ -1,11 +1,11 @@
 <div class="page-head">
         <p class="kicker">Generate, download, and use a custom skin</p>
         <h1>How to use SkinGen and apply a Minecraft skin</h1>
-        <p class="lead">The deliverable is simple: use SkinGen to generate a 64×64 skin and download the PNG, then import that PNG through Minecraft’s own skin controls. This guide explains how to apply a Minecraft skin step by step — what to check right after generating, how to upload skin in Minecraft Java Edition, where Bedrock custom skin import works, why consoles do not, and how to fix a skin that will not show. The same steps apply Minecraft skin files on Java and on the Bedrock platforms that officially support import; consoles do not support custom skin imports.</p>
-        <p><small>Content updated: <time datetime="2026-12-12">December 12, 2026</time></small></p>
+        <p class="lead">The deliverable is simple: use SkinGen to generate a 64×64 skin and download the PNG, then import that PNG through Minecraft’s own skin controls into Minecraft Java Edition. You can return to the tool at any time to generate a new skin. This page keeps the download and Java Edition import steps in one place; account, Bedrock, and console answers live in the <a href="/faq#faq">FAQ</a>, and manual template mapping lives in the <a href="/image-to-minecraft-skin">conversion guide</a>.</p>
+        <p><small>Content updated: <time datetime="2026-12-13">December 13, 2026</time></small></p>
       </div>
       <div class="prose">
-        <h2>1. Three checks to make right after generating</h2>
+        <h2>Download your skin from SkinGen</h2>
         <p>Open the <a href="/">skingen generator</a> and choose <strong>From image</strong> to upload a PNG, JPEG, or WebP image you have the right to use, or choose <strong>From text</strong> and describe an original character. Select Classic for 4-pixel-wide arms or Slim for 3-pixel-wide arms, then generate the starting skin. Once the result appears, run these three checks before moving on:</p>
         <ol>
           <li><strong>Model match:</strong> the Classic or Slim model selected in SkinGen matches the arm layout shown on the 3D preview.</li>
@@ -14,7 +14,7 @@
         </ol>
         <p>An image generation is an interpretation, not a guaranteed copy of the source. If you need to plan every pixel yourself, follow the <a href="/image-to-minecraft-skin">image to Minecraft skin conversion guide</a> for template mapping, layers, and model geometry.</p>
 
-        <h2>2. Java Edition skin import: steps and the Classic or Slim choice</h2>
+        <h2>Apply in Minecraft Java Edition (canonical steps)</h2>
         <p>The Java Edition skin import runs through the official Minecraft Launcher. Here is how to upload skin in Minecraft Java Edition:</p>
         <ol>
           <li>Keep the downloaded file as a 64×64 PNG; do not convert it to JPEG.</li>
@@ -23,33 +23,23 @@
           <li>Choose the Classic or Slim model that matches the model used in SkinGen.</li>
           <li>Save and use the skin, then check it in game.</li>
         </ol>
-        <p>The Classic or Slim choice matters because Classic uses 4-pixel-wide arms while Slim uses 3-pixel-wide arms; picking the wrong one shifts or removes arm pixels. Launcher labels can change. For the current official instructions, see <a href="https://help.minecraft.net/hc/en-us/articles/4408894664461-Make-a-Custom-Skin-in-Minecraft-Java-Edition">Minecraft Help: Make a Custom Skin in Minecraft Java Edition</a>.</p>
+        <p>Launcher labels can change. For the current official instructions, see <a href="https://help.minecraft.net/hc/en-us/articles/4408894664461-Make-a-Custom-Skin-in-Minecraft-Java-Edition">Minecraft Help: Make a Custom Skin in Minecraft Java Edition</a>.</p>
 
-        <h2>3. Bedrock custom skin import: supported platforms and differences</h2>
-        <p>Bedrock custom skin import is not available everywhere. On Bedrock platforms that expose it, open the dressing room or character area, choose the option for a classic or owned skin, and select the downloaded PNG from your device. Pick the matching Classic or Slim body type when Minecraft asks.</p>
-        <p>The official <a href="https://www.minecraft.net/en-us/article/character-creator-faq">Minecraft Character Creator FAQ</a> says custom skin import is available on Windows and mobile and on many Bedrock Engine-based platforms. Availability on one Bedrock device does not guarantee availability on every device: menu wording, file access, and the model picker differ by platform, so follow the current in-game prompts and official documentation.</p>
+        <h2>Bedrock and console notes</h2>
+        <p>Bedrock custom skin import is only available on Windows, mobile, and many Bedrock Engine-based platforms, while Xbox, PlayStation, and Nintendo Switch do not support importing a custom PNG skin at all — the <a href="/faq#faq">FAQ</a> lists the details and quotes the official source.</p>
 
-        <h2>4. Why consoles cannot import a custom skin</h2>
-        <p>Xbox, PlayStation, and Nintendo Switch do not support importing a custom PNG skin through SkinGen. The official Character Creator FAQ states, “We do not have plans for importing custom skins on consoles.” SkinGen cannot bypass that platform restriction and does not promise official Marketplace distribution.</p>
+        <h2>Classic or Slim</h2>
+        <p>Import with the same model you generated with — Classic has 4-pixel-wide arms and Slim has 3-pixel-wide arms, and the wrong choice shifts or removes arm pixels; the <a href="/image-to-minecraft-skin">image to Minecraft skin guide</a> explains the two arm layouts in detail.</p>
 
-        <h2>5. Troubleshooting: the skin is not showing or the layers are misaligned</h2>
-        <ul>
-          <li><strong>The skin is not showing at all:</strong> confirm the import actually completed in the launcher or dressing room, then fully restart the game; some devices only refresh the skin after a restart or a re-sign-in.</li>
-          <li><strong>The arms look broken:</strong> import the skin again and choose the model it was designed for—Classic uses 4-pixel-wide arms, while Slim uses 3-pixel-wide arms.</li>
-          <li><strong>The file is rejected:</strong> confirm that it is a PNG with dimensions of exactly 64×64 pixels and was not renamed from another format.</li>
-          <li><strong>Outer details are missing or layers look misaligned:</strong> check whether the game or preview is hiding the hat, jacket, sleeve, or trouser overlay, and re-open <strong>Edit skin</strong> in SkinGen to move details back onto the correct face.</li>
-          <li><strong>The skin is not available on another device:</strong> account syncing and custom-import support vary by edition and platform; importing locally does not guarantee cross-device availability.</li>
-        </ul>
-
-        <h2>6. Frequently asked questions</h2>
+        <h2>Quick answers</h2>
         <div class="faq">
-          <details open><summary>How do I use SkinGen from start to finish?</summary><p>Generate from an image or text description, inspect and edit the result, choose the correct Classic or Slim model, download the 64×64 PNG, and import that PNG using Minecraft’s supported skin controls. SkinGen creates and edits the file; Minecraft controls whether a device can import it.</p></details>
-          <details><summary>Do I need an account to download a PNG?</summary><p>No. Guests can use the core generate, preview, edit, and clean PNG download path without signing in, subject to the generation allowance shown by the tool.</p></details>
-          <details><summary>Can I apply a SkinGen skin on Xbox, PlayStation, or Switch?</summary><p>No. Those consoles do not support importing an arbitrary custom PNG skin. SkinGen cannot change that restriction.</p></details>
-          <details><summary>Should I choose Classic or Slim when importing?</summary><p>Choose the same model used while making the skin. Classic has 4-pixel-wide arms; Slim has 3-pixel-wide arms. A mismatch can remove or shift arm pixels.</p></details>
-          <details><summary>Why does the generated skin differ from my image?</summary><p>SkinGen generates a starting interpretation rather than a guaranteed look-alike. Photos also contain curves, perspective, lighting, and detail that cannot map exactly to a small block-shaped texture. Preview and edit the skin before downloading, or use the <a href="/image-to-minecraft-skin">manual image-to-skin guide</a> to plan the mapping.</p></details>
-          <details><summary>Can SkinGen install the skin for me?</summary><p>No. SkinGen supplies the skin file. You must import it through Minecraft on a platform that supports custom skins, following the current official instructions.</p></details>
+          <details open><summary>How do I use SkinGen from start to finish?</summary><p>Generate, preview and edit, download the 64×64 PNG, then import it through Minecraft’s own skin controls — the <a href="/faq#faq">FAQ</a> has the full answers.</p></details>
+          <details><summary>Do I need an account to download a PNG?</summary><p>No, guests can generate, edit, and download a clean PNG without signing in; see the <a href="/faq#faq">account FAQ</a>.</p></details>
+          <details><summary>Can I apply a SkinGen skin on Xbox, PlayStation, or Switch?</summary><p>No, those consoles do not support importing an arbitrary custom PNG skin; the <a href="/faq#faq">FAQ</a> quotes the official source.</p></details>
+          <details><summary>Should I choose Classic or Slim when importing?</summary><p>Choose the same model used in SkinGen — Classic arms are 4 pixels wide and Slim arms are 3; see the <a href="/faq#faq">FAQ</a>.</p></details>
+          <details><summary>Why does the generated skin differ from my image?</summary><p>Generation is an interpretation, so preview and edit before downloading, or plan the mapping yourself with the <a href="/image-to-minecraft-skin">manual conversion guide</a>; the <a href="/faq#faq">FAQ</a> explains the limits.</p></details>
+          <details><summary>Can SkinGen install the skin for me?</summary><p>No, SkinGen supplies the PNG file and you import it through Minecraft on a platform that supports custom skins; see the <a href="/faq#faq">FAQ</a>.</p></details>
         </div>
 
-        <div class="btn-row"><a class="btn btn-primary" href="/">Generate a skin</a><a class="btn" href="/image-to-minecraft-skin">Plan an image conversion</a><a class="btn" href="/faq">Read all FAQs</a></div>
+        <div class="btn-row"><a class="btn btn-primary" href="/">Generate a skin</a><a class="btn" href="/image-to-minecraft-skin">Plan an image conversion</a><a class="btn" href="/faq#faq">Read all FAQs</a></div>
       </div>
