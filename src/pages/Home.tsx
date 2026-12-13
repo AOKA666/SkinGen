@@ -382,7 +382,8 @@ export default function Home() {
                   image
                 </h1>
                 <p className="subhead">
-                  Upload a photo or drawing you have the right to use, or switch to describe a character.
+                  Upload a photo or drawing you have the right to use, or switch to describe a character. Questions
+                  about accounts, files, or Emeralds? See the <Link to="/faq#faq">FAQ</Link>.
                 </p>
               </div>
               <nav className="workbench-steps workbench-steps-pills" role="tablist" aria-label="Generate or edit">
