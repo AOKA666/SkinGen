@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { useNavigate, type NavigateFunction } from "react-router-dom";
 
+import { trackPageView } from "./site-events";
+
 const NATIVE_PREFIXES = ["/api/", "/assets/", "/cdn-cgi/"];
 const NATIVE_EXACT = ["/robots.txt", "/favicon.ico", "/sitemap.xml"];
 
@@ -108,6 +110,8 @@ export function handleSpaAnchorClick(event: ClickLike, navigate: NavigateFunctio
   if (to == null) return false;
   event.preventDefault();
   navigate(to);
+  // page_view fires at the moment the route actually changes, never on load.
+  trackPageView(to);
   return true;
 }
 
