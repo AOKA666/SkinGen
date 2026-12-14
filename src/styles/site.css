@@ -2191,3 +2191,14 @@ textarea { min-height: 140px; resize: vertical; }
   border: 1px solid var(--line-strong);
 }
 .param-debug-sheet figcaption { font-size: 13px; margin-top: 6px; max-width: 46em; }
+
+/* Homepage cited-answer sections: photo → skin before/after contrast pair. */
+.answer-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 20px 0 16px;
+}
+@media (max-width: 860px) {
+  .answer-compare { grid-template-columns: 1fr; }
+}
