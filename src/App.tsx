@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import AnalyticsTags from "./components/AnalyticsTags";
 import Home from "./pages/Home";
 import StaticPage from "./pages/StaticPage";
 import PricingPage from "./pages/PricingPage";
@@ -27,23 +28,26 @@ export default function App() {
   }, [location.pathname]);
 
   return (
-    <Routes>
-      <Route path="/" element={<Home />} />
-      <Route path="/how-to-apply" element={<StaticPage body={howToApply} />} />
-      <Route path="/image-to-minecraft-skin" element={<StaticPage body={imageToMinecraftSkin} />} />
-      <Route path="/faq" element={<StaticPage body={faq} />} />
-      <Route path="/about" element={<StaticPage body={about} />} />
-      <Route path="/contact" element={<ContactPage />} />
-      <Route path="/privacy" element={<StaticPage body={privacy} />} />
-      <Route path="/terms" element={<StaticPage body={terms} />} />
-      <Route path="/cookies" element={<StaticPage body={cookies} />} />
-      <Route path="/acceptable-use" element={<StaticPage body={acceptableUse} />} />
-      <Route path="/pricing" element={<PricingPage />} />
-      <Route path="/refund" element={<StaticPage body={refund} />} />
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/account" element={<Navigate to="/" replace />} />
-      <Route path="/editor" element={<EditorPage />} />
-      <Route path="*" element={<StaticPage body={notFound} />} />
-    </Routes>
+    <>
+      <AnalyticsTags />
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/how-to-apply" element={<StaticPage body={howToApply} />} />
+        <Route path="/image-to-minecraft-skin" element={<StaticPage body={imageToMinecraftSkin} />} />
+        <Route path="/faq" element={<StaticPage body={faq} />} />
+        <Route path="/about" element={<StaticPage body={about} />} />
+        <Route path="/contact" element={<ContactPage />} />
+        <Route path="/privacy" element={<StaticPage body={privacy} />} />
+        <Route path="/terms" element={<StaticPage body={terms} />} />
+        <Route path="/cookies" element={<StaticPage body={cookies} />} />
+        <Route path="/acceptable-use" element={<StaticPage body={acceptableUse} />} />
+        <Route path="/pricing" element={<PricingPage />} />
+        <Route path="/refund" element={<StaticPage body={refund} />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/account" element={<Navigate to="/" replace />} />
+        <Route path="/editor" element={<EditorPage />} />
+        <Route path="*" element={<StaticPage body={notFound} />} />
+      </Routes>
+    </>
   );
 }
