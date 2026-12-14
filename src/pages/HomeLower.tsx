@@ -32,8 +32,9 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
             </li>
           </ol>
           <p>
-            For exact upload steps, read the <Link to="/how-to-apply">how to apply</Link> guide, or plan the mapping
-            yourself with the <Link to="/image-to-minecraft-skin">image to minecraft skin</Link> guide.
+            For exact upload steps, read the <Link to="/how-to-apply">how to apply</Link> guide, plan the mapping
+            yourself with the <Link to="/image-to-minecraft-skin">image to minecraft skin</Link> guide, or see the{" "}
+            <Link to="/faq">faq</Link> for short answers.
           </p>
         </div>
       </section>
