@@ -700,6 +700,9 @@ export default function Home() {
             </div>
           </div>
         </main>
+        <p className="wrap home-faq-line">
+          Questions about accounts, free generations, or Emeralds? See the <Link to="/faq#faq">FAQ</Link> for short, verified answers.
+        </p>
       </div>
       <input
         ref={fileRef}
