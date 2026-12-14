@@ -1,0 +1,165 @@
+/**
+ * Site event helper: reports page_view and the plan's key events to the
+ * site's own Worker route POST /api/_site/events (D1 table shipsite_events,
+ * migrations/0009). Every event is sent at the moment it happens — a route
+ * change, a generate submit, a job outcome, a produced export — never on
+ * page load.
+ *
+ * Measurement mode: aggregate by default (every event is an anonymous
+ * count; no sid, nothing kept in the browser). Only the site's consent
+ * control can switch this tab to session mode by dispatching
+ * CustomEvent("shipsite:analytics-consent", { detail: true }) on window
+ * (detail: false withdraws). In session mode the visit id is 16 random hex
+ * characters kept in sessionStorage with the time of the last event, made
+ * anew in a new tab or after 30 minutes without an event; it is never a
+ * cookie and never in localStorage.
+ */
+
+type SiteEventProps = Record<string, string | number | boolean>;
+
+const ENDPOINT = "/api/_site/events";
+const NAME_RE = /^[a-z][a-z0-9_]{1,39}$/;
+const SID_KEY = "shipsite_sid";
+const SID_AT_KEY = "shipsite_sid_at";
+const SID_TTL_MS = 30 * 60 * 1000;
+
+let sessionMode = false;
+let sid = "";
+let lastPageViewPath = "";
+const reportedJobs = new Set<string>();
+
+function randomHex16(): string {
+  try {
+    const bytes = new Uint8Array(8);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return "";
+  }
+}
+
+function freshSessionId(): string {
+  const id = randomHex16();
+  if (!id) return "";
+  try {
+    sessionStorage.setItem(SID_KEY, id);
+    sessionStorage.setItem(SID_AT_KEY, String(Date.now()));
+  } catch {
+    /* storage blocked: stay aggregate */
+  }
+  return id;
+}
+
+function currentSessionId(): string {
+  try {
+    const id = sessionStorage.getItem(SID_KEY) || "";
+    const at = Number(sessionStorage.getItem(SID_AT_KEY) || 0);
+    if (!id || !at || Date.now() - at >= SID_TTL_MS) return freshSessionId();
+    sessionStorage.setItem(SID_AT_KEY, String(Date.now()));
+    return id;
+  } catch {
+    return "";
+  }
+}
+
+function onConsent(event: Event): void {
+  const detail = (event as CustomEvent).detail;
+  if (detail === true) {
+    sessionMode = true;
+    sid = currentSessionId();
+    return;
+  }
+  sessionMode = false;
+  sid = "";
+  try {
+    sessionStorage.removeItem(SID_KEY);
+    sessionStorage.removeItem(SID_AT_KEY);
+  } catch {
+    /* nothing stored */
+  }
+}
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("shipsite:analytics-consent", onConsent);
+}
+
+function send(body: string): void {
+  try {
+    const blob = new Blob([body], { type: "application/json" });
+    if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+      if (navigator.sendBeacon(ENDPOINT, blob)) return;
+    }
+  } catch {
+    /* fall through to keepalive fetch */
+  }
+  try {
+    void fetch(ENDPOINT, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+      credentials: "omit",
+      keepalive: true,
+    }).catch(() => undefined);
+  } catch {
+    /* measurement must never break the page */
+  }
+}
+
+function cleanPath(raw: string): string {
+  return (raw || "/").split(/[?#]/, 1)[0] || "/";
+}
+
+/**
+ * Report one event now. Fire-and-forget: never throws, never blocks the UI.
+ * `path` defaults to the current location; pass the destination when firing
+ * from a navigation handler before the router has moved.
+ */
+export function track(name: string, props: SiteEventProps = {}, path?: string): void {
+  if (typeof window === "undefined" || !NAME_RE.test(name)) return;
+  send(
+    JSON.stringify({
+      name,
+      path: cleanPath(path || window.location.pathname),
+      props,
+      sid: sessionMode ? sid : "",
+    }),
+  );
+}
+
+/** page_view for an in-app route change, at the navigation moment (never on load). */
+export function trackPageView(destination?: string): void {
+  const next = cleanPath(destination || (typeof window !== "undefined" ? window.location.pathname : ""));
+  if (next === lastPageViewPath) return;
+  lastPageViewPath = next;
+  track("page_view", {}, next);
+}
+
+/** Keep only the site's own short reason code; never error text or visitor input. */
+export function reasonCode(value: unknown): string {
+  if (typeof value === "string" && NAME_RE.test(value)) return value;
+  return "other";
+}
+
+/**
+ * task_complete / task_error for a generate job: once per job, at the moment
+ * the outcome exists (submit response or a status poll). Accepts either the
+ * API envelope ({ job }) or the job object itself.
+ */
+export function trackJobOutcome(result: unknown): void {
+  if (!result || typeof result !== "object") return;
+  const envelope = result as { job?: unknown };
+  const job = (envelope.job && typeof envelope.job === "object" ? envelope.job : result) as {
+    job_id?: unknown;
+    job_status?: unknown;
+    error_code?: unknown;
+  };
+  const jobId = typeof job.job_id === "string" ? job.job_id : "";
+  if (!jobId) return;
+  const status = job.job_status;
+  if (status !== "succeeded" && status !== "failed") return;
+  if (reportedJobs.has(jobId)) return;
+  reportedJobs.add(jobId);
+  if (reportedJobs.size > 500) reportedJobs.clear();
+  if (status === "succeeded") track("task_complete");
+  else track("task_error", { reason: reasonCode(job.error_code) });
+}

@@ -10,6 +10,8 @@ import type {
   SkinModel,
 } from "@contracts/types";
 
+import { reasonCode, track, trackJobOutcome } from "./site-events";
+
 export class ApiError extends Error {
   code: string;
   status: number;
@@ -97,19 +99,35 @@ export async function generateSkin(opts: {
   source: "text" | "image" | "remix";
   lookId?: string;
 }): Promise<GenerateSuccess> {
+  // task_start: the visitor starts the core action, at the moment it starts.
+  track("task_start", { source: opts.source, model: opts.model });
   const form = new FormData();
   if (opts.prompt) form.set("prompt", opts.prompt);
   form.set("model", opts.model);
   form.set("source", opts.source);
   if (opts.lookId) form.set("look_id", opts.lookId);
   if (opts.file) form.set("image", opts.file);
-  return parse<GenerateSuccess>(
-    await fetch("/api/generate", { method: "POST", body: form, credentials: "same-origin" }),
-  );
+  try {
+    const data = await parse<GenerateSuccess>(
+      await fetch("/api/generate", { method: "POST", body: form, credentials: "same-origin" }),
+    );
+    // The job may already be succeeded (stub) or still running (live poll).
+    trackJobOutcome(data);
+    return data;
+  } catch (err) {
+    // task_error carries only the site's own short code, never the error text.
+    track("task_error", { reason: err instanceof ApiError ? reasonCode(err.code) : "timeout" });
+    throw err;
+  }
 }
 
 export async function getJob(jobId: string): Promise<JobStatusSuccess> {
-  return parse<JobStatusSuccess>(await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, { credentials: "same-origin" }));
+  const data = await parse<JobStatusSuccess>(
+    await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, { credentials: "same-origin" }),
+  );
+  // task_complete / task_error once per job, when the outcome actually exists.
+  trackJobOutcome(data);
+  return data;
 }
 
 export function jobRawUrl(jobId: string): string {
@@ -122,7 +140,7 @@ export async function requestExport(opts: {
   model?: SkinModel;
   pngBase64?: string;
 }): Promise<ExportSuccess> {
-  return parse<ExportSuccess>(
+  const data = await parse<ExportSuccess>(
     await fetch("/api/export", {
       method: "POST",
       credentials: "same-origin",
@@ -135,6 +153,9 @@ export async function requestExport(opts: {
       }),
     }),
   );
+  // export: the moment the result is produced and downloadable.
+  track("export", { format: opts.format });
+  return data;
 }
 
 export async function sendContact(opts: {
