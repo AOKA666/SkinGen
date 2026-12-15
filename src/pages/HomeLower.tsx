@@ -17,6 +17,42 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
           </p>
         </div>
       </section>
+      <section className="band" id="what-is-skingen">
+        <div className="wrap">
+          <p className="kicker">Definition</p>
+          <h2>What is SkinGen?</h2>
+          <p className="lead-inline">
+            SkinGen (skingenerator.site) is a browser-based Minecraft skin generator: you give it a photo (PNG, JPEG,
+            or WebP) or a short text description, and it produces a standard 64×64 PNG Minecraft skin. Everything
+            happens in the browser — you preview the result in 3D, edit any pixel, and download a clean,
+            watermark-free file. Guests can generate three skins per month free, and downloading a skin never
+            requires an account or sign-in.
+          </p>
+          <div className="answer-compare">
+            <div className="support-card tint-sky">
+              <h3>The photo</h3>
+              <p>
+                A portrait of an elderly fisherman standing on a dock: a gray beard, deep smile lines, a
+                mustard-yellow raincoat with a snapped collar, a dark navy beanie, and black rubber boots.
+              </p>
+            </div>
+            <div className="support-card tint-sage">
+              <h3>The 64×64 skin it generated</h3>
+              <p>
+                A Classic-model skin whose front face shows a warm skin tone with two dark-brown eye pixels under a
+                gray beard band. The torso and arms read as mustard raincoat yellow with darker seam shading on the
+                sleeve columns, the legs are charcoal boot black, and the hat layer carries the navy beanie across
+                the crown so it survives every camera angle in the 3D preview.
+              </p>
+            </div>
+          </div>
+          <p>
+            Like every SkinGen result, it is an interpretation of the source photo, not a guaranteed look-alike — the
+            3D preview and pixel editor sit right next to the generate button so you can adjust the beanie shade or
+            raincoat seams before downloading the file.
+          </p>
+        </div>
+      </section>
       <section className="band band-alt" id="how-to-use">
         <div className="wrap">
           <p className="kicker">Step by step</p>
