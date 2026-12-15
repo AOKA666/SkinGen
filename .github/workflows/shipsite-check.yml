@@ -253,6 +253,14 @@ jobs:
           SHIPSITE_CHECK_ID: ${{ inputs.check_id }}
           SHIPSITE_VERSION_ID: ${{ inputs.version_id }}
           SHIPSITE_SESSION_REPOSITORY_ACCESS: read
+          # Production deploy environment. The deploy agent works in this
+          # session and builds with a plain `npm run build`; these variables
+          # make that build equivalent to `npm run build:production`
+          # (AnalyticsTags only injects GA4/Clarity/Cloudflare/Plausible when
+          # VITE_SITE_URL is set). Preview check builds are unaffected: the
+          # check job above runs in its own step without these variables.
+          SITE_URL: https://skingenerator.site
+          VITE_SITE_URL: https://skingenerator.site
         run: npx -y --package https://shipsite.ai/link/shipsite-link-1.8.94.tgz shipsite-link --agent-session
       - name: See what is worth keeping
         id: keep
