@@ -53,6 +53,7 @@ const ANALYTICS_CONNECT_SOURCES = [
   "https://www.clarity.ms",
   "https://*.clarity.ms",
   "https://plausible.shipsolo.io",
+  "https://static.cloudflareinsights.com",
   "https://cloudflareinsights.com",
 ].join(" ");
 
