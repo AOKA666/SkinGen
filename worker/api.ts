@@ -207,6 +207,46 @@ async function previewPrepareReference(request: Request, env: Env): Promise<Resp
   }
 }
 
+/** Owner analytics ids stored in the site's D1 settings table (migrations/0010_analytics_tags.sql). */
+type AnalyticsTags = {
+  ga4?: string;
+  clarity?: string;
+  gtm?: string;
+  cloudflare?: string;
+  plausible?: { src?: string; domain?: string };
+};
+
+function parseAnalyticsTagsValue(value: unknown): AnalyticsTags | null {
+  if (typeof value !== "string" || value.trim() === "") return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    return parsed as AnalyticsTags;
+  } catch {
+    return null;
+  }
+}
+
+async function loadAnalyticsTagsSetting(env: Env): Promise<AnalyticsTags | null> {
+  try {
+    const row = await env.DB.prepare(`SELECT value FROM site_settings WHERE key = ?`)
+      .bind("analyticsTags")
+      .first<{ value: string }>();
+    return row ? parseAnalyticsTagsValue(row.value) : null;
+  } catch {
+    // Settings table not migrated yet on this environment: treat as not configured.
+    return null;
+  }
+}
+
+/** GET /api/_site/config — public site-config/settings. analyticsTags only when configured. */
+async function siteConfigGet(env: Env): Promise<Response> {
+  const analyticsTags = await loadAnalyticsTagsSetting(env);
+  const payload: Record<string, unknown> = { ok: true };
+  if (analyticsTags) payload.analyticsTags = analyticsTags;
+  return json(payload);
+}
+
 export type WorkerExecutionContext = {
   waitUntil(promise: Promise<unknown>): void;
 };
@@ -235,6 +275,9 @@ export async function handleApi(request: Request, env: Env, url: URL, ctx?: Work
   if (path === "/api/contact" && method === "POST") return contact(request, env);
   if (path === "/api/payments/checkout" && method === "POST") return paymentsCheckout(request, env);
   if (path === "/api/payments/waffo-webhook" && method === "POST") return paymentsWaffoWebhook(request, env);
+  // Site-config/settings: public owner analytics ids from the site's D1
+  // settings table (migrations/0010_analytics_tags.sql). Never secrets.
+  if (path === "/api/_site/config" && method === "GET") return siteConfigGet(env);
 
   const jobAsset = path.match(/^\/api\/jobs\/([^/]+)\/asset$/);
   if (jobAsset && method === "GET") return jobAssetGet(request, env, jobAsset[1]);
