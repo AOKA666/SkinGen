@@ -26,6 +26,40 @@ function productionOrigin(env: Env): string | null {
   return confirmedProductionOrigin(env.SITE_URL);
 }
 
+// Production-only CSP for the owner analytics. The ids live in the site's D1
+// settings (migrations/0010_analytics_tags.sql, served by GET /api/_site/config);
+// these are only the hosts those tags load from and report to. The permissive
+// keywords ('self', inline/eval/wasm, blob:) keep every existing page behavior
+// (bundled and inline scripts, WASM image codecs, blob workers) working.
+// Preview (empty SITE_URL) gets no CSP at all, so preview is unchanged.
+const ANALYTICS_SCRIPT_SOURCES = [
+  "'self'",
+  "'unsafe-inline'",
+  "'unsafe-eval'",
+  "'wasm-unsafe-eval'",
+  "blob:",
+  "https://www.googletagmanager.com",
+  "https://www.clarity.ms",
+  "https://static.cloudflareinsights.com",
+  "https://plausible.shipsolo.io",
+].join(" ");
+
+const ANALYTICS_CONNECT_SOURCES = [
+  "'self'",
+  "https://www.googletagmanager.com",
+  "https://www.google-analytics.com",
+  "https://*.google-analytics.com",
+  "https://analytics.google.com",
+  "https://www.clarity.ms",
+  "https://*.clarity.ms",
+  "https://plausible.shipsolo.io",
+  "https://cloudflareinsights.com",
+].join(" ");
+
+function analyticsCsp(): string {
+  return `script-src ${ANALYTICS_SCRIPT_SOURCES}; connect-src ${ANALYTICS_CONNECT_SOURCES}`;
+}
+
 function htmlShouldNoindex(env: Env, path: string, status: number, host: string): boolean {
   if (status === 404 || path === "/404") return true;
   if ((ALWAYS_NOINDEX_EVEN_LATER as readonly string[]).includes(path)) return true;
@@ -40,6 +74,10 @@ function applyCommonHeaders(res: Response, env: Env, noindex: boolean): Response
   const headers = new Headers(res.headers);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
     if (!headers.has(k)) headers.set(k, v);
+  }
+  // Owner analytics are loaded on production builds only; the CSP follows.
+  if (productionOrigin(env) && !headers.has("content-security-policy")) {
+    headers.set("content-security-policy", analyticsCsp());
   }
   if (noindex || isPreview(env)) {
     headers.set("x-robots-tag", "noindex, nofollow");
