@@ -3,6 +3,7 @@ import { Link, NavLink } from "react-router-dom";
 import { getSession } from "../lib/api";
 import { AccountMenu, navUserLabel } from "./AccountMenu";
 import { useSpaAnchorNavigation } from "../lib/spa-navigate";
+import AnalyticsTags from "./AnalyticsTags";
 
 export function Nav({ current }: { current?: string }) {
   const [signedIn, setSignedIn] = useState(false);
@@ -86,6 +87,8 @@ export function InnerChrome({ children }: { children: React.ReactNode }) {
   useSpaAnchorNavigation();
   return (
     <>
+      {/* Owner analytics tags, production builds only, renders nothing. */}
+      <AnalyticsTags />
       <Skip />
       <Nav />
       {children}
