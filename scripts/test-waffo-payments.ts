@@ -7,11 +7,13 @@ import { readFileSync } from "node:fs";
 import {
   EMERALD_PACKS,
   parseEmeraldSku,
+  hasWaffoPaymentConfig,
   previewTestCheckoutOpen,
   createEmeraldCheckoutSession,
   handleWaffoWebhook,
   verifyWaffoWebhookSignature,
 } from "../worker/payments/index.ts";
+import { paymentMerchantId, paymentPrivateKey } from "../worker/payments/config.ts";
 import type { Env } from "../worker/types.ts";
 
 function pemPair() {
@@ -107,6 +109,44 @@ test("previewTestCheckoutOpen requires preview + WAFFO_ENV=test + payments open 
   assert.equal(previewTestCheckoutOpen({ ...base, WAFFO_STORE_ID: "" } as Env), false);
 });
 
+test("production checkout gate: PAYMENT_* secrets + WAFFO_ENV=prod + PAYMENTS_CLOSED=false (WAFFO_* fallback)", () => {
+  const prod = {
+    SITE_URL: "https://skingenerator.site",
+    PAYMENTS_CLOSED: "false",
+    WAFFO_ENV: "prod",
+    PAYMENT_MERCHANT_ID: "MER_prod",
+    PAYMENT_PRIVATE_KEY: "prod-signing-key",
+    WAFFO_STORE_ID: "store_prod",
+    WAFFO_PRODUCT_ID_EMERALD_20: "PROD_20",
+    WAFFO_PRODUCT_ID_EMERALD_100: "PROD_100",
+    WAFFO_WEBHOOK_PUBLIC_KEY: "pub",
+  } as unknown as Env;
+  assert.equal(previewTestCheckoutOpen(prod), true);
+  assert.equal(hasWaffoPaymentConfig(prod), true);
+  assert.equal(paymentMerchantId(prod), "MER_prod");
+  assert.equal(paymentPrivateKey(prod), "prod-signing-key");
+
+  assert.equal(previewTestCheckoutOpen({ ...prod, PAYMENTS_CLOSED: "true" } as Env), false);
+  assert.equal(previewTestCheckoutOpen({ ...prod, WAFFO_ENV: "test" } as Env), false);
+  assert.equal(previewTestCheckoutOpen({ ...prod, WAFFO_STORE_ID: "" } as Env), false);
+  assert.equal(
+    previewTestCheckoutOpen({ ...prod, PAYMENT_MERCHANT_ID: "", PAYMENT_PRIVATE_KEY: "" } as Env),
+    false,
+  );
+
+  // Legacy WAFFO_MERCHANT_ID / WAFFO_PRIVATE_KEY bindings still satisfy the gate.
+  const legacy = {
+    SITE_URL: "https://skingenerator.site",
+    PAYMENTS_CLOSED: "false",
+    WAFFO_ENV: "prod",
+    WAFFO_MERCHANT_ID: "MER_legacy",
+    WAFFO_PRIVATE_KEY: "legacy-signing-key",
+  } as Env;
+  assert.equal(previewTestCheckoutOpen(legacy), true);
+  assert.equal(paymentMerchantId(legacy), "MER_legacy");
+  assert.equal(paymentPrivateKey(legacy), "legacy-signing-key");
+});
+
 test("createEmeraldCheckoutSession posts signed body and stores order", async () => {
   const { privateKey } = pemPair();
   const db = new DatabaseSync(":memory:");
@@ -116,8 +156,8 @@ test("createEmeraldCheckoutSession posts signed body and stores order", async ()
     SITE_URL: "",
     PAYMENTS_CLOSED: "false",
     WAFFO_ENV: "test",
-    WAFFO_MERCHANT_ID: "MER_test",
-    WAFFO_PRIVATE_KEY: privateKey,
+    PAYMENT_MERCHANT_ID: "MER_test",
+    PAYMENT_PRIVATE_KEY: privateKey,
     WAFFO_STORE_ID: "store_1",
     WAFFO_PRODUCT_ID_EMERALD_20: "PROD_20",
     WAFFO_PRODUCT_ID_EMERALD_100: "PROD_100",
@@ -446,4 +486,78 @@ test("webhook: order.completed with no local order → 500 (race with local writ
   assert.equal(r2.credited, true);
   const bal = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = 'user_late'`).get() as { balance: number };
   assert.equal(bal.balance, 20);
+});
+
+function prodEnv(db: DatabaseSync, privateKey: string, publicKey: string): Env {
+  return {
+    SITE_URL: "https://skingenerator.site",
+    PAYMENTS_CLOSED: "false",
+    WAFFO_ENV: "prod",
+    PAYMENT_MERCHANT_ID: "MER_prod",
+    PAYMENT_PRIVATE_KEY: privateKey,
+    WAFFO_STORE_ID: "store_prod",
+    WAFFO_PRODUCT_ID_EMERALD_20: "PROD_20",
+    WAFFO_PRODUCT_ID_EMERALD_100: "PROD_100",
+    WAFFO_WEBHOOK_PUBLIC_KEY: publicKey,
+    DB: mockDb(db),
+  } as unknown as Env;
+}
+
+function signedProdEvent(privateKey: string, eventId: string, orderId: string) {
+  const rawBody = JSON.stringify({
+    eventType: "order.completed",
+    eventId,
+    mode: "prod",
+    storeId: "store_prod",
+    data: { orderId: `ORD_${eventId}`, orderMerchantExternalId: orderId },
+  });
+  const t = String(Date.now());
+  const sig = createSign("RSA-SHA256").update(`${t}.${rawBody}`).end().sign(privateKey).toString("base64");
+  return { rawBody, header: `t=${t},v1=${sig}` };
+}
+
+test("production webhook: verified prod receipt credits once, duplicate is idempotent, tampered body 401", async () => {
+  const { privateKey, publicKey } = pemPair();
+  const db = new DatabaseSync(":memory:");
+  applyMigration(db);
+  seedOrder(db, "order_prod_1", "user_prod_1", "emerald_100", 100);
+  const env = prodEnv(db, privateKey, publicKey);
+  const ev = signedProdEvent(privateKey, "evt_prod_1", "order_prod_1");
+
+  assert.equal(await verifyWaffoWebhookSignature(ev.rawBody, ev.header, publicKey), true);
+  const first = await handleWaffoWebhook(env, ev.rawBody, ev.header);
+  assert.equal(first.status, 200);
+  assert.equal(first.credited, true);
+  const bal1 = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = 'user_prod_1'`).get() as { balance: number };
+  assert.equal(bal1.balance, 100);
+
+  // Same order re-delivered → duplicate receipt, no second credit.
+  const second = await handleWaffoWebhook(env, ev.rawBody, ev.header);
+  assert.equal(second.status, 200);
+  assert.equal(second.duplicate, true);
+  const bal2 = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = 'user_prod_1'`).get() as { balance: number };
+  assert.equal(bal2.balance, 100);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_ledger WHERE user_id = 'user_prod_1'`), 1);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM waffo_webhook_events`), 1);
+
+  // Tampered payload never re-signed → verification fails → 401, nothing recorded.
+  const tampered = ev.rawBody.replace("ORD_evt_prod_1", "ORD_tampered");
+  const bad = await handleWaffoWebhook(env, tampered, ev.header);
+  assert.equal(bad.status, 401);
+  const bal3 = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = 'user_prod_1'`).get() as { balance: number };
+  assert.equal(bal3.balance, 100);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM waffo_webhook_events`), 1);
+});
+
+test("production webhook: test-mode receipts are rejected (403) on prod", async () => {
+  const { privateKey, publicKey } = pemPair();
+  const db = new DatabaseSync(":memory:");
+  applyMigration(db);
+  seedOrder(db, "order_prod_2", "user_prod_2");
+  const env = prodEnv(db, privateKey, publicKey);
+  // signedEvent emits mode:"test" payloads.
+  const ev = signedEvent(privateKey, "evt_prod_testmode", "order_prod_2");
+  const res = await handleWaffoWebhook(env, ev.rawBody, ev.header);
+  assert.equal(res.status, 403);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_ledger`), 0);
 });
