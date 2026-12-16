@@ -427,7 +427,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
   const chargeQuota = consumes && !unlimitedGen;
   if (chargeQuota && entitlement.gen_remaining <= 0) {
     return withCookies(
-      apiError(429, "quota_exceeded", "You’ve used this month’s free generations. Paid plans are not available yet.", {
+      apiError(429, "quota_exceeded", "You’ve used this month’s free limit of 1 successful generation (1 Emerald). Editing, previewing, and downloading skins remain free. Paid plans are not available yet.", {
         gen_success_used: entitlement.gen_success_used,
         gen_success_limit: entitlement.gen_success_limit,
         gen_success_limit_pending: true,
@@ -438,7 +438,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
   const ipUsed = await ipUsedThisPeriod(env, ip, entitlement.period_start);
   if (chargeQuota && ipUsed >= entitlement.gen_success_limit) {
     return withCookies(
-      apiError(429, "quota_exceeded", "You’ve used this month’s free generations. Paid plans are not available yet.", {
+      apiError(429, "quota_exceeded", "You’ve used this month’s free limit of 1 successful generation (1 Emerald). Editing, previewing, and downloading skins remain free. Paid plans are not available yet.", {
         reason: "ip_period_limit",
         gen_success_limit_pending: true,
       }),
