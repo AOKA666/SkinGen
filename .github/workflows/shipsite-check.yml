@@ -253,6 +253,11 @@ jobs:
           SHIPSITE_CHECK_ID: ${{ inputs.check_id }}
           SHIPSITE_VERSION_ID: ${{ inputs.version_id }}
           SHIPSITE_SESSION_REPOSITORY_ACCESS: read
+          # The deploy agent builds the site from its commit before publishing
+          # to the production Worker (skingen). Analytics tags only inject when
+          # SITE_URL/VITE_SITE_URL are set, so the deploy must use the
+          # production build entry, never the plain preview `npm run build`.
+          SHIPSITE_BUILD_COMMAND: npm run build:production
         run: npx -y --package https://shipsite.ai/link/shipsite-link-1.8.95.tgz shipsite-link --agent-session
       - name: See what is worth keeping
         id: keep
