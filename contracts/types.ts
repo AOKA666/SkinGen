@@ -227,6 +227,24 @@ export type PaymentsState = {
   mode: "test" | "prod" | null;
 };
 
+/**
+ * Payment environment contract (backend Worker bindings for real checkout).
+ * Secret bindings — values never in code, contract files, or logs:
+ *   PAYMENT_MERCHANT_ID, PAYMENT_PRIVATE_KEY, WAFFO_WEBHOOK_PUBLIC_KEY.
+ * Plain vars declared by this contract:
+ *   WAFFO_STORE_ID, WAFFO_PRODUCT_ID_EMERALD_20, WAFFO_PRODUCT_ID_EMERALD_100.
+ * Production runs WAFFO_ENV=prod with PAYMENTS_CLOSED=false; preview stays
+ * WAFFO_ENV=test and payments-closed unless test checkout is enabled.
+ */
+export const PAYMENT_ENV_VARS = [
+  "WAFFO_STORE_ID",
+  "WAFFO_PRODUCT_ID_EMERALD_20",
+  "WAFFO_PRODUCT_ID_EMERALD_100",
+  "WAFFO_WEBHOOK_PUBLIC_KEY",
+] as const;
+
+export type PaymentEnvVar = (typeof PAYMENT_ENV_VARS)[number];
+
 export type CatalogPack = EmeraldPack;
 
 export type CatalogResponse = {

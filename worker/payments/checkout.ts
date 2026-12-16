@@ -1,6 +1,6 @@
 import type { Env } from "../types";
 import { EMERALD_PACKS, EMERALD_TAX_CATEGORY, type EmeraldSku } from "./catalog";
-import { previewTestCheckoutOpen, productIdForSku } from "./config";
+import { paymentMerchantId, paymentPrivateKey, previewTestCheckoutOpen, productIdForSku } from "./config";
 import { waffoSignedPost } from "./waffo-http";
 
 const CREATE_SESSION_PATH = "/v1/actions/checkout/create-session";
@@ -73,7 +73,17 @@ export async function createEmeraldCheckoutSession(
   };
   if (args.buyerEmail) body.buyerEmail = args.buyerEmail;
 
-  const res = await waffoSignedPost(env, CREATE_SESSION_PATH, body, { fetch: deps.fetch });
+  // Resolve the payment platform secrets (PAYMENT_MERCHANT_ID /
+  // PAYMENT_PRIVATE_KEY, legacy WAFFO_* fallback) for the signed Waffo call.
+  const res = await waffoSignedPost(
+    {
+      WAFFO_MERCHANT_ID: paymentMerchantId(env),
+      WAFFO_PRIVATE_KEY: paymentPrivateKey(env),
+    },
+    CREATE_SESSION_PATH,
+    body,
+    { fetch: deps.fetch },
+  );
   if (!res.ok) {
     await env.DB.prepare(`UPDATE emerald_orders SET status = 'failed' WHERE order_id = ?`).bind(orderId).run();
     return {

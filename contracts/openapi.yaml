@@ -4,9 +4,10 @@ info:
   version: 0.1.0-preview
   description: |
     Machine-readable API contract for SkinGen (working folder minecraft-skin-maker).
-    Preview environment only. Payments stay closed. Guests may generate and download
-    a clean watermark-free PNG. Core generate/export APIs must not 401 merely because
-    the user is not signed in.
+    Preview stays payments-closed; production (skingenerator.site) opens real Waffo
+    checkout with WAFFO_ENV=prod and PAYMENTS_CLOSED=false (see x-payment-env).
+    Guests may generate and download a clean watermark-free PNG. Core generate/export
+    APIs must not 401 merely because the user is not signed in.
 
     Pending items are marked [待确认] and must not be treated as frozen commercial terms:
     - Free successful-generation limit (configurable; default 3 per calendar month)
@@ -21,6 +22,20 @@ x-pending:
   domain: true
   legal_entity: true
   editor_canonical: true
+x-payment-env:
+  description: |
+    Backend bindings for real payments. Secrets (values never committed):
+    PAYMENT_MERCHANT_ID, PAYMENT_PRIVATE_KEY, WAFFO_WEBHOOK_PUBLIC_KEY.
+    Contract vars: WAFFO_STORE_ID, WAFFO_PRODUCT_ID_EMERALD_20,
+    WAFFO_PRODUCT_ID_EMERALD_100, WAFFO_WEBHOOK_PUBLIC_KEY.
+    Production: WAFFO_ENV=prod, PAYMENTS_CLOSED=false. Preview: WAFFO_ENV=test,
+    PAYMENTS_CLOSED=true unless preview test checkout is explicitly enabled.
+  webhook_path: /api/payments/waffo-webhook
+  contract_vars:
+    - WAFFO_STORE_ID
+    - WAFFO_PRODUCT_ID_EMERALD_20
+    - WAFFO_PRODUCT_ID_EMERALD_100
+    - WAFFO_WEBHOOK_PUBLIC_KEY
 servers:
   - url: /
     description: Same-origin Worker API
