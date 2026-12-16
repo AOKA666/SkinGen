@@ -98,7 +98,7 @@ export async function ensureSubject(env: Env, ctx: SubjectCtx, ip: string, nowIs
     .run();
 
   const period = calendarMonthUtc();
-  const limit = num(env, "FREE_GEN_SUCCESS_LIMIT", 3);
+  const limit = num(env, "FREE_GEN_SUCCESS_LIMIT", 1);
   await env.DB.prepare(
     `INSERT INTO entitlements (
        subject_id, plan_code, plan_status, period_start, period_end,
@@ -152,7 +152,7 @@ export async function loadEntitlement(
       watermark_on_skin_file: number;
     }>();
 
-  const limit = row?.gen_success_limit ?? num(env, "FREE_GEN_SUCCESS_LIMIT", 3);
+  const limit = row?.gen_success_limit ?? num(env, "FREE_GEN_SUCCESS_LIMIT", 1);
   const used = row?.gen_success_used ?? 0;
   const today = new Date().toISOString().slice(0, 10);
   const exportUsed = row && row.export_day === today ? row.export_jobs_today_used : 0;
