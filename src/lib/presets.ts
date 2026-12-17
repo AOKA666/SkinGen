@@ -76,9 +76,12 @@ export const PRESETS: PresetLook[] = [
   },
 ];
 
-/** Homepage grouping: the first four looks are "Starting looks"; the rest are "Remix a look". */
-export const STARTING_LOOKS: PresetLook[] = PRESETS.slice(0, 4);
-export const REMIX_LOOKS: PresetLook[] = PRESETS.slice(4);
+/**
+ * Single preset source for the homepage "Remix a look" section. To add a
+ * skin (e.g. the 25 incoming ones), append one entry here — a new PresetLookId,
+ * its card image and its 64x64 PNG path — and it renders automatically with
+ * the same "Remix this look" CTA. No consumer code changes required.
+ */
 
 /**
  * Guest-allowed default parameter presets: reusable parameter/color
