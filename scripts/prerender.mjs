@@ -39,12 +39,12 @@ const homeBody = `
           <h1><span class="h1-brand">SkinGen</span> — Minecraft AI <span class="h1-accent">skin generator</span> from image</h1>
           <p class="subhead">Upload a photo or drawing you have the right to use, or switch to describe a character.</p>
         </div>
-        <nav class="workbench-steps workbench-steps-pills" role="tablist" aria-label="Generate or edit">
-          <button type="button" role="tab" class="workbench-step is-on" aria-selected="true"><span class="workbench-step-num" aria-hidden="true">1</span>Generate</button>
-          <span class="workbench-step-rule" aria-hidden="true"></span>
-          <button type="button" role="tab" class="workbench-step" aria-selected="false" disabled aria-disabled="true"><span class="workbench-step-num" aria-hidden="true">2</span>Edit skin</button>
-        </nav>
       </div>
+      <nav class="workbench-steps workbench-steps-pills" role="tablist" aria-label="Generate or edit">
+        <button type="button" role="tab" class="workbench-step is-on" aria-selected="true"><span class="workbench-step-num" aria-hidden="true">1</span>Generate</button>
+        <span class="workbench-step-rule" aria-hidden="true"></span>
+        <button type="button" role="tab" class="workbench-step" aria-selected="false" disabled aria-disabled="true"><span class="workbench-step-num" aria-hidden="true">2</span>Edit skin</button>
+      </nav>
       <div class="bench-columns">
         <div class="bench-left">
           <form class="gen-card" aria-label="Image to skin and text to skin" action="/" method="get">

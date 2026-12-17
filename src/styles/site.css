@@ -1669,10 +1669,11 @@ textarea { min-height: 140px; resize: vertical; }
   background: transparent;
   border: 0;
 }
+/* Steps sit directly above the generate card (bench-columns), left-aligned. */
 .workbench-steps-pills {
   flex: 0 0 auto;
   align-self: flex-start;
-  margin-left: auto;
+  margin: 0;
 }
 .workbench-step {
   appearance: none;
