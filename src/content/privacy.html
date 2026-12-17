@@ -9,7 +9,7 @@
 <p><strong>NOT AN OFFICIAL MINECRAFT PRODUCT OR SERVICE. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</strong></p>
 <p>Minecraft and related names and assets are trademarks or copyrights of Mojang and Microsoft. SkinGen is not licensed, partnered, or endorsed by Mojang or Microsoft.</p>
 <h2>1. What this policy is about</h2>
-<p>This policy describes the data practices of SkinGen at <code>https://skingenerator.site</code>. Optional Google sign-in uses only the default scopes described in Section 2.4. Image generation and other processing may use third-party providers, described generically in Section 4. Analytics and abuse-protection challenges are <strong>not currently used</strong>. Emerald credit purchases are <strong>not currently open</strong> (payments are closed). Optional cloud saving and in-account history are <strong>not</strong> live features. Login is optional and is <strong>not</strong> required to generate, edit, or download.</p>
+<p>This policy describes the data practices of SkinGen at <code>https://skingenerator.site</code>. Optional Google sign-in uses only the default scopes described in Section 2.4. Image generation and other processing may use third-party providers, described generically in Section 4. Analytics and abuse-protection challenges are <strong>not currently used</strong>. Emerald credit purchases are <strong>not currently open</strong> (payments are closed). Optional cloud saving and in-account history are <strong>not</strong> live features. Login is optional and is <strong>not</strong> required to generate, edit, or download; signing in only adds a 1 free Emerald bonus and is required to buy or hold Emeralds.</p>
 <p>SkinGen is a web tool that can turn an image you upload into a custom 64×64 skin file, let you preview and edit that skin in the same tool, and let you download a PNG (and, optionally, a <code>.mcpack</code> file) without creating an account.</p>
 <h2>2. Data we may collect</h2>
 <h3>2.1 Images you upload</h3>
@@ -24,6 +24,7 @@
 <h3>2.3 Guest session (anonymous use)</h3>
 <p>You can complete the core path without an account. The tool may keep a guest session so it can remember an anonymous identifier, a generation count for the current free allowance, and a Slim/Classic preference. Guest-session data is kept <strong>as needed</strong> for that purpose, <strong>then deleted</strong>.</p>
 <p>The current free allowance is <strong>3</strong> successful generations per calendar month, without signing in. If you sign in with Google, you share the same 3 free successful generations per calendar month; signing in does not add a second free allowance. The free allowance is not a paid plan.</p>
+<p>In addition to the guest session, the server keeps a <strong>hashed (irreversible) form of your IP address</strong> to enforce the same monthly free allowance and prevent abuse. The hash is one-way and the plain-text IP address is <strong>not stored</strong> for this purpose; it cannot be used to identify you directly, and clearing your browser cookies or local storage does not reset the allowance.</p>
 <p>A first-party guest cookie may be used. See the <a href="/cookies">Cookie Policy</a>.</p>
 <h3>2.4 Optional account</h3>
 <p>You can complete the core generate, edit, and download path without an account. Login is not required to use the free allowance or to generate, edit, or download. Signing in with Google is required only if you want to buy or hold an Emerald balance (see Section 2.8).</p>
@@ -63,6 +64,7 @@
 <tr><td>Uploaded source images</td><td>Kept as needed for generation, edit, or retry, then deleted. Longer keep is not a live feature.</td></tr>
 <tr><td>Generation task records</td><td>Kept as needed to show status, allow retry, and export, then deleted.</td></tr>
 <tr><td>Guest session / quota</td><td>Kept as needed for the guest session and free allowance, then deleted.</td></tr>
+<tr><td>Hashed IP address (free-allowance abuse prevention)</td><td>Only an irreversible hash, kept as needed for the monthly allowance, then deleted. Plain-text IP is not stored for this purpose.</td></tr>
 <tr><td>Editor data in the browser</td><td>Controlled by you and by your browser.</td></tr>
 <tr><td>Optional Google sign-in identifiers (account id, email, and basic profile if provided)</td><td>Kept as needed while the optional account remains, or until you ask us to delete it, then deleted, subject to any legal retention that may apply. Sign-in is optional and is not required for the core path.</td></tr>
 <tr><td>Optional saved drafts</td><td>Not a live feature.</td></tr>
