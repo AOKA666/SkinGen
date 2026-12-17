@@ -1044,6 +1044,10 @@ textarea { min-height: 140px; resize: vertical; }
   justify-content: center;
   pointer-events: auto;
   user-select: none;
+  /* Keep the skin inside the frame: symmetric padding on all four sides so
+     the figure never touches the card edges and hats/overlays stay unclipped. */
+  box-sizing: border-box;
+  padding: 8%;
 }
 .remix-preview-figure canvas {
   display: block;

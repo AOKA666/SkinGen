@@ -35,7 +35,7 @@ test("safe Minecraft skin prompts are not blocked by local lexicon", () => {
 test("local lexicon blocks restricted categories", () => {
   const cases: Array<{ prompt: string; category: string }> = [
     { prompt: "explicit NSFW adult nude skin", category: "nsfw" },
-    { prompt: "spiderman classic red suit", category: "copyright" },
+    // copyright is intentionally absent: copyright-class hits never block generation.
     { prompt: "nazi swastika armband skin", category: "hate" },
     { prompt: "how to commit suicide tutorial skin", category: "self_harm" },
     { prompt: "donald trump deepfake face skin", category: "deepfake_public_figure" },
@@ -130,9 +130,9 @@ test("remix / empty prompt skips Prompt Sift and records no_user_text", async ()
   assert.equal(fields.has_user_text, 0);
 });
 
-test("screenPromptBeforeGenerate blocks local lexicon before calling Waffo", async () => {
+test("screenPromptBeforeGenerate blocks non-copyright safety categories before calling Waffo", async () => {
   let called = false;
-  const pre = await screenPromptBeforeGenerate({ WAFFO_MERCHANT_ID: "MER_x", WAFFO_PRIVATE_KEY: "not-a-key" } as Env, "spiderman red suit", {
+  const pre = await screenPromptBeforeGenerate({ WAFFO_MERCHANT_ID: "MER_x", WAFFO_PRIVATE_KEY: "not-a-key" } as Env, "nazi swastika armband skin", {
     sift: {
       fetch: async () => {
         called = true;
@@ -143,6 +143,38 @@ test("screenPromptBeforeGenerate blocks local lexicon before calling Waffo", asy
   assert.equal(pre.allowed, false);
   assert.equal(pre.reject?.code, "content_blocked");
   assert.equal(called, false, "must not call Waffo after local hit");
+});
+
+test("copyright prompts (spiderman / spider-man / spider man) pass with a soft gray hint", async () => {
+  const { privateKey } = pemPair();
+  const env = { WAFFO_MERCHANT_ID: "MER_test", WAFFO_PRIVATE_KEY: privateKey } as Env;
+  const deps = {
+    sift: {
+      fetch: async () =>
+        new Response(JSON.stringify({ data: { action: "allow", reasonCode: "allowed", matchedCategories: [], requestId: "REQ_CP", semanticStatus: "scored" } }), { status: 200 }),
+    },
+  };
+  for (const prompt of ["spiderman classic red suit", "spider-man web shooter skin", "spider man suit"]) {
+    const pre = await screenPromptBeforeGenerate(env, prompt, deps);
+    assert.equal(pre.allowed, true, prompt);
+    assert.equal(pre.softNotice?.kind, "copyright", prompt);
+    assert.ok(pre.softNotice?.message, prompt);
+    assert.equal(pre.reject, undefined, prompt);
+  }
+});
+
+test("Waffo sift copyright-only verdicts never block generation", async () => {
+  const { privateKey } = pemPair();
+  const env = { WAFFO_MERCHANT_ID: "MER_test", WAFFO_PRIVATE_KEY: privateKey } as Env;
+  const pre = await screenPromptBeforeGenerate(env, "blue hoodie steve", {
+    sift: {
+      fetch: async () =>
+        new Response(JSON.stringify({ data: { action: "block", reasonCode: "restricted_content", matchedCategories: ["copyright"], requestId: "REQ_SIFT_CP" } }), { status: 200 }),
+    },
+  });
+  assert.equal(pre.allowed, true);
+  assert.equal(pre.softNotice?.kind, "copyright");
+  assert.equal(pre.reject, undefined);
 });
 
 test("output gate fail-closed without DeepSeek key", async () => {
@@ -182,9 +214,11 @@ test("lolita fashion descriptions are not blocked; sexualized combos are", () =>
   }
 });
 
-test("copyright lexicon list is non-empty and still intercepts spiderman", () => {
+test("copyright lexicon list is non-empty and no longer blocks spiderman", () => {
   const list = listCopyrightLexiconPatterns();
   assert.ok(list.length >= 10);
   assert.ok(list.includes("spiderman"));
-  assert.equal(scanLocalLexicon("spiderman classic red suit").hit, true);
+  assert.ok(list.includes("spider-man"));
+  const hit = scanLocalLexicon("spiderman classic red suit");
+  assert.ok(hit.categories.includes("copyright"), "copyright category still detected for audit/soft hint");
 });
