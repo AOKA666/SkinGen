@@ -2372,8 +2372,9 @@ textarea { min-height: 140px; resize: vertical; }
   margin: 0;
   padding: 10px max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left));
   padding-top: max(10px, env(safe-area-inset-top));
-  background: rgba(196, 71, 58, 0.1);
-  box-shadow: 0 10px 28px rgba(196, 71, 58, 0.3);
+  background: rgba(248, 226, 222, 0.97);
+  border-bottom: 3px solid var(--danger);
+  box-shadow: 0 14px 36px rgba(196, 71, 58, 0.4);
   max-height: 100vh;
   max-height: 100dvh;
   overflow-y: auto;
@@ -2397,11 +2398,11 @@ textarea { min-height: 140px; resize: vertical; }
    the fixed banner; the retry button stays clearly clickable. */
 .error-banner .callout p,
 .first-screen-banner:has(.callout-error) .callout p {
-  font-size: 18px;
-  line-height: 1.45;
-  font-weight: 700;
-  color: #5A1C16;
-  margin: 0 0 8px;
+  font-size: 20px;
+  line-height: 1.4;
+  font-weight: 800;
+  color: #4A120D;
+  margin: 0 0 10px;
 }
 .error-banner .callout .btn-primary,
 .first-screen-banner:has(.callout-error) .callout .btn-primary {
@@ -2448,6 +2449,23 @@ body:has(.error-banner) {
   .first-screen-banner:has(.callout-warn .btn-row) {
     padding: 10px 12px 14px;
     padding-top: max(10px, env(safe-area-inset-top));
+  }
+}
+
+/* While the fixed failure banner is mounted, shift the in-flow content
+   (generate card, stage, action rows) below the banner strip so the banner
+   never overlaps or covers the generate button. The banner unmounts when the
+   failure phase clears, so this offset disappears with the error state. */
+.wrap:has(.error-banner),
+.first-tool:has(.first-screen-banner .callout-error),
+.first-tool:has(.first-screen-banner .callout-warn .btn-row) {
+  padding-top: 120px;
+}
+@media (max-width: 860px) {
+  .wrap:has(.error-banner),
+  .first-tool:has(.first-screen-banner .callout-error),
+  .first-tool:has(.first-screen-banner .callout-warn .btn-row) {
+    padding-top: 104px;
   }
 }
 
