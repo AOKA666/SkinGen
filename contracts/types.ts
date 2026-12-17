@@ -118,7 +118,32 @@ export type PresetLookId =
   | "scarf-sweater"
   | "crimson-tie-coat"
   | "crimson-gold-mech"
-  | "sailor-uniform";
+  | "sailor-uniform"
+  | "cyberpunk"
+  | "demon-king"
+  | "cat-ear-girl"
+  | "shadow-assassin"
+  | "one-eyed-swordsman"
+  | "golden-hunter"
+  | "paladin"
+  | "desert-wanderer"
+  | "bionic-eye"
+  | "frost-queen"
+  | "flame-mage"
+  | "panda-hoodie"
+  | "wolf-ear-boy"
+  | "woodland-ranger"
+  | "little-devil"
+  | "vampire"
+  | "ninja"
+  | "elf-archer"
+  | "pirate-captain"
+  | "mage-apprentice"
+  | "astronaut"
+  | "punk-rocker"
+  | "polar-explorer"
+  | "ocean-princess"
+  | "zombie";
 
 export const PRESET_LOOK_IDS = [
   "card-crimson-gold-mech",
