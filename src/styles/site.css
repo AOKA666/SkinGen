@@ -2616,3 +2616,38 @@ body:has(.error-banner) {
 
 /* Copyright soft notice reuses .global-error-banner (prominent, fixed) —
    there is deliberately no quiet grey small-text variant anywhere. */
+
+/* ---- Persistent remaining-generations chip (beside the generate actions) ----
+   Emeralds for signed-in users, free quota for guests. Green while available,
+   prominent red with a top-up entry once the count is zero. */
+.quota-chip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 10px 0;
+  padding: 8px 16px;
+  border: 2px solid #17ae52;
+  border-radius: 999px;
+  background: #EEF7E8;
+  color: #14382B;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.quota-chip.is-empty {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: #5A1C16;
+}
+.quota-chip-topup {
+  min-height: 38px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+@media (max-width: 600px) {
+  .quota-chip { width: 100%; justify-content: space-between; font-size: 14px; }
+  .quota-chip-topup { flex: 1 1 auto; }
+}
