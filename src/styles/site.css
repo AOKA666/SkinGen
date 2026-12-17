@@ -2642,10 +2642,15 @@ body:has(.error-banner) {
   background: var(--danger-bg);
   color: #5A1C16;
 }
-.quota-chip-topup {
+.quota-chip-topup,
+.quota-chip-reward {
   min-height: 38px;
   padding: 0 16px;
   font-size: 14px;
+}
+.quota-chip-reward {
+  border-color: #17ae52;
+  color: #14382B;
 }
 @media (max-width: 600px) {
   .quota-chip { width: 100%; justify-content: space-between; font-size: 14px; }

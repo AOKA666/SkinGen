@@ -54,6 +54,8 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
     "Guest AI generation is paused for today because the daily budget was reached. Editing, previewing, and downloading still work — sign in or top up gems to keep generating.",
   guest_generation_paused:
     "Guest AI generation is paused for today because the daily budget was reached. Editing, previewing, and downloading still work — sign in or top up gems to keep generating.",
+  ip_quota_exceeded:
+    "This network has used its free generations for this month. Sign in to get 1 free Emerald gem, or buy gems on the pricing page to keep generating.",
   payments_not_configured: "Checkout is currently unavailable.",
   checkout_unavailable: "Checkout could not be started. Please try again in a moment.",
 };
@@ -221,6 +223,14 @@ export async function sendContact(opts: {
 
 export function isQuota(err: unknown): boolean {
   return err instanceof ApiError && err.code === "quota_exceeded";
+}
+
+/** Error code for the server-side IP-hash free-quota guard (backend-ip-quota). */
+export const IP_QUOTA_EXCEEDED = "ip_quota_exceeded" as const;
+
+/** True when the generate endpoint rejected the job because this IP hit the free quota. */
+export function isIpQuotaExceededError(err: unknown): err is ApiError {
+  return err instanceof ApiError && err.code === IP_QUOTA_EXCEEDED;
 }
 
 // ---------------------------------------------------------------------------
