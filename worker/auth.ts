@@ -1,9 +1,10 @@
-import type { SubjectType } from "../contracts/types";
+import { SIGN_IN_GEM_GRANT_AMOUNT, type AuthGrantResponse, type SubjectType } from "../contracts/types";
 import {
   apiError,
   cookieValue,
   ensureSubject,
   ipHash,
+  json,
   readGuest,
   withCookies,
   type SubjectCtx,
@@ -177,6 +178,37 @@ export async function resolveSubject(env: Env, request: Request): Promise<Subjec
   return readGuest(env, request);
 }
 
+/**
+ * One-time welcome gem at sign-in, keyed by user_id through the
+ * sign_in_grant_claimed marker on the same emerald_wallets row
+ * (migrations/0012_user_gems.sql). Gems and Emeralds share one wallet.
+ * A single atomic upsert: the user's first login inserts (or credits) the
+ * wallet and sets the marker; repeat logins fail the DO UPDATE WHERE guard,
+ * change 0 rows, and never re-grant.
+ */
+export async function grantSignInGemOnce(
+  env: Env,
+  userId: string,
+): Promise<{ granted: boolean; balance: number }> {
+  const now = nowIso();
+  const credit = await env.DB.prepare(
+    `INSERT INTO emerald_wallets (user_id, balance, updated_at, sign_in_grant_claimed)
+     VALUES (?, ?, ?, 1)
+     ON CONFLICT(user_id) DO UPDATE SET
+       balance = balance + ?,
+       sign_in_grant_claimed = 1,
+       updated_at = excluded.updated_at
+     WHERE sign_in_grant_claimed = 0`,
+  )
+    .bind(userId, SIGN_IN_GEM_GRANT_AMOUNT, now, SIGN_IN_GEM_GRANT_AMOUNT)
+    .run();
+  const granted = (credit.meta?.changes ?? 0) > 0;
+  const row = await env.DB.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = ?`)
+    .bind(userId)
+    .first<{ balance: number }>();
+  return { granted, balance: row?.balance ?? 0 };
+}
+
 function loginRedirect(url: URL, error: string): Response {
   const loc = new URL("/login", url.origin);
   loc.searchParams.set("error", error);
@@ -337,6 +369,30 @@ export async function googleAuthCallback(request: Request, env: Env, url: URL): 
     .run();
 
   const token = await signSessionToken((env.SESSION_SECRET || "").trim(), sessionId, exp);
+
+  // One-time welcome gem (exactly once per user id). A failed grant must not
+  // block sign-in; the next login retries the still-unclaimed grant.
+  let gemGrant: { granted: boolean; balance: number } = { granted: false, balance: 0 };
+  try {
+    gemGrant = await grantSignInGemOnce(env, userId);
+  } catch (err) {
+    const detail = err instanceof Error ? `${err.name}: ${err.message}` : "error";
+    console.error("sign-in gem grant failed", detail);
+  }
+
+  // JSON sign-in outcome for API clients (contract: grantedGem + gem_balance).
+  // Browser callbacks keep the 303 redirect below.
+  const wantsJson = (request.headers.get("accept") || "").includes("application/json");
+  if (wantsJson) {
+    const body: AuthGrantResponse = {
+      ok: true,
+      signed_in: true,
+      grantedGem: gemGrant.granted,
+      gem_balance: gemGrant.balance,
+    };
+    return withCookies(json(body), sessionCookie(env, token));
+  }
+
   const dest = safeReturnTo(row.return_to);
   const res = new Response(null, { status: 303, headers: { location: dest } });
   return withCookies(res, sessionCookie(env, token));

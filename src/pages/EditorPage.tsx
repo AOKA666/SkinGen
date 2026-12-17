@@ -4,6 +4,7 @@ import { InnerChrome } from "../components/Layout";
 import { PixelEditor, exportEditorPng, importEditorPng } from "../components/PixelEditor";
 import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
 import { ApiError, apiErrorMessage, requestExport } from "../lib/api";
+import { useWorkbench } from "../lib/workbench-store";
 import type { SkinModel } from "@contracts/types";
 
 /**
@@ -20,6 +21,7 @@ export default function EditorPage() {
   const [angle, setAngle] = useState<PreviewAngle>("front");
   const [msg, setMsg] = useState("");
   const [editorFlash, setEditorFlash] = useState(false);
+  const { gate } = useWorkbench();
   const importRef = useRef<HTMLInputElement>(null);
   const editorCardRef = useRef<HTMLDivElement>(null);
   const editorFlashTimer = useRef<number | null>(null);
@@ -77,6 +79,32 @@ export default function EditorPage() {
           <p className="kicker">Same tool as the homepage</p>
           <h1>Edit and preview your skin</h1>
         </div>
+        {gate?.kind === "signin" && (
+          <div className="callout" role="status">
+            <p>
+              Custom skins are an account feature: sign in to generate a skin of your own. Your first sign-in includes a
+              free Emerald gem, and every custom generation uses one gem. Built-in preset skins stay free for everyone.
+            </p>
+            <p>
+              <Link className="btn btn-primary" to={gate.signInHref}>
+                Sign in to continue
+              </Link>
+            </p>
+          </div>
+        )}
+        {gate?.kind === "gems" && (
+          <div className="callout" role="status">
+            <p>
+              Each custom generation costs {gate.cost} Emerald gem{gate.cost === 1 ? "" : "s"}, and your wallet has{" "}
+              {gate.balance}. Top up gems to keep creating custom skins — preset skins stay free.
+            </p>
+            <p>
+              <Link className="btn btn-primary" to={gate.pricingHref}>
+                View pricing
+              </Link>
+            </p>
+          </div>
+        )}
         <div className="prose">
           <p>
             Import a 64×64 skin PNG, preview it in 3D, edit pixels, then download a clean file. Importing and editing do
