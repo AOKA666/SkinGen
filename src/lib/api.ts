@@ -32,6 +32,12 @@ export const SERVICE_INTERRUPTED_MESSAGE = "The service was interrupted. Please 
 
 export const API_ERROR_MESSAGES: Record<string, string> = {
   quota_exceeded: "You have used all available generations for this period.",
+  guest_quota_exceeded:
+    "You have used this month’s free guest generations. Sign in with Google to get 1 free Emerald, or buy Emeralds on the pricing page to continue.",
+  guest_paused:
+    "Guest AI generation is paused for today because the daily budget was reached. Editing, previewing, and downloading still work — sign in or top up gems to keep generating.",
+  guest_ip_quota_exceeded:
+    "This network has used its free generations for this month. Sign in to get 1 free Emerald gem, or buy gems on the pricing page to keep generating.",
   rate_limited: "Too many requests were made. Please wait a moment and try again.",
   invalid_input: "Some of the submitted information is invalid. Please check it and try again.",
   payload_too_large: "The uploaded file is too large. Choose a smaller file and try again.",
@@ -259,7 +265,7 @@ export async function sendContact(opts: {
 }
 
 export function isQuota(err: unknown): boolean {
-  return err instanceof ApiError && err.code === "quota_exceeded";
+  return err instanceof ApiError && (err.code === "quota_exceeded" || err.code === "guest_quota_exceeded");
 }
 
 /** Error code for the server-side IP-hash free-quota guard (backend-ip-quota). */
@@ -267,7 +273,7 @@ export const IP_QUOTA_EXCEEDED = "ip_quota_exceeded" as const;
 
 /** True when the generate endpoint rejected the job because this IP hit the free quota. */
 export function isIpQuotaExceededError(err: unknown): err is ApiError {
-  return err instanceof ApiError && err.code === IP_QUOTA_EXCEEDED;
+  return err instanceof ApiError && (err.code === IP_QUOTA_EXCEEDED || err.code === "guest_ip_quota_exceeded");
 }
 
 // ---------------------------------------------------------------------------

@@ -45,6 +45,9 @@ export interface Env {
   EXPORT_JOBS_PER_DAY_LIMIT?: string;
   MAX_CONCURRENT_JOBS?: string;
   CONTACT_PER_HOUR_LIMIT?: string;
+  GUEST_AI_ATTEMPT_COST_CENTS?: string;
+  GUEST_AI_DAILY_WARN_CENTS?: string;
+  GUEST_AI_DAILY_PAUSE_CENTS?: string;
   /**
    * Preview-only secret/env. Comma-separated full emails granted unlimited
    * successful generation on this Worker. Default empty (nobody unlimited).

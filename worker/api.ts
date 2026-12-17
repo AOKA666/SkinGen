@@ -5,6 +5,7 @@ import { decodePng } from "./image-codec";
 import { fromBase64, isPng, readPngSize, sniffImage } from "./png";
 import {
   googleAuthCallback,
+  grantSignInGemOnce,
   logout,
   resolveSubject,
   startGoogleAuth,
@@ -317,6 +318,13 @@ async function session(request: Request, env: Env): Promise<Response> {
   const ip = await ipHash(env, request);
   const now = nowIso();
   await ensureSubject(env, guest, ip, now);
+  if (guest.subjectType === "user") {
+    try {
+      await grantSignInGemOnce(env, guest.subjectId);
+    } catch {
+      /* fail soft if migration is not applied yet */
+    }
+  }
   const current = await loadCurrentGenerateJob(env, guest.subjectId, {
     ipHash: ip,
     unlimitedGen: isUnlimitedGenSubject(env, guest),
@@ -407,15 +415,16 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
     }
   }
 
-  // Custom generation (mode=custom) requires a signed-in account and one gem
-  // per job. The free/anonymous path — built-in presets, remix, and any
-  // request without mode=custom — is never gated here and behaves as before.
-  if (customMode) {
-    if (guest.subjectType !== "user") {
-      return withCookies(
-        apiError(401, "auth_required", "Sign in with Google to generate a custom skin."),
-        guest.setCookie,
-      );
+  // Signed-in custom generation (mode=custom) spends one Emerald gem per job
+  // (unless allowlisted unlimited). Signed-out guests are NOT blocked with 401
+  // here — they proceed to the monthly guest quota, salted IP-hash quota, and
+  // daily AI cost guardrails below.
+  const payWithGems = customMode && guest.subjectType === "user" && !unlimitedGen;
+  if (payWithGems) {
+    try {
+      await grantSignInGemOnce(env, guest.subjectId);
+    } catch {
+      /* fail soft if migration is not applied yet */
     }
     const gems = await loadGemState(env, guest.subjectId);
     if ((gems?.balance ?? 0) < CUSTOM_GENERATE_GEM_COST) {
@@ -514,25 +523,36 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
   }
 
   const consumes = source !== "remix" || entitlement.remix_consumes_quota;
-  // Custom generation is paid in gems instead of the free monthly allowance.
-  const chargeQuota = !customMode && consumes && !unlimitedGen;
+  // Signed-in gem-paid custom generation spends Emeralds instead of the free
+  // monthly allowance. Guests still consume their monthly free allowance.
+  const chargeQuota = !payWithGems && consumes && !unlimitedGen;
   if (chargeQuota && entitlement.gen_remaining <= 0) {
     return withCookies(
-      apiError(429, "quota_exceeded", "You’ve used this month’s free limit of 1 successful generation (1 Emerald). Editing, previewing, and downloading skins remain free. Paid plans are not available yet.", {
-        gen_success_used: entitlement.gen_success_used,
-        gen_success_limit: entitlement.gen_success_limit,
-        gen_success_limit_pending: true,
-      }),
+      apiError(
+        429,
+        "quota_exceeded",
+        `You’ve used this month’s free limit of ${entitlement.gen_success_limit} successful generation${entitlement.gen_success_limit === 1 ? "" : "s"}. Sign in with Google or buy Emeralds on the pricing page to continue.`,
+        {
+          gen_success_used: entitlement.gen_success_used,
+          gen_success_limit: entitlement.gen_success_limit,
+          gen_success_limit_pending: true,
+        },
+      ),
       guest.setCookie,
     );
   }
   const ipUsed = await ipUsedThisPeriod(env, ip, entitlement.period_start);
   if (chargeQuota && ipUsed >= entitlement.gen_success_limit) {
     return withCookies(
-      apiError(429, "quota_exceeded", "You’ve used this month’s free limit of 1 successful generation (1 Emerald). Editing, previewing, and downloading skins remain free. Paid plans are not available yet.", {
-        reason: "ip_period_limit",
-        gen_success_limit_pending: true,
-      }),
+      apiError(
+        429,
+        "quota_exceeded",
+        `You’ve used this month’s free limit of ${entitlement.gen_success_limit} successful generation${entitlement.gen_success_limit === 1 ? "" : "s"}. Sign in with Google or buy Emeralds on the pricing page to continue.`,
+        {
+          reason: "ip_period_limit",
+          gen_success_limit_pending: true,
+        },
+      ),
       guest.setCookie,
     );
   }
@@ -582,7 +602,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
        ) VALUES (?, ?, 'generate', 'running', ?, ?, ?, ?, 0, 'live', ?, ?, ?, ?)`,
     )
       .bind(jobId, guest.subjectId, source, model, prompt || null, lookId, uploadKey, now, now, expires);
-    if (customMode) {
+    if (payWithGems) {
       // One gem, debited in the same D1 batch (transaction) that creates the
       // job. A wallet CHECK (balance >= 0) failure rolls the job back with it,
       // so a concurrent spend can never produce a free custom job.
@@ -756,7 +776,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
       now,
       expires,
     );
-  if (customMode) {
+  if (payWithGems) {
     // One gem, debited in the same D1 batch (transaction) that creates the job.
     try {
       await env.DB.batch([insertSucceededJob, spendGemStatement(env, guest.subjectId, now)]);

@@ -123,7 +123,12 @@ export function isRemainingEmpty(remaining: RemainingGenerations | null): boolea
 }
 
 /** Error codes meaning the guest daily AI budget guard paused guest generation. */
-const GUEST_BUDGET_PAUSE_CODES = new Set(["ai_budget_paused", "budget_paused", "guest_generation_paused"]);
+const GUEST_BUDGET_PAUSE_CODES = new Set([
+  "ai_budget_paused",
+  "budget_paused",
+  "guest_generation_paused",
+  "guest_paused",
+]);
 
 /** Kept for compatibility with existing imports; guests are no longer gated client-side. */
 export const SIGN_IN_REQUIRED_MESSAGE = `Custom skins need an account. Sign in to generate a skin of your own — your first sign-in includes ${SIGN_IN_GEM_GRANT_AMOUNT} free Emerald gem${SIGN_IN_GEM_GRANT_AMOUNT === 1 ? "" : "s"}, and every custom generation uses one.`;
@@ -415,7 +420,7 @@ function sleep(ms: number): Promise<void> {
 /** Apply a session without clobbering an in-flight generate or a visible result. */
 export function applySession(session: SessionResponse): void {
   const remaining = remainingFromSession(session);
-  const exhausted = !session.entitlement.gen_unlimited && session.entitlement.gen_remaining <= 0;
+  const exhausted = isRemainingEmpty(remaining);
   const phase = state.phase;
   if (exhausted && (phase === "empty" || phase === "quota")) {
     patchWorkbench({ session, phase: "quota", remaining });
@@ -424,57 +429,73 @@ export function applySession(session: SessionResponse): void {
   patchWorkbench({ session, remaining });
 }
 
+function mergeSessionEntitlement(
+  session: SessionResponse | null,
+  entitlement?: Entitlement,
+  backend?: SessionResponse["backend"],
+): SessionResponse | null {
+  if (!entitlement || !session) return session;
+  const gemBalance = typeof entitlement.gem_balance === "number" ? entitlement.gem_balance : session.gem_balance;
+  return {
+    ...session,
+    entitlement,
+    backend: backend ?? session.backend,
+    gem_balance: gemBalance,
+    emerald_balance: session.subject.subject_type === "user" ? (gemBalance ?? session.emerald_balance) : null,
+  };
+}
+
 function applyTerminalJob(job: Job, entitlement?: Entitlement, backend?: SessionResponse["backend"]): void {
   clearCurrentGenerateJobId();
-  const session =
-    entitlement && state.session
-      ? { ...state.session, entitlement, backend: backend ?? state.session.backend }
-      : state.session;
+  const session = mergeSessionEntitlement(state.session, entitlement, backend);
   // Refresh the counter immediately on every job terminal state (success or failure).
   const remaining = remainingFromSession(session);
   if (job.job_status === "failed" || job.job_status === "canceled") {
+    const message = apiErrorMessage("job_failed", job.error_message);
     patchWorkbench({
-    session,
-    job,
-    errorText: apiErrorMessage("job_failed", job.error_message),
-    phase: "failure",
-    gate: null,
-    startedAt: null,
-    inFlight: null,
-    remaining,
-  });
+      session,
+      job,
+      errorText: message,
+      phase: "failure",
+      gate: null,
+      startedAt: null,
+      inFlight: null,
+      remaining,
+      globalError: { message },
+    });
     return;
   }
   if (job.job_status === "succeeded" && job.asset_url) {
     const fromLook = nameForLook(job.look_id);
-    const exhausted = Boolean(
-      session && !session.entitlement.gen_unlimited && session.entitlement.gen_remaining <= 0,
-    );
+    const exhausted = isRemainingEmpty(remaining);
     patchWorkbench({
-    session,
-    job,
-    skinUrl: `${job.asset_url}?t=${Date.now()}`,
-    dirty: false,
-    spinning: true,
-    skinName: fromLook ?? "Starting skin",
-    phase: exhausted ? "quota" : "result",
-    errorText: "",
-    gate: null,
-    startedAt: null,
-    inFlight: null,
-    remaining,
-  });
+      session,
+      job,
+      skinUrl: `${job.asset_url}?t=${Date.now()}`,
+      dirty: false,
+      spinning: true,
+      skinName: fromLook ?? "Starting skin",
+      phase: exhausted ? "quota" : "result",
+      errorText: "",
+      gate: null,
+      startedAt: null,
+      inFlight: null,
+      remaining,
+      globalError: null,
+    });
     return;
   }
+  const missingMsg = "The job did not return a skin file.";
   patchWorkbench({
     session,
     job,
     phase: "failure",
-    errorText: "The job did not return a skin file.",
+    errorText: missingMsg,
     gate: null,
     startedAt: null,
     inFlight: null,
     remaining,
+    globalError: { message: missingMsg },
   });
 }
 
@@ -497,13 +518,16 @@ async function watchGenerateJob(job: Job, id: number): Promise<void> {
   } catch (err) {
     if (id !== runId) return;
     clearCurrentGenerateJobId();
+    const message =
+      err instanceof ApiError ? apiErrorMessage(err.code, err.message) : "We could not finish this generation.";
     patchWorkbench({
       job: current,
-      errorText: err instanceof ApiError ? apiErrorMessage(err.code, err.message) : "We could not finish this generation.",
+      errorText: message,
       phase: "failure",
       gate: null,
       startedAt: null,
       inFlight: null,
+      globalError: { message },
     });
   }
 }
@@ -660,7 +684,7 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
       });
       if (id !== runId) return;
       if (res.entitlement && state.session) {
-        const updated = { ...state.session, entitlement: res.entitlement, backend: res.backend };
+        const updated = mergeSessionEntitlement(state.session, res.entitlement, res.backend);
         patchWorkbench({
           session: updated,
           remaining: remainingFromSession(updated),
@@ -689,13 +713,16 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
       if (isQuota(err)) {
         clearCurrentGenerateJobId();
         const guestOut = state.session?.subject.subject_type === "guest";
+        const message = err instanceof ApiError ? apiErrorMessage(err.code, err.message) : "You have used all available generations for this period.";
         patchWorkbench({
+          errorText: message,
           phase: "quota",
           startedAt: null,
           inFlight: null,
           remaining: guestOut
             ? { kind: "guest", value: 0, unlimited: false, pricingHref: "/pricing" }
             : remainingFromSession(state.session),
+          globalError: { message },
         });
         return;
       }
@@ -721,11 +748,13 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
         // Daily guest AI budget reached: pause new generations, but editing,
         // preview, and download stay fully usable.
         clearCurrentGenerateJobId();
+        const message = apiErrorMessage(err.code, err.message);
         patchWorkbench({
-          errorText: apiErrorMessage(err.code, err.message),
+          errorText: message,
           phase: "budget-paused",
           startedAt: null,
           inFlight: null,
+          globalError: { message },
         });
         return;
       }
@@ -734,26 +763,31 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
         // balance, the per-skin cost, and a pricing link.
         clearCurrentGenerateJobId();
         const info = insufficientGemsInfo(err);
+        const message = apiErrorMessage(err.code, err.message);
         patchWorkbench({
-          errorText: apiErrorMessage(err.code, err.message),
+          errorText: message,
           phase: "gems-required",
           gate: { kind: "gems", balance: info.balance, cost: info.cost, pricingHref: "/pricing" },
           remaining: { kind: "gems", value: info.balance, unlimited: false, pricingHref: "/pricing" },
           startedAt: null,
           inFlight: null,
+          globalError: { message },
         });
         return;
       }
       if (err instanceof ApiError && err.code === "auth_required") {
         // Server-side account gate (e.g. an expired session): show the same
-        // sign-in prompt as the client gate, never a redirect.
+        // sign-in prompt as the client gate, never a redirect, and always
+        // surface via the sticky red banner so it cannot fail silently.
         clearCurrentGenerateJobId();
+        const message = apiErrorMessage(err.code, err.message);
         patchWorkbench({
-          errorText: apiErrorMessage(err.code, err.message),
+          errorText: message,
           phase: "signin-required",
           gate: { kind: "signin", signInHref: workbenchSignInHref() },
           startedAt: null,
           inFlight: null,
+          globalError: { message, retry: () => void startGenerate(opts) },
         });
         return;
       }
@@ -798,7 +832,14 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
         (err.code === "unsupported_media" || err.code === "payload_too_large" || err.code === "invalid_input")
       ) {
         clearCurrentGenerateJobId();
-        patchWorkbench({ errorText: apiErrorMessage(err.code, err.message), phase: "invalid", startedAt: null, inFlight: null });
+        const message = apiErrorMessage(err.code, err.message);
+        patchWorkbench({
+          errorText: message,
+          phase: "invalid",
+          startedAt: null,
+          inFlight: null,
+          globalError: { message },
+        });
         return;
       }
       if (isInterruptedGenerateError(err)) {
@@ -806,30 +847,34 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
         if (id !== runId) return;
         if (recovered) return;
         clearCurrentGenerateJobId();
-        patchWorkbench({
-          errorText:
-            err instanceof ApiError && err.code === "service_interrupted"
+        const message =
+          err instanceof ApiError && err.code === "service_interrupted"
+            ? err.message
+            : err instanceof Error && err.message
               ? err.message
-              : err instanceof Error && err.message
-                ? err.message
-                : SERVICE_INTERRUPTED_MESSAGE,
+              : SERVICE_INTERRUPTED_MESSAGE;
+        patchWorkbench({
+          errorText: message,
           phase: "failure",
           startedAt: null,
           inFlight: null,
+          globalError: { message, retry: () => void startGenerate(opts) },
         });
         return;
       }
       clearCurrentGenerateJobId();
+      const message =
+        err instanceof ApiError
+          ? apiErrorMessage(err.code, err.message)
+          : err instanceof Error && err.message
+            ? err.message
+            : "We could not finish this generation.";
       patchWorkbench({
-        errorText:
-          err instanceof ApiError
-            ? apiErrorMessage(err.code, err.message)
-            : err instanceof Error && err.message
-              ? err.message
-              : "We could not finish this generation.",
+        errorText: message,
         phase: "failure",
         startedAt: null,
         inFlight: null,
+        globalError: { message, retry: () => void startGenerate(opts) },
       });
     }
   })();

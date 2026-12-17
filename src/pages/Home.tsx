@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Footer, Nav, Skip } from "../components/Layout";
+import { Footer, GemToast, Nav, Skip } from "../components/Layout";
+import ErrorBanner from "../components/ErrorBanner";
 import { PixelEditor, exportEditorPng, importEditorPng, type EditorPixelsSnapshot } from "../components/PixelEditor";
 import { getEditorPixelCache } from "../lib/editor-pixel-cache";
 import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
@@ -8,6 +9,7 @@ import { getSession, requestExport, safeVisitorErrorMessage, type Entitlement } 
 import {
   clearGlobalError,
   getWorkbenchState,
+  isRemainingEmpty,
   patchWorkbench,
   reportGlobalError,
   resumeFromSession,
@@ -55,6 +57,7 @@ export default function Home() {
     dirty,
     startedAt,
     selectedFile,
+    remaining,
   } = useWorkbench();
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
@@ -113,7 +116,12 @@ export default function Home() {
   }, []);
 
   const entitlement: Entitlement | undefined = session?.entitlement;
-  const quotaExhausted = phase === "quota" || (entitlement !== undefined && !entitlement.gen_unlimited && entitlement.gen_remaining <= 0);
+  const quotaExhausted =
+    phase === "quota" ||
+    phase === "gems-required" ||
+    (remaining !== null
+      ? isRemainingEmpty(remaining)
+      : entitlement !== undefined && !entitlement.gen_unlimited && entitlement.gen_remaining <= 0);
   const hasSkin = Boolean(skinUrl);
   const showViewer = hasSkin && phase !== "generating";
   const busy = phase === "generating";
@@ -372,11 +380,19 @@ export default function Home() {
       ? `${skinName ?? "Starting skin"} · 64×64`
       : "No skin yet · 64×64";
   const showBanner =
-    phase === "failure" || phase === "invalid" || phase === "quota" || phase === "budget-paused" || phase === "download-success";
+    phase === "failure" ||
+    phase === "invalid" ||
+    phase === "quota" ||
+    phase === "budget-paused" ||
+    phase === "signin-required" ||
+    phase === "gems-required" ||
+    phase === "download-success";
   const showStubBanner = (phase === "result" || phase === "download-success" || phase === "quota") && job?.backend === "stub" && Boolean(job.stub_label);
 
   return (
     <div className={bodyClass}>
+      <ErrorBanner />
+      <GemToast />
       <Skip />
       <div className="first-screen">
         <Nav />
@@ -882,6 +898,41 @@ function renderBanner(
           <a className="btn btn-primary" href={`/api/auth/google?next=${encodeURIComponent("/")}`}>
             Sign in with Google
           </a>
+          <Link className="btn btn-primary" to="/pricing">
+            Buy Emeralds
+          </Link>
+          <button type="button" className="btn" onClick={() => actions.setPhase(hasSkin ? "result" : "empty")}>
+            Keep editing
+          </button>
+        </div>
+      </div>
+    );
+  }
+  if (phase === "signin-required") {
+    return (
+      <div className="callout callout-error">
+        <p className="title">Sign in required</p>
+        <p>{errorText || "Your session could not be verified. Retry the generation, or sign in with Google and try again."}</p>
+        <div className="btn-row">
+          <button type="button" className="btn btn-primary" onClick={actions.onGenerate}>
+            Try again
+          </button>
+          <Link className="btn" to="/login?reason=auth">
+            Sign in with Google
+          </Link>
+        </div>
+      </div>
+    );
+  }
+  if (phase === "gems-required") {
+    return (
+      <div className="callout callout-warn">
+        <p className="title">Not enough Emerald gems</p>
+        <p>
+          {errorText ||
+            "Each custom generation uses one Emerald gem and your balance is empty. Buy a one-time Emerald pack on the pricing page to keep generating."}
+        </p>
+        <div className="btn-row">
           <Link className="btn btn-primary" to="/pricing">
             Buy Emeralds
           </Link>

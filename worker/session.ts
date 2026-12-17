@@ -157,7 +157,17 @@ export async function loadGemState(env: Env, userId: string): Promise<GemWalletS
     if (!row) return null;
     return { balance: row.balance, grantClaimed: row.sign_in_grant_claimed === 1 };
   } catch {
-    return null;
+    try {
+      const fallback = await env.DB.prepare(
+        `SELECT balance FROM emerald_wallets WHERE user_id = ?`,
+      )
+        .bind(userId)
+        .first<{ balance: number }>();
+      if (!fallback) return null;
+      return { balance: fallback.balance, grantClaimed: false };
+    } catch {
+      return null;
+    }
   }
 }
 

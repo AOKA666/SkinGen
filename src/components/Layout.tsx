@@ -91,7 +91,7 @@ export function Skip() {
  * blocking "not enough gems" recharge overlay (20 for $5 / 100 for $15) when
  * a generation is blocked by the gem wallet.
  */
-function GemToast() {
+export function GemToast() {
   const [grants, setGrants] = useState<{ id: number; amount: number }[]>([]);
   const [shortInfo, setShortInfo] = useState<{ balance: number; cost: number } | null>(null);
 
