@@ -87,12 +87,14 @@ export default function EditorPage() {
         {gate?.kind === "signin" && (
           <div className="callout" role="status">
             <p>
-              Custom skins are an account feature: sign in to generate a skin of your own. Your first sign-in includes a
-              free Emerald gem, and every custom generation uses one gem. Built-in preset skins stay free for everyone.
+              Guest generation is temporarily unavailable for this session (for example an expired session or the daily
+              guest budget pause). Sign in to keep generating — your first sign-in includes a free Emerald gem, and
+              every custom generation uses one gem. Editing, previewing, and downloading stay available without an
+              account.
             </p>
             <p>
               <Link className="btn btn-primary" to={gate.signInHref}>
-                Sign in to continue
+                Sign in with Google
               </Link>
             </p>
           </div>

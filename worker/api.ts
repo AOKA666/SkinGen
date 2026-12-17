@@ -29,6 +29,12 @@ import {
   spendGemStatement,
   withCookies,
 } from "./session";
+import {
+  checkGuestGenerateQuota,
+  recordGuestAiCost,
+  recordGuestGenSuccess,
+} from "./guest-quota";
+import { recordWorkerEvent } from "./analytics-events";
 import { recoverStaleRunningGenerateJobs } from "./jobs-stale";
 import { completeGenerateFromRawIfNeeded } from "./complete-from-raw";
 import { runLiveGenerateFollowThrough } from "./generate-follow-through";
@@ -455,6 +461,35 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
     );
   }
 
+  // Guest (signed-out) monthly + daily-cost guardrails. Identity is the guest
+  // cookie subject only — no fingerprinting; IP monthly/hourly limits below are
+  // untouched. Custom mode already required sign-in above, so guests here are
+  // always on the free path. Edit/preview/download never consult this.
+  if (guest.subjectType !== "user") {
+    const decision = await checkGuestGenerateQuota(env, guest.subjectId, now, { unlimitedGen });
+    if (!decision.allowed) {
+      if (decision.reason === "monthly_quota") {
+        return withCookies(
+          apiError(429, "guest_quota_exceeded", "You’ve used this month’s free guest generations. Sign in with Google or top up gems to continue.", {
+            gen_success_used: decision.used,
+            gen_success_limit: decision.limit,
+            login_url: "/login",
+            pricing_url: "/pricing",
+          }),
+          guest.setCookie,
+        );
+      }
+      return withCookies(
+        apiError(429, "guest_paused", "Guest generation is paused for today due to the daily budget. Sign in or try again tomorrow. Editing and downloads are unaffected.", {
+          daily_cost_cents: decision.dailyCostCents,
+          login_url: "/login",
+          pricing_url: "/pricing",
+        }),
+        guest.setCookie,
+      );
+    }
+  }
+
   const consumes = source !== "remix" || entitlement.remix_consumes_quota;
   // Custom generation is paid in gems instead of the free monthly allowance.
   const chargeQuota = !customMode && consumes && !unlimitedGen;
@@ -537,7 +572,36 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
 
     const template = await loadBlankTemplate(env, request, model);
     const remixSkin = source === "remix" && lookId ? await loadBundledSkin(env, request, lookId) : null;
-    const followThrough = runLiveGenerateFollowThrough(env, {
+    // Every guest AI attempt — success, failure, or retry — counts toward the
+    // daily cost guardrail. Stub backend does not call a model and records no cost.
+    if (guest.subjectType !== "user") {
+      const attemptCost = num(env, "GUEST_AI_ATTEMPT_COST_CENTS", 100);
+      const costWrite = recordGuestAiCost(env, guest.subjectId, attemptCost, now).then((r) => {
+        if (r.warned) {
+          return recordWorkerEvent(env, {
+            name: "guest_ai_cost_warn",
+            path: "/api/generate",
+            props: { daily_cost_cents: r.dailyCostCents, paused: r.paused },
+          });
+        }
+      });
+      if (ctx?.waitUntil) ctx.waitUntil(costWrite.catch(() => undefined));
+      else await costWrite.catch(() => undefined);
+    }
+
+    // Count the guest's successful generation against the monthly allowance
+    // once the follow-through actually succeeds (never on failure).
+    const countGuestSuccess =
+      guest.subjectType !== "user" && chargeQuota
+        ? followThrough.then((res) => {
+            if (res.action === "succeeded") {
+              return recordGuestGenSuccess(env, guest.subjectId, nowIso());
+            }
+          })
+        : null;
+    if (countGuestSuccess && ctx?.waitUntil) ctx.waitUntil(countGuestSuccess.catch(() => undefined));
+
+    const followThroughArgs = {
       jobId,
       subjectId: guest.subjectId,
       ipHash: ip,
@@ -554,7 +618,9 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
         subjectId: guest.subjectId,
         jobId,
       },
-    });
+    } as const;
+    const followThrough = runLiveGenerateFollowThrough(env, followThroughArgs);
+    if (countGuestSuccess && !ctx?.waitUntil) await countGuestSuccess.catch(() => undefined);
 
     // Return the job id as soon as the running row exists and keep model +
     // conversion alive under waitUntil so a client disconnect cannot leave a
@@ -675,6 +741,9 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
 
   if (chargeQuota) {
     await chargeSuccess(env, guest.subjectId, ip, entitlement.period_start, now);
+    if (guest.subjectType !== "user") {
+      await recordGuestGenSuccess(env, guest.subjectId, now);
+    }
   }
 
   const saved = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>();

@@ -349,7 +349,8 @@ export default function Home() {
     : hasSkin
       ? `${skinName ?? "Starting skin"} · 64×64`
       : "No skin yet · 64×64";
-  const showBanner = phase === "failure" || phase === "invalid" || phase === "quota" || phase === "download-success";
+  const showBanner =
+    phase === "failure" || phase === "invalid" || phase === "quota" || phase === "budget-paused" || phase === "download-success";
   const showStubBanner = (phase === "result" || phase === "download-success" || phase === "quota") && job?.backend === "stub" && Boolean(job.stub_label);
 
   return (
@@ -851,6 +852,28 @@ function renderBanner(
           <Link className="btn" to="/how-to-apply">
             How to apply
           </Link>
+        </div>
+      </div>
+    );
+  }
+  if (phase === "budget-paused") {
+    return (
+      <div className="callout callout-warn">
+        <p className="title">Guest AI generation is paused for today</p>
+        <p>
+          {errorText ||
+            "The daily guest generation budget has been reached, so new AI generations are paused right now. Editing, previewing, and downloading are not affected."}
+        </p>
+        <div className="btn-row">
+          <a className="btn btn-primary" href={`/api/auth/google?next=${encodeURIComponent("/")}`}>
+            Sign in with Google
+          </a>
+          <Link className="btn btn-primary" to="/pricing">
+            Buy Emeralds
+          </Link>
+          <button type="button" className="btn" onClick={() => actions.setPhase(hasSkin ? "result" : "empty")}>
+            Keep editing
+          </button>
         </div>
       </div>
     );

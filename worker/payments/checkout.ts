@@ -2,6 +2,7 @@ import type { Env } from "../types";
 import { EMERALD_PACKS, EMERALD_TAX_CATEGORY, type EmeraldSku } from "./catalog";
 import { paymentMerchantId, paymentPrivateKey, previewTestCheckoutOpen, productIdForSku, waffoStoreId } from "./config";
 import { waffoSignedPost } from "./waffo-http";
+import { readSignedInUser } from "../auth";
 
 const CREATE_SESSION_PATH = "/v1/actions/checkout/create-session";
 
@@ -29,6 +30,8 @@ export async function createEmeraldCheckoutSession(
     buyerEmail: string | null;
     sku: EmeraldSku;
     successUrl: string;
+    /** Raw request; when provided the signed-in Google session is verified. */
+    request?: Request;
   },
   deps: CreateCheckoutDeps = {},
 ): Promise<CreateCheckoutResult> {
@@ -44,6 +47,22 @@ export async function createEmeraldCheckoutSession(
       code: "payments_closed",
       message: "Purchases are not open on this site.",
     };
+  }
+  // Login gate: gems can only be bought by a signed-in Google user. When the
+  // raw request is available, verify the session itself (not just a claimed
+  // userId); a guest or a session/user mismatch is refused with 401
+  // login_required before any order row is written. Guests keep full access
+  // to generate, preview, edit and download — this gate only blocks checkout.
+  if (args.request) {
+    const user = await readSignedInUser(env, args.request);
+    if (!user || user.userId !== args.userId) {
+      return {
+        ok: false,
+        status: 401,
+        code: "login_required",
+        message: "Sign in with Google to buy gems.",
+      };
+    }
   }
   const pack = EMERALD_PACKS[args.sku];
   const productId = productIdForSku(env, args.sku);

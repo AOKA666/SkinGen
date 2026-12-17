@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import StaticPage from "./StaticPage";
 import pricingHtml from "../content/pricing.html?raw";
 import { getSession, safeVisitorErrorMessage } from "../lib/api";
@@ -34,7 +35,18 @@ function formatUsd(amount: string): string {
   return Number.isFinite(amountNumber) ? `${amountNumber.toFixed(2)}` : `${amount}`;
 }
 
+function sanitizeReturnTo(raw: string | null): string | null {
+  if (!raw || !raw.startsWith("/")) return null;
+  if (raw.startsWith("//") || raw.includes("://") || raw.startsWith("/api/")) return null;
+  return raw;
+}
+
 export default function PricingPage() {
+  const [params] = useSearchParams();
+  // Guests arriving from the generator's quota interception carry their
+  // original in-app path here (?next=…) so sign-in returns them to that flow
+  // instead of dropping context; default stays this page.
+  const returnTo = sanitizeReturnTo(params.get("next")) || "/pricing";
   const [status, setStatus] = useState<CheckoutStatus>("loading");
   const [packs, setPacks] = useState<CatalogPack[]>(PUBLIC_CATALOG);
   const [busy, setBusy] = useState<PackSku | null>(null);
@@ -194,14 +206,14 @@ export default function PricingPage() {
         <div className="callout callout-warn" role="alert" style={{ margin: "0 auto 2rem", maxWidth: "40rem" }}>
           <p className="title">Sign in to buy</p>
           <p>
-            Google sign-in is required before checkout. After you sign in, you will return to this page to finish your
-            purchase.
+            Google sign-in is required before checkout. After you sign in, you will return to where you left off —
+            including an interrupted generation, if you came here from the free-quota notice.
           </p>
           <div className="btn-row">
-            <a className="btn btn-primary" href={`/api/auth/google?next=${encodeURIComponent("/pricing")}`}>
+            <a className="btn btn-primary" href={`/api/auth/google?next=${encodeURIComponent(returnTo)}`}>
               Sign in with Google
             </a>
-            <a className="btn" href={`/login?next=${encodeURIComponent("/pricing")}`}>
+            <a className="btn" href={`/login?next=${encodeURIComponent(returnTo)}`}>
               Go to sign-in
             </a>
           </div>

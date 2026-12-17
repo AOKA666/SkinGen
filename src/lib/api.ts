@@ -50,6 +50,10 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
   content_blocked: "This request cannot be processed. Please revise the description or image and try again.",
   content_review: "This request cannot be processed. Please revise the description or image and try again.",
   auth_required: "Please sign in to continue.",
+  ai_budget_paused:
+    "Guest AI generation is paused for today because the daily budget was reached. Editing, previewing, and downloading still work — sign in or top up gems to keep generating.",
+  guest_generation_paused:
+    "Guest AI generation is paused for today because the daily budget was reached. Editing, previewing, and downloading still work — sign in or top up gems to keep generating.",
   payments_not_configured: "Checkout is currently unavailable.",
   checkout_unavailable: "Checkout could not be started. Please try again in a moment.",
 };
