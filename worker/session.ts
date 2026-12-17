@@ -126,7 +126,58 @@ export async function ensureSubject(env: Env, ctx: SubjectCtx, ip: string, nowIs
 }
 
 export async function loadEntitlementForSubject(env: Env, subject: SubjectCtx): Promise<Entitlement> {
-  return loadEntitlement(env, subject.subjectId, { unlimitedGen: isUnlimitedGenSubject(env, subject) });
+  const entitlement = await loadEntitlement(env, subject.subjectId, { unlimitedGen: isUnlimitedGenSubject(env, subject) });
+  if (subject.subjectType === "user") {
+    const gems = await loadGemState(env, subject.subjectId);
+    entitlement.gem_balance = gems ? gems.balance : null;
+    entitlement.gem_grant_claimed = Boolean(gems?.grantClaimed);
+  }
+  return entitlement;
+}
+
+/** Gem wallet snapshot for a signed-in user; null when no wallet row exists. */
+export interface GemWalletState {
+  balance: number;
+  grantClaimed: boolean;
+}
+
+/**
+ * Read the gem wallet. Gems and Emeralds are one balance (emerald_wallets);
+ * sign_in_grant_claimed marks the one-time sign-in grant
+ * (migrations/0012_user_gems.sql). Fails soft to null so a not-yet-applied
+ * migration degrades to "no wallet" instead of failing the request.
+ */
+export async function loadGemState(env: Env, userId: string): Promise<GemWalletState | null> {
+  try {
+    const row = await env.DB.prepare(
+      `SELECT balance, sign_in_grant_claimed FROM emerald_wallets WHERE user_id = ?`,
+    )
+      .bind(userId)
+      .first<{ balance: number; sign_in_grant_claimed: number }>();
+    if (!row) return null;
+    return { balance: row.balance, grantClaimed: row.sign_in_grant_claimed === 1 };
+  } catch {
+    return null;
+  }
+}
+
+/** Gems charged for one custom generation (x-pending custom_gem_cost: [待确认]). */
+export const CUSTOM_GENERATE_GEM_COST = 1;
+
+export const INSUFFICIENT_GEMS_MESSAGE =
+  "You need a gem to generate a custom skin. Sign in for your free gem or top up on the pricing page.";
+
+/**
+ * One-gem debit for a custom generate, as a statement for env.DB.batch().
+ * Batch it with the job INSERT so the wallet CHECK (balance >= 0) fails the
+ * whole transaction when a concurrent spend empties the wallet — the job
+ * rolls back with the debit, so a gem is always charged exactly on job
+ * creation and a broke wallet can never create a free custom job.
+ */
+export function spendGemStatement(env: Env, userId: string, nowIso: string) {
+  return env.DB.prepare(
+    `UPDATE emerald_wallets SET balance = balance - ?, updated_at = ? WHERE user_id = ?`,
+  ).bind(CUSTOM_GENERATE_GEM_COST, nowIso, userId);
 }
 
 export async function loadEntitlement(
@@ -211,6 +262,7 @@ export function sessionPayload(
     },
     entitlement,
     emerald_balance: signedIn ? emeraldBalance : null,
+    gem_balance: entitlement.gem_balance ?? null,
     analytics: { ga4_configured: Boolean(env.GA4_MEASUREMENT_ID && env.GA4_MEASUREMENT_ID.trim()) },
     turnstile: { configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SITE_KEY.trim()) },
     current_generate: currentGenerate,

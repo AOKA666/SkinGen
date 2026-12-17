@@ -1,4 +1,4 @@
-import { PRESET_LOOK_IDS, STUB_LABEL, type GenerateSource, type Job, type SkinModel } from "../contracts/types";
+import { INSUFFICIENT_GEMS, PRESET_LOOK_IDS, STUB_LABEL, type GenerateSource, type Job, type SkinModel } from "../contracts/types";
 import { buildMcpack } from "./mcpack";
 import { prepareReference } from "./generate-live";
 import { decodePng } from "./image-codec";
@@ -15,14 +15,18 @@ import {
   chargeSuccess,
   CONCURRENT_LIMIT_MESSAGE,
   countRecent,
+  CUSTOM_GENERATE_GEM_COST,
   ensureSubject,
+  INSUFFICIENT_GEMS_MESSAGE,
   ipHash,
   ipUsedThisPeriod,
   isUnlimitedGenSubject,
   json,
   loadEntitlementForSubject,
+  loadGemState,
   recordRate,
   sessionPayload,
+  spendGemStatement,
   withCookies,
 } from "./session";
 import { recoverStaleRunningGenerateJobs } from "./jobs-stale";
@@ -93,6 +97,15 @@ function jobToDto(row: Record<string, unknown>, backend: "stub" | "live"): Job {
     updated_at: String(row.updated_at),
     expires_at: (row.expires_at as string) ?? null,
   };
+}
+
+/** 402 body for custom generation when the gem wallet cannot cover the cost. */
+function insufficientGemsResponse(balance: number): Response {
+  return apiError(402, INSUFFICIENT_GEMS, INSUFFICIENT_GEMS_MESSAGE, {
+    gem_balance: balance,
+    gem_cost: CUSTOM_GENERATE_GEM_COST,
+    pricing_url: "/pricing",
+  });
 }
 
 async function withRawAssetUrl(env: Env, job: Job, assumePresent = false): Promise<Job> {
@@ -320,6 +333,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
   let source: GenerateSource = "text";
   let lookId: string | null = null;
   let image: Uint8Array | null = null;
+  let customMode = false;
 
   try {
     if (ct.includes("multipart/form-data")) {
@@ -328,6 +342,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
       const m = String(form.get("model") || "classic");
       model = m === "slim" ? "slim" : "classic";
       const s = String(form.get("source") || "");
+      customMode = String(form.get("mode") || "").trim() === "custom";
       lookId = String(form.get("look_id") || "").trim() || null;
       const file = form.get("image");
       if (file && file instanceof File && file.size > 0) {
@@ -350,6 +365,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
       const body = (await request.json()) as Record<string, unknown>;
       prompt = String(body.prompt || "").trim();
       model = body.model === "slim" ? "slim" : "classic";
+      customMode = typeof body.mode === "string" && body.mode.trim() === "custom";
       lookId = typeof body.look_id === "string" && body.look_id.trim() ? body.look_id.trim() : null;
       if (body.source === "remix" || lookId) source = "remix";
       else if (body.source === "image") source = "image";
@@ -380,6 +396,22 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
   if (source === "remix") {
     if (!lookId || !LOOKS.has(lookId)) {
       return withCookies(apiError(400, "invalid_input", "Unknown workshop look."), guest.setCookie);
+    }
+  }
+
+  // Custom generation (mode=custom) requires a signed-in account and one gem
+  // per job. The free/anonymous path — built-in presets, remix, and any
+  // request without mode=custom — is never gated here and behaves as before.
+  if (customMode) {
+    if (guest.subjectType !== "user") {
+      return withCookies(
+        apiError(401, "auth_required", "Sign in with Google to generate a custom skin."),
+        guest.setCookie,
+      );
+    }
+    const gems = await loadGemState(env, guest.subjectId);
+    if ((gems?.balance ?? 0) < CUSTOM_GENERATE_GEM_COST) {
+      return withCookies(insufficientGemsResponse(gems?.balance ?? 0), guest.setCookie);
     }
   }
 
@@ -424,7 +456,8 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
   }
 
   const consumes = source !== "remix" || entitlement.remix_consumes_quota;
-  const chargeQuota = consumes && !unlimitedGen;
+  // Custom generation is paid in gems instead of the free monthly allowance.
+  const chargeQuota = !customMode && consumes && !unlimitedGen;
   if (chargeQuota && entitlement.gen_remaining <= 0) {
     return withCookies(
       apiError(429, "quota_exceeded", "You’ve used this month’s free generations. Paid plans are not available yet.", {
@@ -481,14 +514,26 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
       await putObject(env, uploadKey, image, "application/octet-stream");
     }
 
-    await env.DB.prepare(
+    const insertRunningJob = env.DB.prepare(
       `INSERT INTO jobs (
          job_id, subject_id, job_type, job_status, source, model, prompt, look_id,
          entitlement_charged, backend, upload_asset_key, created_at, updated_at, expires_at
        ) VALUES (?, ?, 'generate', 'running', ?, ?, ?, ?, 0, 'live', ?, ?, ?, ?)`,
     )
-      .bind(jobId, guest.subjectId, source, model, prompt || null, lookId, uploadKey, now, now, expires)
-      .run();
+      .bind(jobId, guest.subjectId, source, model, prompt || null, lookId, uploadKey, now, now, expires);
+    if (customMode) {
+      // One gem, debited in the same D1 batch (transaction) that creates the
+      // job. A wallet CHECK (balance >= 0) failure rolls the job back with it,
+      // so a concurrent spend can never produce a free custom job.
+      try {
+        await env.DB.batch([insertRunningJob, spendGemStatement(env, guest.subjectId, now)]);
+      } catch {
+        const gems = await loadGemState(env, guest.subjectId);
+        return withCookies(insufficientGemsResponse(gems?.balance ?? 0), guest.setCookie);
+      }
+    } else {
+      await insertRunningJob.run();
+    }
 
     const template = await loadBlankTemplate(env, request, model);
     const remixSkin = source === "remix" && lookId ? await loadBundledSkin(env, request, lookId) : null;
@@ -594,7 +639,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
     await putObject(env, assetKey, skin, "image/png");
   }
 
-  await env.DB.prepare(
+  const insertSucceededJob = env.DB.prepare(
     `INSERT INTO jobs (
        job_id, subject_id, job_type, job_status, source, model, prompt, look_id,
        entitlement_charged, backend, output_asset_key, upload_asset_key, created_at, updated_at, expires_at
@@ -613,8 +658,18 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
       now,
       now,
       expires,
-    )
-    .run();
+    );
+  if (customMode) {
+    // One gem, debited in the same D1 batch (transaction) that creates the job.
+    try {
+      await env.DB.batch([insertSucceededJob, spendGemStatement(env, guest.subjectId, now)]);
+    } catch {
+      const gems = await loadGemState(env, guest.subjectId);
+      return withCookies(insufficientGemsResponse(gems?.balance ?? 0), guest.setCookie);
+    }
+  } else {
+    await insertSucceededJob.run();
+  }
 
   await persistJobModeration(env, jobId, auditFieldsFromOutput(moderationPre, out));
 

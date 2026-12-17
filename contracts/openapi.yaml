@@ -7,7 +7,12 @@ info:
     Preview stays payments-closed; production (skingenerator.site) opens real Waffo
     checkout with WAFFO_ENV=prod and PAYMENTS_CLOSED=false (see x-payment-env).
     Guests may generate and download a clean watermark-free PNG. Core generate/export
-    APIs must not 401 merely because the user is not signed in.
+    APIs must not 401 merely because the user is not signed in. Free generation
+    (built-in workshop presets, mode=free) stays guest-allowed; custom generation
+    (mode=custom on /api/generate) requires an authenticated session and gems.
+    The first sign-in grants a one-time gem (grantedGem on the JSON auth
+    response), and custom generation returns 402 insufficient_gems when the gem
+    balance is too low.
 
     Pending items are marked [待确认] and must not be treated as frozen commercial terms:
     - Free successful-generation limit (configurable; default 3 per calendar month)
@@ -19,6 +24,8 @@ x-pending:
   remix_consumes_quota: true
   max_upload_bytes: true
   retention_ttls: true
+  custom_gem_cost: true
+  sign_in_gem_grant_amount: true
   domain: true
   legal_entity: true
   editor_canonical: true
@@ -47,6 +54,10 @@ paths:
         subject.display_name / email_hint never include a full email.
         entitlement.gen_unlimited is true only for a preview allowlisted
         signed-in user and does not imply an active Pro plan.
+        Gem balance: the session/account payload carries gem_balance for
+        signed-in users (additive alias of emerald_balance; number of gems,
+        null for guests). entitlement.gem_grant_claimed is true once the
+        one-time sign-in gem grant has been issued (idempotent per user).
       operationId: getSession
       responses:
         "200":
@@ -57,11 +68,19 @@ paths:
                 $ref: "./schema/session.json"
   /api/generate:
     post:
-      summary: Start a 64x64 skin generation job (guest allowed)
+      summary: Start a 64x64 skin generation job (free mode guest-allowed; custom mode requires sign-in and gems)
       operationId: postGenerate
       description: |
         Accepts text prompt and/or uploaded image, or a remix look_id.
         Abuse protection via guest cookie + IP hash (APP_IP_HASH_SALT).
+        Free vs custom generation: mode=free (default) covers the built-in
+        workshop preset skins and stays guest-allowed with no login and no
+        gems. mode=custom selects custom generation (user-authored prompt or
+        upload); it requires an authenticated session and consumes gems
+        (per-skin cost [待确认]), returns 401 auth_required when signed out,
+        and returns 402 insufficient_gems with error.details.gem_balance and
+        gem_cost when the balance is too low. The one-time sign-in gem grant
+        (grantedGem on the JSON auth response) tops the wallet up once per user.
         Returns quota_exceeded rather than 401 when the guest is over quota.
         Failed jobs do not consume gen_success_used.
         Manual edits, importing an existing skin, and 3D preview do not consume quota.
@@ -96,6 +115,7 @@ paths:
                 model: { type: string, enum: [classic, slim] }
                 source: { type: string, enum: [text, image, remix] }
                 look_id: { type: string }
+                mode: { type: string, enum: [free, custom], default: free, description: "free = built-in presets (guest-allowed, no gems); custom = user-authored skin (requires sign-in and gems)" }
           application/json:
             schema:
               type: object
@@ -104,6 +124,7 @@ paths:
                 model: { type: string, enum: [classic, slim] }
                 source: { type: string, enum: [text, image, remix] }
                 look_id: { type: string }
+                mode: { type: string, enum: [free, custom], default: free, description: "free = built-in presets (guest-allowed, no gems); custom = user-authored skin (requires sign-in and gems)" }
       responses:
         "200":
           description: Job created (may already be succeeded in stub mode)
@@ -118,6 +139,32 @@ paths:
                   job: { $ref: "./schema/job.json" }
                   entitlement: { $ref: "./schema/entitlement.json" }
                   image_model: { type: string }
+        "401":
+          description: auth_required — custom mode (mode=custom) requires an authenticated session
+          content:
+            application/json:
+              schema: { $ref: "./schema/error.json" }
+        "402":
+          description: insufficient_gems — custom generation when the gem balance is below the cost
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, error]
+                properties:
+                  ok: { const: false }
+                  error:
+                    type: object
+                    required: [code, message]
+                    properties:
+                      code: { const: insufficient_gems }
+                      message: { type: string }
+                      details:
+                        type: object
+                        properties:
+                          gem_balance: { type: integer, minimum: 0 }
+                          gem_cost: { type: integer, minimum: 1 }
+                          pricing_url: { type: string }
         "400":
           description: invalid_input / unsupported_media / payload_too_large
           content:
@@ -284,6 +331,9 @@ paths:
         APP_SESSION_COOKIE (skingen_session) cookie, and 303s to the safe return path.
         Missing or unknown state does not 500 and does not leak secrets or codes.
         Does not claim cloud saving is live.
+        The first successful sign-in for a user issues a one-time welcome gem
+        (idempotent per user, never re-granted); the JSON response variant
+        reports it as grantedGem.
       parameters:
         - name: code
           in: query
@@ -300,6 +350,25 @@ paths:
       responses:
         "303":
           description: Redirect to /account or /login?error=...
+        "200":
+          description: |
+            JSON sign-in outcome when the client requests JSON (Accept:
+            application/json) instead of the 303 redirect. grantedGem is true
+            only on the sign-in that newly issued the one-time welcome gem
+            (idempotent per user and never re-granted); gem_balance is the
+            wallet balance after any grant.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, signed_in, grantedGem, gem_balance]
+                properties:
+                  ok: { const: true }
+                  signed_in: { const: true }
+                  grantedGem:
+                    type: boolean
+                    description: One-time sign-in gem grant; true only on the sign-in that newly granted it.
+                  gem_balance: { type: integer, minimum: 0 }
   /api/logout:
     post:
       summary: End the optional signed-in session
