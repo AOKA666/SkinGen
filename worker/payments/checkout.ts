@@ -1,6 +1,6 @@
 import type { Env } from "../types";
 import { EMERALD_PACKS, EMERALD_TAX_CATEGORY, type EmeraldSku } from "./catalog";
-import { paymentMerchantId, paymentPrivateKey, previewTestCheckoutOpen, productIdForSku } from "./config";
+import { paymentMerchantId, paymentPrivateKey, previewTestCheckoutOpen, productIdForSku, waffoStoreId } from "./config";
 import { waffoSignedPost } from "./waffo-http";
 
 const CREATE_SESSION_PATH = "/v1/actions/checkout/create-session";
@@ -32,6 +32,11 @@ export async function createEmeraldCheckoutSession(
   },
   deps: CreateCheckoutDeps = {},
 ): Promise<CreateCheckoutResult> {
+  // Checkout gate: production (WAFFO_ENV=prod + PAYMENTS_CLOSED=false + the
+  // saved payment credentials) and the preview/test fallback both pass;
+  // everything else — including preview without full test config — stays
+  // safely closed. Checkout itself carries no production-specific blocker;
+  // missing store/product vars fail closed as payments_not_configured below.
   if (!previewTestCheckoutOpen(env)) {
     return {
       ok: false,
@@ -42,7 +47,8 @@ export async function createEmeraldCheckoutSession(
   }
   const pack = EMERALD_PACKS[args.sku];
   const productId = productIdForSku(env, args.sku);
-  if (!productId) {
+  const storeId = waffoStoreId(env);
+  if (!productId || !storeId) {
     return { ok: false, status: 503, code: "payments_not_configured", message: "Checkout is not configured yet." };
   }
   const now = (deps.nowIso ?? (() => new Date().toISOString()))();
@@ -59,6 +65,7 @@ export async function createEmeraldCheckoutSession(
 
   const body: Record<string, unknown> = {
     productId,
+    storeId,
     currency: "USD",
     language: "en",
     successUrl: args.successUrl,

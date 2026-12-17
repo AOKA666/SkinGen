@@ -1,4 +1,14 @@
-/** Server-side Emerald pack catalog. Frontend prices are not trusted. */
+/**
+ * Server-side Emerald pack catalog. Frontend prices are not trusted.
+ *
+ * Waffo checkout binding per SKU (plain env vars read via productIdForSku /
+ * waffoStoreId; production contract values live in wrangler.toml
+ * [env.production.vars], never hardcoded in code):
+ *   emerald_20  → WAFFO_PRODUCT_ID_EMERALD_20  = PROD_2nISepNV5WJvhF1TCopmKv ($5 / 20颗)
+ *   emerald_100 → WAFFO_PRODUCT_ID_EMERALD_100 = PROD_44TJE0d2KoVjmhKTMohvDm ($15 / 100颗)
+ * Checkout sessions are created under store WAFFO_STORE_ID
+ * (STO_5TPaAvA6uLIdCyHhrJ73nJ) — see checkout.ts.
+ */
 
 export type EmeraldSku = "emerald_20" | "emerald_100";
 
