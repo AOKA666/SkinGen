@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { logoutSession, safeVisitorErrorMessage } from "../lib/api";
+import { getSession, getGemBalance, logoutSession, safeVisitorErrorMessage } from "../lib/api";
 
 export function navUserLabel(displayName: string | null | undefined, emailHint: string | null | undefined): string {
   const name = (displayName || "").trim();
@@ -23,6 +23,8 @@ export function AccountMenu({
   const [open, setOpen] = useState(forceOpen);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // undefined = not loaded yet; null = no wallet (guest or unknown).
+  const [gems, setGems] = useState<number | null | undefined>(undefined);
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const signOutRef = useRef<HTMLButtonElement>(null);
@@ -55,6 +57,23 @@ export function AccountMenu({
     };
   }, [visible]);
 
+  // Load the gem wallet lazily the first time the menu opens, so the balance
+  // is real without adding a request to every page view.
+  useEffect(() => {
+    if (!visible || gems !== undefined) return;
+    let cancelled = false;
+    getSession()
+      .then((session) => {
+        if (!cancelled) setGems(getGemBalance(session));
+      })
+      .catch(() => {
+        if (!cancelled) setGems(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, gems]);
+
   async function onSignOut() {
     if (busy) return;
     setBusy(true);
@@ -63,6 +82,7 @@ export function AccountMenu({
       await logoutSession();
       setOpen(false);
       setHover(false);
+      setGems(null);
       onSignedOut?.();
       const path = location.pathname;
       if (path === "/login" || path === "/account") {
@@ -105,6 +125,11 @@ export function AccountMenu({
       </button>
       {visible && (
         <div className="nav-account-menu" id={menuId} role="menu">
+          {typeof gems === "number" ? (
+            <p style={{ margin: "0 0 8px", fontWeight: 600 }} aria-label="Emerald gem balance">
+              💎 {gems} Emerald{gems === 1 ? "" : "s"}
+            </p>
+          ) : null}
           {error ? <p role="alert">{error}</p> : null}
           <button
             type="button"
