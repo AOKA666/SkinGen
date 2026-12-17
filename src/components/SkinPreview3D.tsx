@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { SkinViewer, WalkingAnimation } from "skinview3d";
+import { parts, rect, type PartKey } from "@shared/param-skin/uv";
 
 export type PreviewAngle = "front" | "back" | "arms";
 
@@ -19,6 +20,68 @@ function headingFor(angle: PreviewAngle): number {
 
 function zoomFor(angle: PreviewAngle): number {
   return angle === "arms" ? CARD_ZOOM_ARMS : CARD_ZOOM_FRONT;
+}
+
+/**
+ * Canvas2D fallback (used only when WebGL is unavailable): a static
+ * front/back composite of the standard 64x64 skin, drawn in texel units
+ * (16 x 32) the same way as SkinCardPreview2D.
+ */
+const skinImage2DCache = new Map<string, Promise<HTMLImageElement>>();
+
+function loadSkinImage2D(url: string): Promise<HTMLImageElement> {
+  let pending = skinImage2DCache.get(url);
+  if (!pending) {
+    pending = new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.crossOrigin = "anonymous";
+      image.onload = () => resolve(image);
+      image.onerror = () => {
+        skinImage2DCache.delete(url);
+        reject(new Error(`Could not load skin image: ${url}`));
+      };
+      image.src = url;
+    });
+    skinImage2DCache.set(url, pending);
+  }
+  return pending;
+}
+
+const PLACEMENT_2D: Record<string, [number, number]> = {
+  head: [4, 0],
+  rArm: [0, 8],
+  lArm: [12, 8],
+  body: [4, 8],
+  rLeg: [4, 20],
+  lLeg: [8, 20],
+};
+
+function drawPartFace(
+  ctx: CanvasRenderingContext2D,
+  img: CanvasImageSource,
+  P: ReturnType<typeof parts>,
+  key: PartKey,
+  face: "front" | "back",
+) {
+  const at = PLACEMENT_2D[key];
+  if (!at) return;
+  const [sx, sy, w, h] = rect(P[key], face);
+  ctx.drawImage(img, sx, sy, w, h, at[0], at[1], w, h);
+}
+
+function drawStaticSkin(
+  ctx: CanvasRenderingContext2D,
+  img: CanvasImageSource,
+  slim: boolean,
+  face: "front" | "back",
+) {
+  const P = parts(slim);
+  const order: PartKey[] = ["body", "rArm", "lArm", "rLeg", "lLeg", "head"];
+  for (const key of order) drawPartFace(ctx, img, P, key, face);
+  for (const key of order) {
+    const overlay = (key + "O") as PartKey;
+    if (P[overlay]) drawPartFace(ctx, img, P, overlay, face);
+  }
 }
 
 /** Copy edited pixels into the viewer's skin canvas and flag the GPU texture for upload. */
@@ -77,6 +140,8 @@ export function SkinPreview3D({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewerRef = useRef<SkinViewer | null>(null);
+  /** True when the WebGL viewer could not be created; a static 2D canvas is rendered instead. */
+  const [fallback2D, setFallback2D] = useState(false);
   const textureOverrideRef = useRef(textureOverride);
   textureOverrideRef.current = textureOverride;
   /** Resolves after the current skinUrl has been drawn into viewer.skinCanvas. */
@@ -117,13 +182,25 @@ export function SkinPreview3D({
         : variant === "remix"
           ? parent?.clientHeight || 210
           : Math.min(240, Math.round(startWidth * 0.75));
-    const viewer = new SkinViewer({
-      canvas,
-      width: startWidth,
-      height: startHeight,
-      model: model === "slim" ? "slim" : "default",
-      zoom: variant === "stage" ? STAGE_ZOOM : variant === "remix" ? REMIX_ZOOM : CARD_ZOOM_FRONT,
-    });
+    let viewer: SkinViewer;
+    try {
+      viewer = new SkinViewer({
+        canvas,
+        width: startWidth,
+        height: startHeight,
+        model: model === "slim" ? "slim" : "default",
+        zoom: variant === "stage" ? STAGE_ZOOM : variant === "remix" ? REMIX_ZOOM : CARD_ZOOM_FRONT,
+      });
+    } catch (err) {
+      // WebGL unavailable (blocked, context limit, driver failure): degrade
+      // to the static 2D preview instead of throwing or leaving a blank area.
+      console.info("SkinPreview3D: WebGL unavailable, using static 2D preview fallback.", err);
+      setFallback2D(true);
+      viewerRef.current = null;
+      return () => {
+        viewerRef.current = null;
+      };
+    }
     if (variant === "remix") {
       viewer.playerWrapper.rotation.y = 0.35;
     }
@@ -254,8 +331,58 @@ export function SkinPreview3D({
     // skinUrl intentionally excluded: a texture change must not reset the camera.
   }, [angle, model]);
 
+  // Static 2D fallback rendering: front or back face, repaints on skin,
+  // edited-texture, angle, or model change. No viewer exists in this mode.
+  useEffect(() => {
+    if (!fallback2D) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    let cancelled = false;
+    const paint = (img: CanvasImageSource) => {
+      if (cancelled) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.imageSmoothingEnabled = false;
+      drawStaticSkin(ctx, img, model === "slim", angle === "back" ? "back" : "front");
+    };
+    if (textureOverride) {
+      paint(textureOverride);
+      return () => {
+        cancelled = true;
+      };
+    }
+    loadSkinImage2D(skinUrl)
+      .then(paint)
+      .catch((err) => {
+        // Leave the previous frame rather than throwing; console only.
+        console.info("SkinPreview3D: 2D fallback could not load the skin image.", err);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fallback2D, skinUrl, textureOverride, textureOverrideVersion, angle, model]);
+
   const figureClass =
     variant === "stage" ? "stage-preview-figure" : variant === "remix" ? "remix-preview-figure" : "preview-figure";
+
+  if (fallback2D) {
+    return (
+      <div className={figureClass}>
+        <canvas
+          ref={canvasRef}
+          className="skin-card-canvas"
+          width={16}
+          height={32}
+          style={{ width: "min(100%, 320px)", imageRendering: "pixelated" }}
+          aria-label={ariaLabel || "Static 2D skin preview (3D rendering is unavailable in this browser)."}
+          role="img"
+        />
+        <p className="helper">Static 2D preview: 3D rendering is unavailable here, so spin is paused. Front/Back still switch the view.</p>
+      </div>
+    );
+  }
 
   return (
     <div className={figureClass}>
