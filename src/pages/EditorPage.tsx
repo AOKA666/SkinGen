@@ -100,16 +100,23 @@ export default function EditorPage() {
         {gate?.kind === "gems" && (
           <div className="error-banner" role="alert">
             <div className="callout">
-              <p>
-                Each custom generation costs {gate.cost} Emerald gem{gate.cost === 1 ? "" : "s"}, and your wallet has{" "}
-                {gate.balance}. Top up gems to keep creating custom skins — preset skins stay free.
-              </p>
-              <p>
-                <Link className="btn btn-primary" to={gate.pricingHref}>
-                  View pricing
-                </Link>
-              </p>
+            <p className="title">Not enough Emerald gems</p>
+            <p>
+              Each custom generation costs {gate.cost} Emerald gem{gate.cost === 1 ? "" : "s"}, and your wallet has{" "}
+              {gate.balance}. Top up gems to keep creating custom skins — preset skins stay free.
+            </p>
+            <div className="btn-row">
+              <Link className="btn btn-primary" to={gate.pricingHref}>
+                20 Emeralds — $5.00
+              </Link>
+              <Link className="btn btn-primary" to={gate.pricingHref}>
+                100 Emeralds — $15.00
+              </Link>
+              <Link className="btn" to={gate.pricingHref}>
+                View pricing
+              </Link>
             </div>
+          </div>
           </div>
         )}
         <div className="prose">
