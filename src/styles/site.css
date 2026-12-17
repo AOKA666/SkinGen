@@ -2202,3 +2202,80 @@ textarea { min-height: 140px; resize: vertical; }
 @media (max-width: 860px) {
   .answer-compare { grid-template-columns: 1fr; }
 }
+
+/* ---- Result-area "Edit skin" primary CTA (EditorPage) ---- */
+/* Large accent button with a breathing guide animation so the edit entry is
+   found without hunting for small step labels. Disabled (aria-disabled) until
+   a real skin exists: grays out and stops animating so it never misleads. */
+.result-edit-cta-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+.btn-edit-skin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 0 24px;
+  border: 2px solid #c85a20;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  box-shadow: 0 4px 0 rgba(44, 38, 31, 0.05), 0 14px 32px rgba(232, 106, 42, 0.12);
+  animation: edit-skin-breathe 2.4s ease-in-out infinite;
+}
+.btn-edit-skin:hover { background: var(--accent-hover); }
+.btn-edit-skin:focus-visible {
+  outline: 3px solid rgba(232, 106, 42, 0.4);
+  outline-offset: 2px;
+}
+.btn-edit-skin[aria-disabled="true"] {
+  border-color: var(--line-strong);
+  background: var(--bg-sunken);
+  color: var(--text-faint);
+  cursor: not-allowed;
+  box-shadow: none;
+  animation: none;
+}
+@keyframes edit-skin-breathe {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 4px 0 rgba(44, 38, 31, 0.05), 0 14px 32px rgba(232, 106, 42, 0.12);
+  }
+  50% {
+    transform: scale(1.04);
+    box-shadow: 0 6px 0 rgba(44, 38, 31, 0.06), 0 18px 40px rgba(232, 106, 42, 0.26);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn-edit-skin { animation: none; }
+}
+
+/* Click feedback: briefly ring the pixel editor card the CTA points to. */
+.editor-card.edit-target-flash {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  animation: edit-target-flash 1.5s ease-out 1;
+}
+@keyframes edit-target-flash {
+  0% { outline-color: rgba(232, 106, 42, 0.95); }
+  100% { outline-color: rgba(232, 106, 42, 0.15); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .editor-card.edit-target-flash { animation: none; }
+}
+
+/* Mobile: full-width CTA in normal flow above the preview — visible, never covering it. */
+@media (max-width: 860px) {
+  .result-edit-cta-row { margin: 2px 0 10px; }
+  .btn-edit-skin { width: 100%; min-height: 52px; font-size: 16px; }
+  .studio-result .result-edit-cta-row { order: 1; }
+}

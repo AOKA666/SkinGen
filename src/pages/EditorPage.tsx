@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { InnerChrome } from "../components/Layout";
 import { PixelEditor, exportEditorPng, importEditorPng } from "../components/PixelEditor";
@@ -11,12 +11,36 @@ import type { SkinModel } from "@contracts/types";
  * Index/canonical is [待确认] — this preview treats the route as noindex
  * and does not invent a canonical.
  */
+/** Built-in placeholder sheet; a skin of your own exists only after an import. */
+const BLANK_SKIN_URL = "/assets/skins/blank-classic-64.png";
+
 export default function EditorPage() {
-  const [skinUrl, setSkinUrl] = useState<string | null>("/assets/skins/blank-classic-64.png");
+  const [skinUrl, setSkinUrl] = useState<string | null>(BLANK_SKIN_URL);
   const [model, setModel] = useState<SkinModel>("classic");
   const [angle, setAngle] = useState<PreviewAngle>("front");
   const [msg, setMsg] = useState("");
+  const [editorFlash, setEditorFlash] = useState(false);
   const importRef = useRef<HTMLInputElement>(null);
+  const editorCardRef = useRef<HTMLDivElement>(null);
+  const editorFlashTimer = useRef<number | null>(null);
+
+  // The prominent "Edit skin" entry stays disabled until a real skin is
+  // loaded, so it never suggests editing before there is a skin to edit.
+  const hasSkin = skinUrl !== null && skinUrl !== BLANK_SKIN_URL;
+
+  useEffect(() => {
+    return () => {
+      if (editorFlashTimer.current != null) window.clearTimeout(editorFlashTimer.current);
+    };
+  }, []);
+
+  const openEditor = () => {
+    if (!hasSkin) return;
+    editorCardRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    setEditorFlash(true);
+    if (editorFlashTimer.current != null) window.clearTimeout(editorFlashTimer.current);
+    editorFlashTimer.current = window.setTimeout(() => setEditorFlash(false), 1500);
+  };
 
   const download = async (format: "png" | "mcpack") => {
     const canvas = document.querySelector(".editor-canvas-wrap canvas") as HTMLCanvasElement | null;
@@ -102,6 +126,32 @@ export default function EditorPage() {
                 </button>
               </div>
             </div>
+            <div className="result-edit-cta-row">
+              <button
+                type="button"
+                className="btn-edit-skin"
+                aria-disabled={!hasSkin}
+                title={hasSkin ? "Open the pixel editor" : "Import a skin PNG first"}
+                onClick={openEditor}
+              >
+                <svg
+                  viewBox="0 0 16 16"
+                  width="18"
+                  height="18"
+                  aria-hidden="true"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M11.5 2.5l2 2L6 12H4v-2l7.5-7.5z" />
+                  <path d="M10.2 3.8l2 2" />
+                </svg>
+                Edit skin
+              </button>
+              {!hasSkin && <p className="helper">Import a skin PNG first, then edit its pixels here.</p>}
+            </div>
           </div>
           <div className="studio-panes">
             <div className="preview-card">
@@ -124,7 +174,7 @@ export default function EditorPage() {
                 </p>
               </div>
             </div>
-            <div className="editor-card">
+            <div className={`editor-card${editorFlash ? " edit-target-flash" : ""}`} ref={editorCardRef}>
               <div className="panel-head">
                 <span>Pixel editor</span>
                 <span>Base / Overlay</span>
