@@ -35,24 +35,31 @@ export function paymentPrivateKey(env: Env): string {
 }
 
 /**
- * Site config: Waffo webhook receipt-verification public key (PEM). Declared
- * here as the single read path; the value is bound as the Worker secret
- * WAFFO_WEBHOOK_PUBLIC_KEY (environment-specific) and is never stored in
- * code, wrangler.toml, or logs. Webhook verification fails closed until it is
- * bound; production checkout does not depend on it.
+ * Site config: legacy optional Waffo webhook receipt-verification public key
+ * (PEM). Receipt verification moves to the @waffo/pancake-ts SDK verifyWebhook()
+ * with its built-in test/prod public keys, so the WAFFO_WEBHOOK_PUBLIC_KEY
+ * Worker secret is optional and its absence is not a config error. Kept as an
+ * optional read path until the webhook route drops it; the value is never
+ * stored in code, wrangler.toml, or logs.
  */
 export function waffoWebhookPublicKey(env: Env): string {
   return typeof env.WAFFO_WEBHOOK_PUBLIC_KEY === "string" ? env.WAFFO_WEBHOOK_PUBLIC_KEY.trim() : "";
 }
 
+/**
+ * Payment config completeness: merchant id, private key, store id, both
+ * product ids and WAFFO_ENV (test/prod). WAFFO_WEBHOOK_PUBLIC_KEY is
+ * intentionally not required: webhook receipt verification uses the
+ * @waffo/pancake-ts SDK built-in per-environment public keys, so a missing
+ * webhook key is never a config error.
+ */
 export function hasWaffoPaymentConfig(env: Env): boolean {
   const id = paymentMerchantId(env);
   const key = paymentPrivateKey(env);
   const store = waffoStoreId(env);
   const p20 = productIdForSku(env, "emerald_20");
   const p100 = productIdForSku(env, "emerald_100");
-  const wh = waffoWebhookPublicKey(env);
-  return Boolean(id && key && store && p20 && p100 && wh && waffoEnvMode(env));
+  return Boolean(id && key && store && p20 && p100 && waffoEnvMode(env));
 }
 
 /**
@@ -62,7 +69,7 @@ export function hasWaffoPaymentConfig(env: Env): boolean {
  *   (legacy WAFFO_* names accepted as fallback). Merchant id and private key
  *   keep their existing sources — merchant settings are not changed here. The
  *   gate deliberately does NOT require WAFFO_WEBHOOK_PUBLIC_KEY, WAFFO_STORE_ID
- *   or the product ids: a missing receipt-verification key (bound later) or a
+ *   or the product ids: a missing receipt-verification key (never required) or a
  *   catalog var never forces production checkout closed; the webhook route and
  *   the per-SKU product lookup fail closed on their own.
  * - Preview: requires WAFFO_ENV=test, PAYMENTS_CLOSED=false, and payment config present.

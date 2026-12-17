@@ -363,6 +363,7 @@ export default function Home() {
                 onGenerate,
                 setPhase,
                 onImport: () => importRef.current?.click(),
+                signedIn: session?.subject.subject_type === "user",
               })}
             </div>
           )}
@@ -735,6 +736,7 @@ function renderBanner(
     onGenerate: () => void;
     setPhase: (p: Phase) => void;
     onImport: () => void;
+    signedIn: boolean;
   },
 ) {
   if (phase === "failure") {
@@ -781,10 +783,22 @@ function renderBanner(
           You can buy Emeralds to keep generating: one successful generation uses one Emerald, and failed generations
           return it to your balance. You can still edit and re-download skins you already made.
         </p>
+        {actions.signedIn ? null : (
+          <p>
+            Google sign-in is required before checkout. After you sign in, you will return to the pricing page to
+            finish your purchase.
+          </p>
+        )}
         <div className="btn-row">
-          <Link className="btn btn-primary" to="/pricing">
-            Buy Emeralds
-          </Link>
+          {actions.signedIn ? (
+            <Link className="btn btn-primary" to="/pricing">
+              Buy Emeralds
+            </Link>
+          ) : (
+            <a className="btn btn-primary" href={`/api/auth/google?next=${encodeURIComponent("/pricing")}`}>
+              Sign in to buy Emeralds
+            </a>
+          )}
           <button type="button" className="btn" onClick={() => actions.setPhase(hasSkin ? "result" : "empty")}>
             Keep editing
           </button>
