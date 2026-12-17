@@ -15,7 +15,7 @@ import {
 } from "../lib/workbench-store";
 import { formatElapsed, generatingCopyForElapsed } from "../lib/generating-progress";
 import { PRESETS, type PresetLook } from "../lib/presets";
-import { SkinCardPreview3D } from "../components/SkinCardPreview3D";
+import { SkinCardPreview2D } from "../components/SkinCardPreview2D";
 import type { Job } from "@contracts/types";
 import { HomeLower } from "./HomeLower";
 
@@ -749,7 +749,7 @@ function LookCard({ look, cta, onRemix }: { look: PresetLook; cta: string; onRem
     <article className={`remix-card ${look.tint}`}>
       <div className="remix-art">
         <div className="remix-preview-figure">
-          <SkinCardPreview3D skinUrl={look.skin} ariaLabel={look.alt} />
+          <SkinCardPreview2D skinUrl={look.skin} ariaLabel={look.alt} />
         </div>
       </div>
       <div className="remix-body">
