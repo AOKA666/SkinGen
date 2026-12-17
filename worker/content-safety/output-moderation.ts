@@ -61,9 +61,14 @@ function failed(reason: string, model: string | null, checkedAt: string): Output
  * Copyright/IP/character-likeness reasons never block generation. They are
  * downgraded to allow; the reason text is still returned so the audit columns
  * (output_moderation_verdict/reason) keep the original finding.
+ * Broadened (2026-12 audit): recognizability-based findings such as
+ * "recognizable character", "character likeness", or "copyrighted character"
+ * often omit the word "copyright" but are still IP-only concerns — never
+ * block spiderman-style character skins on them. Genuine safety categories
+ * (gore, hate, NSFW, …) never match these patterns.
  */
 function isCopyrightOnlyReason(reason: string | undefined): boolean {
-  return /copyright|trademark|brand|intellectual property|licensed (character|property)|franchise|third[- ]party character/i.test(
+  return /copyright|trademark|brand|intellectual property|licensed (character|property)|franchise|third[- ]party (character|figure|likeness)|(recognizable|identifiable) (third[- ]party |fictional |copyrighted )?(character|figure|likeness)|character (likeness|infringement)/i.test(
     String(reason || ""),
   );
 }
