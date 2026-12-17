@@ -6,8 +6,10 @@ import { getEditorPixelCache } from "../lib/editor-pixel-cache";
 import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
 import { getSession, requestExport, safeVisitorErrorMessage, type Entitlement } from "../lib/api";
 import {
+  clearGlobalError,
   getWorkbenchState,
   patchWorkbench,
+  reportGlobalError,
   resumeFromSession,
   startGenerate,
   useWorkbench,
@@ -200,8 +202,9 @@ export default function Home() {
     if (genMode === "image") {
       const file = getWorkbenchState().selectedFile;
       if (!file) {
-        setErrorText("Choose a supported image before you generate. Supported formats are PNG, JPEG, and WebP, up to 8 MB.");
-        setPhase("invalid");
+        reportGlobalError("Choose a supported image before you generate: PNG, JPEG, or WebP, up to 8 MB.", () =>
+          fileRef.current?.click(),
+        );
         return;
       }
       void runGenerate({ source: "image", file });
@@ -211,8 +214,7 @@ export default function Home() {
       void runGenerate({ source: "text" });
       return;
     }
-    setErrorText("Describe a character you have the right to request, or choose a file.");
-    setPhase("invalid");
+    reportGlobalError("Describe a character to generate, or switch to From image.");
   };
 
   const onChooseFile = (file: File | null) => {
@@ -221,19 +223,20 @@ export default function Home() {
     const type = file.type;
     const ok = type === "image/png" || type === "image/jpeg" || type === "image/webp" || type === "image/jpg";
     const cap = entitlement?.max_upload_bytes ?? 8388608;
-    if (!ok) {
+    const rejectFile = (message: string) => {
       patchWorkbench({ selectedFile: null });
-      setErrorText("Choose a supported image before you generate. Supported formats are PNG, JPEG, and WebP, up to 8 MB.");
-      setPhase("invalid");
+      reportGlobalError(message, () => fileRef.current?.click());
+    };
+    if (!ok) {
+      rejectFile("Choose a supported image: PNG, JPEG, or WebP, up to 8 MB.");
       return;
     }
     if (file.size > cap) {
-      patchWorkbench({ selectedFile: null });
-      setErrorText("This file is larger than the current upload cap of 8 MB. Choose a smaller PNG, JPEG, or WebP.");
-      setPhase("invalid");
+      rejectFile("This file is larger than the 8 MB upload cap. Choose a smaller PNG, JPEG, or WebP.");
       return;
     }
     setGenMode("image");
+    clearGlobalError();
     if (phase === "invalid" || phase === "failure") setPhase(hasSkin ? "result" : "empty");
   };
 
@@ -309,15 +312,19 @@ export default function Home() {
       URL.revokeObjectURL(a.href);
       setPhase("download-success");
     } catch (err) {
-      setErrorText(safeVisitorErrorMessage(err, "The download could not be prepared. Please try again."));
+      reportGlobalError(safeVisitorErrorMessage(err, "The download could not be prepared. Please try again."), () =>
+        void download(format),
+      );
     }
   };
 
   const onImport = async (file: File) => {
     const looksLikeSkin = await isStandardSkinPng(file);
     if (!looksLikeSkin) {
-      setErrorText("This file does not look like a standard 64×64 skin PNG. Choose a skin file, or generate a new starting skin from a photo.");
-      setPhase("invalid");
+      reportGlobalError(
+        "This file does not look like a standard 64×64 skin PNG. Choose a skin file, or generate a new starting skin from a photo.",
+        () => importRef.current?.click(),
+      );
       return;
     }
     bindEditorCanvas();
@@ -325,11 +332,14 @@ export default function Home() {
       try {
         await importEditorPng(editorCanvasRef.current, file);
       } catch {
-        setErrorText("This file does not look like a standard 64×64 skin PNG. Choose a skin file, or generate a new starting skin from a photo.");
-        setPhase("invalid");
+        reportGlobalError(
+          "This file does not look like a standard 64×64 skin PNG. Choose a skin file, or generate a new starting skin from a photo.",
+          () => importRef.current?.click(),
+        );
         return;
       }
     }
+    clearGlobalError();
     const url = URL.createObjectURL(file);
     setSkinUrl(url);
     setDirty(true);
@@ -385,7 +395,7 @@ export default function Home() {
                   image
                 </h1>
                 <p className="subhead">
-                  Upload a photo or drawing you have the right to use, or switch to describe a character.
+                  Upload a photo or drawing, or switch to describe a character.
                 </p>
               </div>
             </div>
@@ -565,10 +575,10 @@ export default function Home() {
                       const canGenerate = inputReady && !busy && !quotaExhausted;
                       const helper = !inputReady
                         ? genMode === "image"
-                          ? "Choose an image to continue. Only upload images you have the right to use."
+                          ? "Choose an image to continue. PNG, JPEG or WebP, up to 8 MB."
                           : "Write a short description to continue."
                         : genMode === "image"
-                          ? "Only upload images you have the right to use."
+                          ? "PNG, JPEG or WebP, up to 8 MB."
                           : "Text mode sends source text only. Switch to From image to use a photo.";
                       return (
                         <>

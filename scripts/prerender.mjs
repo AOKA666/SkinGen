@@ -37,7 +37,7 @@ const homeBody = `
       <div class="bench-header">
         <div class="bench-header-main">
           <h1><span class="h1-brand">SkinGen</span> — Minecraft AI <span class="h1-accent">skin generator</span> from image</h1>
-          <p class="subhead">Upload a photo or drawing you have the right to use, or switch to describe a character.</p>
+          <p class="subhead">Upload a photo or drawing, or switch to describe a character.</p>
         </div>
       </div>
       <nav class="workbench-steps workbench-steps-pills" role="tablist" aria-label="Generate or edit">
@@ -70,7 +70,7 @@ const homeBody = `
             <div class="gen-card-spacer" aria-hidden="true"></div>
             <div class="gen-card-footer">
               <button type="submit" class="btn btn-generate">Generate skin</button>
-              <p class="upload-hint">Choose an image to continue. Only upload images you have the right to use.</p>
+              <p class="upload-hint">Choose an image to continue. PNG, JPEG or WebP, up to 8 MB.</p>
             </div>
           </form>
         </div>
