@@ -2,68 +2,47 @@
  * Waffo HTTP webhook verification + order.completed → Emerald credit (idempotent).
  * Signature: X-Waffo-Signature = t=<ms>,v1=<base64 RSA-SHA256 of `${t}.${rawBody}`>
  * Docs: https://docs.waffo.ai/api-reference/webhooks.md
- * Nothing is credited without a signature verified against the bound
- * WAFFO_WEBHOOK_PUBLIC_KEY. While that key is not configured, order.completed
- * receipts are parked for manual review (migration 0008) instead of credited.
+ * Nothing is credited without the receipt verified by the official
+ * @waffo/pancake-ts SDK verifyWebhook(), which carries the built-in
+ * per-environment (test/prod) RSA public keys. Invalid or malformed
+ * signatures are always refused with 401; nothing is ever credited or
+ * recorded without a verified signature.
  */
 
+import { verifyWebhook } from "@waffo/pancake-ts";
 import type { Env } from "../types";
-import { normalizePem } from "../content-safety/waffo-prompt-sift";
-import { EMERALD_PACKS, parseEmeraldSku } from "./catalog";
 import { isPreview } from "../types";
-import { waffoEnvMode, waffoStoreId, waffoWebhookPublicKey } from "./config";
+import { EMERALD_PACKS, parseEmeraldSku } from "./catalog";
+import { waffoEnvMode, waffoStoreId, type WaffoEnvMode } from "./config";
 
-function base64ToBytes(b64: string): Uint8Array {
-  const bin = atob(b64.replace(/\s+/g, ""));
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
-function parseSignatureHeader(header: string): { t: string; v1: string } | null {
-  const parts: Record<string, string> = {};
-  for (const pair of header.split(",")) {
-    const [key, ...rest] = pair.split("=");
-    if (!key || rest.length === 0) continue;
-    parts[key.trim()] = rest.join("=").trim();
-  }
-  if (!parts.t || !parts.v1) return null;
-  return { t: parts.t, v1: parts.v1 };
-}
-
-async function importWebhookPublicKey(pem: string): Promise<CryptoKey> {
-  const normalized = normalizePem(pem);
-  const m = /-----BEGIN PUBLIC KEY-----([\s\S]+?)-----END PUBLIC KEY-----/.exec(normalized);
-  if (!m) throw new Error("invalid_webhook_public_key");
-  const der = base64ToBytes(m[1]);
-  return crypto.subtle.importKey(
-    "spki",
-    der.buffer.slice(der.byteOffset, der.byteOffset + der.byteLength) as ArrayBuffer,
-    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-    false,
-    ["verify"],
-  );
-}
-
+/**
+ * Full RSA-SHA256 receipt verification, delegated to the official
+ * @waffo/pancake-ts SDK verifyWebhook() and its built-in per-environment
+ * public keys. Any invalid signature, malformed signature header or SDK
+ * rejection resolves to false so the caller refuses with 401 — the SDK
+ * result is never trusted blindly and this helper never fails open.
+ */
 export async function verifyWaffoWebhookSignature(
   rawBody: string,
   signatureHeader: string,
-  publicKeyPem: string,
-  nowMs = Date.now(),
+  environment: WaffoEnvMode,
 ): Promise<boolean> {
-  const parsed = parseSignatureHeader(signatureHeader);
-  if (!parsed) return false;
-  const skew = Math.abs(nowMs - Number(parsed.t));
-  if (!Number.isFinite(Number(parsed.t)) || skew > 45 * 60 * 1000) return false;
-  const key = await importWebhookPublicKey(publicKeyPem);
-  const data = new TextEncoder().encode(`${parsed.t}.${rawBody}`);
-  const sig = base64ToBytes(parsed.v1);
-  return crypto.subtle.verify(
-    "RSASSA-PKCS1-v1_5",
-    key,
-    sig.buffer.slice(sig.byteOffset, sig.byteOffset + sig.byteLength) as ArrayBuffer,
-    data,
-  );
+  if (!signatureHeader || !signatureHeader.trim()) return false;
+  try {
+    // await works for sync and async SDK implementations alike.
+    const result: unknown = await verifyWebhook(rawBody, signatureHeader, environment);
+    if (typeof result === "boolean") return result;
+    if (result && typeof result === "object") {
+      const flags = result as { verified?: unknown; valid?: unknown; ok?: unknown; success?: unknown };
+      for (const flag of [flags.verified, flags.valid, flags.ok, flags.success]) {
+        if (typeof flag === "boolean") return flag;
+      }
+    }
+    // Unknown result shapes fail closed.
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 export type WebhookHandleResult = {
@@ -78,29 +57,22 @@ export async function handleWaffoWebhook(
   env: Env,
   rawBody: string,
   signatureHeader: string | null,
+  // Retained for call-site compatibility; signature freshness is enforced
+  // inside the SDK verifyWebhook() call.
   deps: { nowMs?: () => number } = {},
 ): Promise<WebhookHandleResult> {
   // Webhooks may arrive even while checkout UI is closed. Preview accepts only test-mode
-  // events; the production Worker accepts only prod-mode events.
-  if (!isWebhookEnvironmentAllowed(env)) {
+  // receipts; the production Worker accepts only prod-mode receipts.
+  const environment = webhookEnvironment(env);
+  if (!environment) {
     return { status: 403, body: "forbidden" };
   }
-  // Single declared read path for the receipt-verification key (worker/payments/config.ts).
-  const pem = waffoWebhookPublicKey(env);
-  if (!pem) {
-    // Fail closed: with no verification key bound nothing is ever credited
-    // automatically. order.completed receipts are parked for manual review
-    // (migration 0008 semantics) instead of being dropped or bare-credited.
-    return recordManualReviewWithoutKey(env, rawBody, "webhook_public_key_missing");
-  }
+  // Nothing is credited or recorded without a verified signature. Missing,
+  // malformed or invalid signature headers are always refused with 401; the
+  // full RSA check runs against the SDK built-in per-environment public key.
   if (!signatureHeader) return { status: 401, body: "unauthorized" };
-  let ok = false;
-  try {
-    ok = await verifyWaffoWebhookSignature(rawBody, signatureHeader, pem, (deps.nowMs ?? Date.now)());
-  } catch {
-    return { status: 401, body: "unauthorized" };
-  }
-  if (!ok) return { status: 401, body: "unauthorized" };
+  const verified = await verifyWaffoWebhookSignature(rawBody, signatureHeader, environment);
+  if (!verified) return { status: 401, body: "unauthorized" };
 
   let event: Record<string, unknown>;
   try {
@@ -113,9 +85,8 @@ export async function handleWaffoWebhook(
   const eventId = typeof event.eventId === "string" ? event.eventId : typeof event.id === "string" ? event.id : "";
   const mode = typeof event.mode === "string" ? event.mode : "";
   const storeId = typeof event.storeId === "string" ? event.storeId : "";
-  const expectedMode = waffoEnvMode(env);
   if (!eventType || !eventId) return { status: 400, body: "bad_request" };
-  if (expectedMode && mode && mode !== expectedMode) return { status: 403, body: "forbidden" };
+  if (mode && mode !== environment) return { status: 403, body: "forbidden" };
   const expectedStore = waffoStoreId(env);
   if (expectedStore && storeId && storeId !== expectedStore) return { status: 403, body: "forbidden" };
 
@@ -235,72 +206,17 @@ export async function handleWaffoWebhook(
 }
 
 /**
- * No verification key bound → nothing is credited automatically. Mirror the
- * verified path's routing (mode / store checks) and record order.completed
- * receipts into waffo_webhook_events with outcome='manual_review' (migration
- * 0008 columns outcome / review_reason / order_id), then acknowledge with 200
- * so Waffo stops retrying. An operator resolves these rows by hand after
- * binding WAFFO_WEBHOOK_PUBLIC_KEY and checking the order in the Waffo
- * dashboard. Deliveries that are not parseable JSON or carry no event id
- * cannot be reviewed and are refused; if the review row cannot be written we
- * return non-2xx so Waffo retries (the retry either records for review or,
- * once the key is bound, verifies and credits normally).
+ * Webhook receipt environment gate. Preview accepts only test-mode receipts;
+ * the production Worker must never accept test-mode receipts. Returns the
+ * accepted Waffo environment for verifyWebhook(), or null when the delivery
+ * must be refused with 403 before any verification.
  */
-async function recordManualReviewWithoutKey(
-  env: Env,
-  rawBody: string,
-  reason: string,
-): Promise<WebhookHandleResult> {
-  let event: Record<string, unknown>;
-  try {
-    event = JSON.parse(rawBody) as Record<string, unknown>;
-  } catch {
-    return { status: 400, body: "bad_request" };
-  }
-  const eventType = typeof event.eventType === "string" ? event.eventType : "";
-  const eventId = typeof event.eventId === "string" ? event.eventId : typeof event.id === "string" ? event.id : "";
-  const mode = typeof event.mode === "string" ? event.mode : "";
-  const storeId = typeof event.storeId === "string" ? event.storeId : "";
-  if (!eventType || !eventId) return { status: 400, body: "bad_request" };
-  const expectedMode = waffoEnvMode(env);
-  if (expectedMode && mode && mode !== expectedMode) return { status: 403, body: "forbidden" };
-  const expectedStore = waffoStoreId(env);
-  if (expectedStore && storeId && storeId !== expectedStore) return { status: 403, body: "forbidden" };
-  if (eventType !== "order.completed") {
-    // Only completed orders could require crediting; other event types are
-    // acknowledged without a review row, as on the verified path.
-    return { status: 200, body: "ok" };
-  }
-  const data = event.data && typeof event.data === "object" ? (event.data as Record<string, unknown>) : {};
-  const externalId =
-    typeof data.orderMerchantExternalId === "string"
-      ? data.orderMerchantExternalId
-      : data.orderMetadata && typeof data.orderMetadata === "object"
-        ? typeof (data.orderMetadata as Record<string, unknown>).skingen_order_id === "string"
-          ? String((data.orderMetadata as Record<string, unknown>).skingen_order_id)
-          : null
-        : null;
-  try {
-    await env.DB.prepare(
-      `INSERT OR IGNORE INTO waffo_webhook_events
-         (event_type, event_id, mode, payload_digest, processed_at, outcome, review_reason, order_id)
-       VALUES (?, ?, ?, NULL, ?, 'manual_review', ?, ?)`,
-    )
-      .bind(eventType, eventId, mode || null, new Date().toISOString(), reason, externalId)
-      .run();
-  } catch {
-    // Best-effort: never acknowledge a review row we failed to write.
-    return { status: 500, body: "manual_review_unrecorded" };
-  }
-  return { status: 200, body: "ok", manualReview: true };
-}
-
-function isWebhookEnvironmentAllowed(env: Env): boolean {
+function webhookEnvironment(env: Env): WaffoEnvMode | null {
   const mode = waffoEnvMode(env);
   if (isPreview(env)) {
     // Never accept prod-mode events on preview.
-    return mode === "test";
+    return mode === "test" ? "test" : null;
   }
   // The production Worker must never accept test-mode events.
-  return mode === "prod";
+  return mode === "prod" ? "prod" : null;
 }
