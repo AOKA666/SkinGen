@@ -14,7 +14,7 @@ import {
   type Phase,
 } from "../lib/workbench-store";
 import { formatElapsed, generatingCopyForElapsed } from "../lib/generating-progress";
-import { REMIX_LOOKS, STARTING_LOOKS, type PresetLook } from "../lib/presets";
+import { PRESETS, type PresetLook } from "../lib/presets";
 import { SkinCardPreview3D } from "../components/SkinCardPreview3D";
 import type { Job } from "@contracts/types";
 import { HomeLower } from "./HomeLower";
@@ -702,29 +702,16 @@ export default function Home() {
             </div>
             </div>
             <section className="home-looks" aria-label="Example skins you can load straight into the workbench">
-              <div className="home-looks-grid">
-                <div className="looks-group" id="starting-looks">
-                  <h2 className="looks-title">Starting looks</h2>
-                  <p className="looks-lead">
-                    Click a look to load it straight into the workbench — loading never uses a generation and never
-                    needs an account.
-                  </p>
-                  <div className="remix-grid looks-compact">
-                    {STARTING_LOOKS.map((look) => (
-                      <LookCard key={look.id} look={look} cta="Load this look" onRemix={onRemix} />
-                    ))}
-                  </div>
-                </div>
-                <div className="looks-group" id="remix">
-                  <h2 className="looks-title">Remix a look</h2>
-                  <p className="looks-lead">
-                    Four more workshop looks that load the same way — one click puts the skin into the editor above.
-                  </p>
-                  <div className="remix-grid looks-compact">
-                    {REMIX_LOOKS.map((look) => (
-                      <LookCard key={look.id} look={look} cta="Remix this look" onRemix={onRemix} />
-                    ))}
-                  </div>
+              <div className="looks-group" id="remix">
+                <h2 className="looks-title">Remix a look</h2>
+                <p className="looks-lead">
+                  Click a look to load it straight into the workbench — one click puts the skin into the editor
+                  above, never uses a generation, and never needs an account.
+                </p>
+                <div className="remix-grid looks-compact">
+                  {PRESETS.map((look) => (
+                    <LookCard key={look.id} look={look} cta="Remix this look" onRemix={onRemix} />
+                  ))}
                 </div>
               </div>
             </section>
