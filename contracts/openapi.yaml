@@ -83,11 +83,18 @@ paths:
         (grantedGem on the JSON auth response) tops the wallet up once per user.
         Returns quota_exceeded rather than 401 when the guest is over quota.
         Guest (signed-out) free generation is additionally counted per guest
-        cookie subject (never per IP, no fingerprinting): each guest succeeds
-        at most FREE_GEN_SUCCESS_LIMIT (default 3) times per calendar month;
-        the next success attempt returns 429 guest_quota_exceeded with
-        error.details.login_url and pricing_url so the UI can show the Google
-        sign-in and gem top-up entries. Editing, 3D preview, importing, and
+        cookie subject: each guest succeeds at most FREE_GEN_SUCCESS_LIMIT
+        (default 3) times per calendar month; the next success attempt returns
+        429 guest_quota_exceeded with error.details.login_url and pricing_url
+        so the UI can show the Google sign-in and gem top-up entries. A second
+        salted IP-hash layer (guest_ip_quota; only sha256 of salt + IP is
+        stored, no plaintext IP) applies the same monthly success limit per
+        network for guests, so clearing browser storage or switching browsers
+        cannot reset it: exceeding it returns 429 guest_ip_quota_exceeded with
+        login_url and pricing_url pointing to the free sign-in gem and gem
+        purchase. Signed-in users bypass the IP layer. Failures, cancellations,
+        and content safety blocks never consume either quota. Editing,
+        3D preview, importing, and
         downloads never require login and are never gated by this quota.
         Daily AI cost guardrail (guests only): every guest AI generation
         attempt — success, failure, or retry — accumulates cost. Reaching
@@ -191,7 +198,7 @@ paths:
             application/json:
               schema: { $ref: "./schema/error.json" }
         "429":
-          description: quota_exceeded, guest_quota_exceeded, guest_paused, or rate_limited (not a login wall)
+          description: quota_exceeded, guest_quota_exceeded, guest_ip_quota_exceeded, guest_paused, or rate_limited (not a login wall)
           content:
             application/json:
               schema: { $ref: "./schema/error.json" }
