@@ -7,21 +7,18 @@ import { clearGlobalError, runGlobalRetry, useWorkbench } from "../lib/workbench
  * same fixed, unmissable banner: large red text + one-click Retry that
  * re-runs the failed action. Dismiss clears it without retrying.
  *
- * Also renders the backend copyright soft_notice as an ordinary grey light
- * hint: never fixed, never floating, never blocking the generate flow.
+ * The backend copyright soft_notice renders through the same prominent fixed
+ * banner (never grey small text). It stays non-blocking: dismissing it does
+ * not touch the running generation, and Retry simply dismisses the notice.
  */
 export default function ErrorBanner() {
   const { globalError, softNotice } = useWorkbench();
+  const notice = globalError ?? (softNotice ? { message: softNotice.message, retry: () => clearGlobalError() } : null);
   return (
     <>
-      {softNotice ? (
-        <p className="soft-notice" role="status">
-          {softNotice.message}
-        </p>
-      ) : null}
-      {globalError ? (
-        <div className="global-error-banner" role="alert">
-          <p className="global-error-text">{globalError.message}</p>
+      {notice ? (
+        <div className="global-error-banner" role={globalError ? "alert" : "status"}>
+          <p className="global-error-text">{notice.message}</p>
           <div className="btn-row">
             <button type="button" className="btn btn-primary" onClick={runGlobalRetry}>
               Retry

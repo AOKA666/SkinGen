@@ -16,6 +16,7 @@ import {
   SERVICE_INTERRUPTED_MESSAGE,
   apiErrorMessage,
   generateSkin,
+  getGemBalance,
   getJob,
   getSession,
   insufficientGemsInfo,
@@ -56,6 +57,8 @@ export type WorkbenchState = {
   softNotice: SoftNotice | null;
   /** Shared醒目 error banner state: every failure path reports here. */
   globalError: { message: string; retry?: () => void } | null;
+  /** Persistent remaining-generation count shown beside the generate button. */
+  remaining: RemainingGenerations | null;
 };
 
 export type GenerateRequest = {
@@ -71,6 +74,52 @@ export type GenerateRequest = {
 export type WorkbenchGate =
   | { kind: "signin"; signInHref: string }
   | { kind: "gems"; balance: number; cost: number; pricingHref: string };
+
+/**
+ * Persistent remaining-generations readout shown beside the generate button:
+ * emerald gem balance for signed-in users, free monthly quota for guests.
+ * unlimited=true (allowlisted preview subjects) never exhausts.
+ */
+export type RemainingGenerations =
+  | { kind: "gems"; value: number; unlimited: boolean; pricingHref: string }
+  | { kind: "guest"; value: number; unlimited: boolean; pricingHref: string };
+
+/** Derive the counter from a session: emeralds for users, gen_remaining for guests. */
+export function remainingFromSession(session: SessionResponse | null): RemainingGenerations | null {
+  if (!session) return null;
+  const entitlement = session.entitlement;
+  const unlimited = Boolean(entitlement.gen_unlimited);
+  if (session.subject.subject_type === "user") {
+    const gems = getGemBalance(session);
+    return {
+      kind: "gems",
+      value: typeof gems === "number" ? gems : 0,
+      unlimited,
+      pricingHref: "/pricing",
+    };
+  }
+  return {
+    kind: "guest",
+    value: unlimited ? Number.MAX_SAFE_INTEGER : Math.max(0, entitlement.gen_remaining),
+    unlimited,
+    pricingHref: "/pricing",
+  };
+}
+
+/** Human label for the counter chip: emeralds or free generations left. */
+export function remainingLabel(remaining: RemainingGenerations | null): string {
+  if (!remaining) return "";
+  if (remaining.unlimited) return "Unlimited generations";
+  if (remaining.kind === "gems") {
+    return `💎 ${remaining.value} Emerald${remaining.value === 1 ? "" : "s"} left`;
+  }
+  return `${remaining.value} free generation${remaining.value === 1 ? "" : "s"} left`;
+}
+
+/** True when the count hit zero: the generate button must be gated before any click. */
+export function isRemainingEmpty(remaining: RemainingGenerations | null): boolean {
+  return Boolean(remaining && !remaining.unlimited && remaining.value <= 0);
+}
 
 /** Error codes meaning the guest daily AI budget guard paused guest generation. */
 const GUEST_BUDGET_PAUSE_CODES = new Set(["ai_budget_paused", "budget_paused", "guest_generation_paused"]);
@@ -136,6 +185,7 @@ const initialState: WorkbenchState = {
   inFlight: null,
   softNotice: null,
   globalError: null,
+  remaining: null,
 };
 
 let state: WorkbenchState = { ...initialState };
@@ -363,13 +413,14 @@ function sleep(ms: number): Promise<void> {
 
 /** Apply a session without clobbering an in-flight generate or a visible result. */
 export function applySession(session: SessionResponse): void {
+  const remaining = remainingFromSession(session);
   const exhausted = !session.entitlement.gen_unlimited && session.entitlement.gen_remaining <= 0;
   const phase = state.phase;
   if (exhausted && (phase === "empty" || phase === "quota")) {
-    patchWorkbench({ session, phase: "quota" });
+    patchWorkbench({ session, phase: "quota", remaining });
     return;
   }
-  patchWorkbench({ session });
+  patchWorkbench({ session, remaining });
 }
 
 function applyTerminalJob(job: Job, entitlement?: Entitlement, backend?: SessionResponse["backend"]): void {
@@ -378,6 +429,8 @@ function applyTerminalJob(job: Job, entitlement?: Entitlement, backend?: Session
     entitlement && state.session
       ? { ...state.session, entitlement, backend: backend ?? state.session.backend }
       : state.session;
+  // Refresh the counter immediately on every job terminal state (success or failure).
+  const remaining = remainingFromSession(session);
   if (job.job_status === "failed" || job.job_status === "canceled") {
     patchWorkbench({
     session,
@@ -387,6 +440,7 @@ function applyTerminalJob(job: Job, entitlement?: Entitlement, backend?: Session
     gate: null,
     startedAt: null,
     inFlight: null,
+    remaining,
   });
     return;
   }
@@ -407,6 +461,7 @@ function applyTerminalJob(job: Job, entitlement?: Entitlement, backend?: Session
     gate: null,
     startedAt: null,
     inFlight: null,
+    remaining,
   });
     return;
   }
@@ -418,6 +473,7 @@ function applyTerminalJob(job: Job, entitlement?: Entitlement, backend?: Session
     gate: null,
     startedAt: null,
     inFlight: null,
+    remaining,
   });
 }
 
@@ -603,8 +659,10 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
       });
       if (id !== runId) return;
       if (res.entitlement && state.session) {
+        const updated = { ...state.session, entitlement: res.entitlement, backend: res.backend };
         patchWorkbench({
-          session: { ...state.session, entitlement: res.entitlement, backend: res.backend },
+          session: updated,
+          remaining: remainingFromSession(updated),
         });
       }
       // Copyright notices never block: keep them as a grey light hint only,
@@ -629,7 +687,15 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
       if (id !== runId) return;
       if (isQuota(err)) {
         clearCurrentGenerateJobId();
-        patchWorkbench({ phase: "quota", startedAt: null, inFlight: null });
+        const guestOut = state.session?.subject.subject_type === "guest";
+        patchWorkbench({
+          phase: "quota",
+          startedAt: null,
+          inFlight: null,
+          remaining: guestOut
+            ? { kind: "guest", value: 0, unlimited: false, pricingHref: "/pricing" }
+            : remainingFromSession(state.session),
+        });
         return;
       }
       if (err instanceof ApiError && GUEST_BUDGET_PAUSE_CODES.has(err.code)) {
@@ -653,6 +719,7 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
           errorText: apiErrorMessage(err.code, err.message),
           phase: "gems-required",
           gate: { kind: "gems", balance: info.balance, cost: info.cost, pricingHref: "/pricing" },
+          remaining: { kind: "gems", value: info.balance, unlimited: false, pricingHref: "/pricing" },
           startedAt: null,
           inFlight: null,
         });
