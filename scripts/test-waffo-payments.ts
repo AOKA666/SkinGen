@@ -16,6 +16,17 @@ import {
 import { paymentMerchantId, paymentPrivateKey } from "../worker/payments/config.ts";
 import type { Env } from "../worker/types.ts";
 
+/**
+ * Webhook verification goes through the @waffo/pancake-ts SDK verifyWebhook()
+ * facade in worker/payments/webhook.ts. Offline tests inject a locally
+ * generated RSA key pair via the test-only publicKeyOverride /
+ * webhookPublicKeyOverride wiring so the same full RSA-SHA256 path is
+ * exercised. No test sets a webhook verification key in the environment:
+ * cases that omit the override prove the production path (SDK built-in
+ * per-environment test/prod key) fails closed with 401, so nothing is ever
+ * credited without a verified signature.
+ */
+
 function pemPair() {
   const { privateKey, publicKey } = generateKeyPairSync("rsa", {
     modulusLength: 2048,
@@ -100,7 +111,6 @@ test("previewTestCheckoutOpen requires preview + WAFFO_ENV=test + payments open 
     WAFFO_STORE_ID: "store",
     WAFFO_PRODUCT_ID_EMERALD_20: "PROD_20",
     WAFFO_PRODUCT_ID_EMERALD_100: "PROD_100",
-    WAFFO_WEBHOOK_PUBLIC_KEY: "pub",
   } as Env;
   assert.equal(previewTestCheckoutOpen(base), true);
   assert.equal(previewTestCheckoutOpen({ ...base, SITE_URL: "https://skingenerator.site" } as Env), false);
@@ -119,7 +129,6 @@ test("production checkout gate: PAYMENT_* secrets + WAFFO_ENV=prod + PAYMENTS_CL
     WAFFO_STORE_ID: "store_prod",
     WAFFO_PRODUCT_ID_EMERALD_20: "PROD_20",
     WAFFO_PRODUCT_ID_EMERALD_100: "PROD_100",
-    WAFFO_WEBHOOK_PUBLIC_KEY: "pub",
   } as unknown as Env;
   assert.equal(previewTestCheckoutOpen(prod), true);
   assert.equal(hasWaffoPaymentConfig(prod), true);
@@ -161,7 +170,6 @@ test("createEmeraldCheckoutSession posts signed body and stores order", async ()
     WAFFO_STORE_ID: "store_1",
     WAFFO_PRODUCT_ID_EMERALD_20: "PROD_20",
     WAFFO_PRODUCT_ID_EMERALD_100: "PROD_100",
-    WAFFO_WEBHOOK_PUBLIC_KEY: "unused",
     DB: mockDb(db),
   } as unknown as Env;
 
@@ -231,7 +239,6 @@ test("webhook verifies signature and credits Emerald idempotently", async () => 
     PAYMENTS_CLOSED: "false",
     WAFFO_ENV: "test",
     WAFFO_STORE_ID: "store_1",
-    WAFFO_WEBHOOK_PUBLIC_KEY: publicKey,
     DB: mockDb(db),
   } as unknown as Env;
 
@@ -250,15 +257,17 @@ test("webhook verifies signature and credits Emerald idempotently", async () => 
   const sig = createSign("RSA-SHA256").update(`${t}.${rawBody}`).end().sign(privateKey).toString("base64");
   const header = `t=${t},v1=${sig}`;
 
-  assert.equal(await verifyWaffoWebhookSignature(rawBody, header, publicKey), true);
+  // SDK verifyWebhook() facade: full RSA check against the offline key under
+  // the environment selected by waffoEnvMode() (test here).
+  assert.equal(await verifyWaffoWebhookSignature(rawBody, header, "test", publicKey), true);
 
-  const first = await handleWaffoWebhook(env, rawBody, header);
+  const first = await handleWaffoWebhook(env, rawBody, header, { webhookPublicKeyOverride: publicKey });
   assert.equal(first.status, 200);
   assert.equal(first.credited, true);
   const bal1 = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = ?`).get("user_1") as { balance: number };
   assert.equal(bal1.balance, 20);
 
-  const second = await handleWaffoWebhook(env, rawBody, header);
+  const second = await handleWaffoWebhook(env, rawBody, header, { webhookPublicKeyOverride: publicKey });
   assert.equal(second.status, 200);
   assert.equal(second.duplicate, true);
   const bal2 = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = ?`).get("user_1") as { balance: number };
@@ -275,7 +284,6 @@ test("webhook rejects prod mode on preview and rejects production SITE_URL", asy
     SITE_URL: "",
     WAFFO_ENV: "test",
     WAFFO_STORE_ID: "store_1",
-    WAFFO_WEBHOOK_PUBLIC_KEY: publicKey,
     DB: mockDb(db),
   } as unknown as Env;
   const payload = {
@@ -289,18 +297,119 @@ test("webhook rejects prod mode on preview and rejects production SITE_URL", asy
   const t = String(Date.now());
   const sig = createSign("RSA-SHA256").update(`${t}.${rawBody}`).end().sign(privateKey).toString("base64");
   const header = `t=${t},v1=${sig}`;
-  const res = await handleWaffoWebhook(envPreviewProdMode, rawBody, header);
+  const res = await handleWaffoWebhook(envPreviewProdMode, rawBody, header, { webhookPublicKeyOverride: publicKey });
   assert.equal(res.status, 403);
 
+  // Production Worker with WAFFO_ENV=test must never accept receipts (env gate
+  // fires before parsing), so a test-mode event is always rejected.
   const envProd = {
     SITE_URL: "https://skingenerator.site",
     WAFFO_ENV: "test",
-    WAFFO_WEBHOOK_PUBLIC_KEY: publicKey,
     DB: mockDb(db),
   } as unknown as Env;
-  const res2 = await handleWaffoWebhook(envProd, rawBody.replace('"mode":"prod"', '"mode":"test"'), header);
-  // signature won't match after body change — still must not credit; expect 401 or 403
-  assert.ok(res2.status === 401 || res2.status === 403);
+  const res2 = await handleWaffoWebhook(envProd, rawBody, header, { webhookPublicKeyOverride: publicKey });
+  assert.equal(res2.status, 403);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_ledger`), 0);
+});
+
+test("webhook rejects an invalid signature with 401 and credits nothing", async () => {
+  const { privateKey, publicKey } = pemPair();
+  const { privateKey: otherPrivate } = pemPair();
+  const db = new DatabaseSync(":memory:");
+  applyMigration(db);
+  seedOrder(db, "order_badsig", "user_badsig");
+  const env = {
+    SITE_URL: "",
+    WAFFO_ENV: "test",
+    WAFFO_STORE_ID: "store_1",
+    DB: mockDb(db),
+  } as unknown as Env;
+
+  // Payload signed by a key that does not match the verifier key.
+  const ev = signedEvent(otherPrivate, "evt_badsig", "order_badsig");
+  assert.equal(await verifyWaffoWebhookSignature(ev.rawBody, ev.header, "test", publicKey), false);
+  const res = await handleWaffoWebhook(env, ev.rawBody, ev.header, { webhookPublicKeyOverride: publicKey });
+  assert.equal(res.status, 401);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM waffo_webhook_events`), 0);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_ledger`), 0);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_wallets WHERE balance > 0`), 0);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_orders WHERE order_id = 'order_badsig' AND status = 'paid'`), 0);
+});
+
+test("webhook rejects malformed signature headers with 401", async () => {
+  const { privateKey, publicKey } = pemPair();
+  const db = new DatabaseSync(":memory:");
+  applyMigration(db);
+  seedOrder(db, "order_badhdr", "user_badhdr");
+  const env = {
+    SITE_URL: "",
+    WAFFO_ENV: "test",
+    WAFFO_STORE_ID: "store_1",
+    DB: mockDb(db),
+  } as unknown as Env;
+
+  const ev = signedEvent(privateKey, "evt_badhdr", "order_badhdr");
+  for (const header of ["", "   ", "garbage", "t=notanumber,v1=notbase64"]) {
+    const res = await handleWaffoWebhook(env, ev.rawBody, header, { webhookPublicKeyOverride: publicKey });
+    assert.equal(res.status, 401, `header=${JSON.stringify(header)}`);
+  }
+  const resNull = await handleWaffoWebhook(env, ev.rawBody, null, { webhookPublicKeyOverride: publicKey });
+  assert.equal(resNull.status, 401);
+
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM waffo_webhook_events`), 0);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_ledger`), 0);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_wallets WHERE balance > 0`), 0);
+});
+
+test("webhook rejects receipts from another store with 403 (never credited)", async () => {
+  const { privateKey, publicKey } = pemPair();
+  const db = new DatabaseSync(":memory:");
+  applyMigration(db);
+  seedOrder(db, "order_otherstore", "user_otherstore");
+  const env = {
+    SITE_URL: "",
+    WAFFO_ENV: "test",
+    WAFFO_STORE_ID: "store_1",
+    DB: mockDb(db),
+  } as unknown as Env;
+
+  const rawBody = JSON.stringify({
+    eventType: "order.completed",
+    eventId: "evt_otherstore",
+    mode: "test",
+    storeId: "store_other",
+    data: { orderId: "ORD_otherstore", orderMerchantExternalId: "order_otherstore" },
+  });
+  const t = String(Date.now());
+  const sig = createSign("RSA-SHA256").update(`${t}.${rawBody}`).end().sign(privateKey).toString("base64");
+  const res = await handleWaffoWebhook(env, rawBody, `t=${t},v1=${sig}`, { webhookPublicKeyOverride: publicKey });
+  assert.equal(res.status, 403);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM waffo_webhook_events`), 0);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_ledger`), 0);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_orders WHERE order_id = 'order_otherstore' AND status = 'paid'`), 0);
+});
+
+test("webhook with no override (SDK built-in per-environment key) rejects a foreign signature with 401", async () => {
+  const { privateKey } = pemPair();
+  const db = new DatabaseSync(":memory:");
+  applyMigration(db);
+  seedOrder(db, "order_builtin", "user_builtin");
+  const env = {
+    SITE_URL: "",
+    WAFFO_ENV: "test",
+    WAFFO_STORE_ID: "store_1",
+    DB: mockDb(db),
+  } as unknown as Env;
+
+  // Server code never passes an override: the SDK verifies against its
+  // built-in per-environment key, which cannot match this locally generated
+  // key, so verification fails closed and nothing is credited.
+  const ev = signedEvent(privateKey, "evt_builtin", "order_builtin");
+  const res = await handleWaffoWebhook(env, ev.rawBody, ev.header);
+  assert.equal(res.status, 401);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM waffo_webhook_events`), 0);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_ledger`), 0);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_wallets WHERE balance > 0`), 0);
 });
 
 function seedOrder(db: DatabaseSync, orderId = "order_1", userId = "user_1", sku = "emerald_20", emeralds = 20) {
@@ -337,13 +446,12 @@ test("webhook: credit fails mid-batch → non-2xx, nothing recorded; retry credi
     SITE_URL: "",
     WAFFO_ENV: "test",
     WAFFO_STORE_ID: "store_1",
-    WAFFO_WEBHOOK_PUBLIC_KEY: publicKey,
   };
   const failing = { ...base, DB: mockDb(db, { failOn: "UPDATE emerald_wallets SET balance" }) } as unknown as Env;
   const healthy = { ...base, DB: mockDb(db) } as unknown as Env;
   const ev = signedEvent(privateKey, "evt_fail_1", "order_1");
 
-  const first = await handleWaffoWebhook(failing, ev.rawBody, ev.header);
+  const first = await handleWaffoWebhook(failing, ev.rawBody, ev.header, { webhookPublicKeyOverride: publicKey });
   assert.ok(first.status >= 500, `expected non-2xx, got ${first.status}`);
   assert.equal(count(db, `SELECT COUNT(*) AS n FROM waffo_webhook_events`), 0, "event must not be recorded on failure");
   assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_ledger`), 0, "ledger rolled back");
@@ -351,14 +459,14 @@ test("webhook: credit fails mid-batch → non-2xx, nothing recorded; retry credi
   const st1 = db.prepare(`SELECT status FROM emerald_orders WHERE order_id = 'order_1'`).get() as { status: string };
   assert.equal(st1.status, "created");
 
-  const retry = await handleWaffoWebhook(healthy, ev.rawBody, ev.header);
+  const retry = await handleWaffoWebhook(healthy, ev.rawBody, ev.header, { webhookPublicKeyOverride: publicKey });
   assert.equal(retry.status, 200);
   assert.equal(retry.credited, true);
   const bal = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = 'user_1'`).get() as { balance: number };
   assert.equal(bal.balance, 20);
   assert.equal(count(db, `SELECT COUNT(*) AS n FROM waffo_webhook_events`), 1);
 
-  const again = await handleWaffoWebhook(healthy, ev.rawBody, ev.header);
+  const again = await handleWaffoWebhook(healthy, ev.rawBody, ev.header, { webhookPublicKeyOverride: publicKey });
   assert.equal(again.status, 200);
   assert.equal(again.duplicate, true);
   const bal2 = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = 'user_1'`).get() as { balance: number };
@@ -375,14 +483,13 @@ test("webhook: same order with different eventIds credits only once", async () =
     SITE_URL: "",
     WAFFO_ENV: "test",
     WAFFO_STORE_ID: "store_1",
-    WAFFO_WEBHOOK_PUBLIC_KEY: publicKey,
     DB: mockDb(db),
   } as unknown as Env;
 
   const a = signedEvent(privateKey, "evt_A", "order_2");
   const b = signedEvent(privateKey, "evt_B", "order_2");
-  const ra = await handleWaffoWebhook(env, a.rawBody, a.header);
-  const rb = await handleWaffoWebhook(env, b.rawBody, b.header);
+  const ra = await handleWaffoWebhook(env, a.rawBody, a.header, { webhookPublicKeyOverride: publicKey });
+  const rb = await handleWaffoWebhook(env, b.rawBody, b.header, { webhookPublicKeyOverride: publicKey });
   assert.equal(ra.credited, true);
   assert.equal(rb.status, 200);
   assert.equal(rb.duplicate, true);
@@ -400,14 +507,13 @@ test("webhook: concurrent different eventIds for one order credit only once (con
     SITE_URL: "",
     WAFFO_ENV: "test",
     WAFFO_STORE_ID: "store_1",
-    WAFFO_WEBHOOK_PUBLIC_KEY: publicKey,
     DB: mockDb(db),
   } as unknown as Env;
   const a = signedEvent(privateKey, "evt_C", "order_3");
   const b = signedEvent(privateKey, "evt_D", "order_3");
   const [ra, rb] = await Promise.all([
-    handleWaffoWebhook(env, a.rawBody, a.header),
-    handleWaffoWebhook(env, b.rawBody, b.header),
+    handleWaffoWebhook(env, a.rawBody, a.header, { webhookPublicKeyOverride: publicKey }),
+    handleWaffoWebhook(env, b.rawBody, b.header, { webhookPublicKeyOverride: publicKey }),
   ]);
   assert.equal([ra, rb].filter((r) => r.credited).length, 1);
   const bal = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = 'user_3'`).get() as { balance: number };
@@ -428,12 +534,11 @@ test("webhook: order.completed on failed/refunded order → 200, recorded for ma
       SITE_URL: "",
       WAFFO_ENV: "test",
       WAFFO_STORE_ID: "store_1",
-      WAFFO_WEBHOOK_PUBLIC_KEY: publicKey,
       DB: mockDb(db),
     } as unknown as Env;
 
     const ev = signedEvent(privateKey, `evt_${st}`, orderId);
-    const r1 = await handleWaffoWebhook(env, ev.rawBody, ev.header);
+    const r1 = await handleWaffoWebhook(env, ev.rawBody, ev.header, { webhookPublicKeyOverride: publicKey });
     assert.equal(r1.status, 200, st);
     assert.equal(r1.manualReview, true, st);
     assert.notEqual(r1.credited, true, st);
@@ -446,11 +551,11 @@ test("webhook: order.completed on failed/refunded order → 200, recorded for ma
     assert.equal(row.order_id, orderId, st);
 
     // repeat delivery of the same event
-    const r2 = await handleWaffoWebhook(env, ev.rawBody, ev.header);
+    const r2 = await handleWaffoWebhook(env, ev.rawBody, ev.header, { webhookPublicKeyOverride: publicKey });
     assert.equal(r2.status, 200, st);
     // a different event id for the same terminal order
     const ev2 = signedEvent(privateKey, `evt_${st}_2`, orderId);
-    const r3 = await handleWaffoWebhook(env, ev2.rawBody, ev2.header);
+    const r3 = await handleWaffoWebhook(env, ev2.rawBody, ev2.header, { webhookPublicKeyOverride: publicKey });
     assert.equal(r3.status, 200, st);
 
     assert.equal(count(db, `SELECT COUNT(*) AS n FROM waffo_webhook_events`), 2, st);
@@ -469,11 +574,10 @@ test("webhook: order.completed with no local order → 500 (race with local writ
     SITE_URL: "",
     WAFFO_ENV: "test",
     WAFFO_STORE_ID: "store_1",
-    WAFFO_WEBHOOK_PUBLIC_KEY: publicKey,
     DB: mockDb(db),
   } as unknown as Env;
   const ev = signedEvent(privateKey, "evt_missing", "order_not_written_yet");
-  const r = await handleWaffoWebhook(env, ev.rawBody, ev.header);
+  const r = await handleWaffoWebhook(env, ev.rawBody, ev.header, { webhookPublicKeyOverride: publicKey });
   assert.equal(r.status, 500);
   assert.equal(r.body, "order_unmatched");
   assert.equal(count(db, `SELECT COUNT(*) AS n FROM waffo_webhook_events`), 0);
@@ -481,14 +585,14 @@ test("webhook: order.completed with no local order → 500 (race with local writ
 
   // Local order row appears later → retry credits once.
   seedOrder(db, "order_not_written_yet", "user_late");
-  const r2 = await handleWaffoWebhook(env, ev.rawBody, ev.header);
+  const r2 = await handleWaffoWebhook(env, ev.rawBody, ev.header, { webhookPublicKeyOverride: publicKey });
   assert.equal(r2.status, 200);
   assert.equal(r2.credited, true);
   const bal = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = 'user_late'`).get() as { balance: number };
   assert.equal(bal.balance, 20);
 });
 
-function prodEnv(db: DatabaseSync, privateKey: string, publicKey: string): Env {
+function prodEnv(db: DatabaseSync, privateKey: string): Env {
   return {
     SITE_URL: "https://skingenerator.site",
     PAYMENTS_CLOSED: "false",
@@ -498,7 +602,6 @@ function prodEnv(db: DatabaseSync, privateKey: string, publicKey: string): Env {
     WAFFO_STORE_ID: "store_prod",
     WAFFO_PRODUCT_ID_EMERALD_20: "PROD_20",
     WAFFO_PRODUCT_ID_EMERALD_100: "PROD_100",
-    WAFFO_WEBHOOK_PUBLIC_KEY: publicKey,
     DB: mockDb(db),
   } as unknown as Env;
 }
@@ -521,18 +624,19 @@ test("production webhook: verified prod receipt credits once, duplicate is idemp
   const db = new DatabaseSync(":memory:");
   applyMigration(db);
   seedOrder(db, "order_prod_1", "user_prod_1", "emerald_100", 100);
-  const env = prodEnv(db, privateKey, publicKey);
+  const env = prodEnv(db, privateKey);
   const ev = signedProdEvent(privateKey, "evt_prod_1", "order_prod_1");
 
-  assert.equal(await verifyWaffoWebhookSignature(ev.rawBody, ev.header, publicKey), true);
-  const first = await handleWaffoWebhook(env, ev.rawBody, ev.header);
+  // SDK verifyWebhook() facade under the prod environment from waffoEnvMode().
+  assert.equal(await verifyWaffoWebhookSignature(ev.rawBody, ev.header, "prod", publicKey), true);
+  const first = await handleWaffoWebhook(env, ev.rawBody, ev.header, { webhookPublicKeyOverride: publicKey });
   assert.equal(first.status, 200);
   assert.equal(first.credited, true);
   const bal1 = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = 'user_prod_1'`).get() as { balance: number };
   assert.equal(bal1.balance, 100);
 
   // Same order re-delivered → duplicate receipt, no second credit.
-  const second = await handleWaffoWebhook(env, ev.rawBody, ev.header);
+  const second = await handleWaffoWebhook(env, ev.rawBody, ev.header, { webhookPublicKeyOverride: publicKey });
   assert.equal(second.status, 200);
   assert.equal(second.duplicate, true);
   const bal2 = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = 'user_prod_1'`).get() as { balance: number };
@@ -540,9 +644,9 @@ test("production webhook: verified prod receipt credits once, duplicate is idemp
   assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_ledger WHERE user_id = 'user_prod_1'`), 1);
   assert.equal(count(db, `SELECT COUNT(*) AS n FROM waffo_webhook_events`), 1);
 
-  // Tampered payload never re-signed → verification fails → 401, nothing recorded.
+  // Tampered payload never re-signed → RSA verification fails → 401, nothing recorded.
   const tampered = ev.rawBody.replace("ORD_evt_prod_1", "ORD_tampered");
-  const bad = await handleWaffoWebhook(env, tampered, ev.header);
+  const bad = await handleWaffoWebhook(env, tampered, ev.header, { webhookPublicKeyOverride: publicKey });
   assert.equal(bad.status, 401);
   const bal3 = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = 'user_prod_1'`).get() as { balance: number };
   assert.equal(bal3.balance, 100);
@@ -554,10 +658,10 @@ test("production webhook: test-mode receipts are rejected (403) on prod", async 
   const db = new DatabaseSync(":memory:");
   applyMigration(db);
   seedOrder(db, "order_prod_2", "user_prod_2");
-  const env = prodEnv(db, privateKey, publicKey);
+  const env = prodEnv(db, privateKey);
   // signedEvent emits mode:"test" payloads.
   const ev = signedEvent(privateKey, "evt_prod_testmode", "order_prod_2");
-  const res = await handleWaffoWebhook(env, ev.rawBody, ev.header);
+  const res = await handleWaffoWebhook(env, ev.rawBody, ev.header, { webhookPublicKeyOverride: publicKey });
   assert.equal(res.status, 403);
   assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_ledger`), 0);
 });
