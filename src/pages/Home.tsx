@@ -388,35 +388,35 @@ export default function Home() {
                   Upload a photo or drawing you have the right to use, or switch to describe a character.
                 </p>
               </div>
-              <nav className="workbench-steps workbench-steps-pills" role="tablist" aria-label="Generate or edit">
-                <button
-                  type="button"
-                  role="tab"
-                  className={`workbench-step${leftStep === "generate" ? " is-on" : ""}`}
-                  aria-selected={leftStep === "generate"}
-                  onClick={() => setLeftStep("generate")}
-                >
-                  <span className="workbench-step-num" aria-hidden="true">1</span>
-                  Generate
-                </button>
-                <span className="workbench-step-rule" aria-hidden="true" />
-                <button
-                  type="button"
-                  role="tab"
-                  className={`workbench-step${leftStep === "edit" ? " is-on" : ""}`}
-                  aria-selected={leftStep === "edit"}
-                  disabled={!hasSkin}
-                  aria-disabled={!hasSkin}
-                  title={hasSkin ? "Edit this skin" : "Generate or import a skin first"}
-                  onClick={() => {
-                    if (hasSkin) setLeftStep("edit");
-                  }}
-                >
-                  <span className="workbench-step-num" aria-hidden="true">2</span>
-                  Edit skin
-                </button>
-              </nav>
             </div>
+            <nav className="workbench-steps workbench-steps-pills" role="tablist" aria-label="Generate or edit">
+              <button
+                type="button"
+                role="tab"
+                className={`workbench-step${leftStep === "generate" ? " is-on" : ""}`}
+                aria-selected={leftStep === "generate"}
+                onClick={() => setLeftStep("generate")}
+              >
+                <span className="workbench-step-num" aria-hidden="true">1</span>
+                Generate
+              </button>
+              <span className="workbench-step-rule" aria-hidden="true" />
+              <button
+                type="button"
+                role="tab"
+                className={`workbench-step${leftStep === "edit" ? " is-on" : ""}`}
+                aria-selected={leftStep === "edit"}
+                disabled={!hasSkin}
+                aria-disabled={!hasSkin}
+                title={hasSkin ? "Edit this skin" : "Generate or import a skin first"}
+                onClick={() => {
+                  if (hasSkin) setLeftStep("edit");
+                }}
+              >
+                <span className="workbench-step-num" aria-hidden="true">2</span>
+                Edit skin
+              </button>
+            </nav>
             <div className="bench-columns">
             <div className="bench-left">
               {leftStep === "generate" ? (
