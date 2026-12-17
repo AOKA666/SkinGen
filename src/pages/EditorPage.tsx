@@ -4,13 +4,8 @@ import { InnerChrome } from "../components/Layout";
 import { PixelEditor, exportEditorPng, importEditorPng } from "../components/PixelEditor";
 import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
 import { ApiError, apiErrorMessage, requestExport } from "../lib/api";
-import {
-  clearGlobalError,
-  isRemainingEmpty,
-  remainingLabel,
-  reportGlobalError,
-  useWorkbench,
-} from "../lib/workbench-store";
+import QuotaBadge from "../components/QuotaBadge";
+import { clearGlobalError, reportGlobalError, useWorkbench } from "../lib/workbench-store";
 import type { SkinModel } from "@contracts/types";
 
 /**
@@ -26,7 +21,7 @@ export default function EditorPage() {
   const [model, setModel] = useState<SkinModel>("classic");
   const [angle, setAngle] = useState<PreviewAngle>("front");
   const [editorFlash, setEditorFlash] = useState(false);
-  const { gate, remaining } = useWorkbench();
+  const { gate } = useWorkbench();
   const importRef = useRef<HTMLInputElement>(null);
   const editorCardRef = useRef<HTMLDivElement>(null);
   const editorFlashTimer = useRef<number | null>(null);
@@ -129,21 +124,7 @@ export default function EditorPage() {
             not use a generation. SkinGen is not a public gallery.
           </p>
         </div>
-        {remaining && (
-          <p
-            className={`quota-chip${isRemainingEmpty(remaining) ? " is-empty" : ""}`}
-            role="status"
-            aria-live="polite"
-            aria-label="Remaining generations"
-          >
-            <span>{remainingLabel(remaining)}</span>
-            {isRemainingEmpty(remaining) && (
-              <Link className="btn btn-primary quota-chip-topup" to={remaining.pricingHref}>
-                Top up Emeralds
-              </Link>
-            )}
-          </p>
-        )}
+        <QuotaBadge />
         <div className="btn-row" style={{ margin: "12px 0 8px" }}>
           <button type="button" className="btn btn-primary" onClick={() => importRef.current?.click()}>
             Import a skin PNG
