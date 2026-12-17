@@ -2202,3 +2202,115 @@ textarea { min-height: 140px; resize: vertical; }
 @media (max-width: 860px) {
   .answer-compare { grid-template-columns: 1fr; }
 }
+
+/* ---- Guest preset lock + login guide (custom parameter panel) ---- */
+.linklike {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 650;
+  color: #9A3E14;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.lock-icon { flex: none; }
+.param-preset.is-locked {
+  border: 1px dashed var(--line-strong);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+.param-lock-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--card-gold);
+  color: var(--signal-ink, var(--text));
+  font-size: 14px;
+  line-height: 1.45;
+}
+.login-guide-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(30, 26, 21, 0.45);
+}
+.login-guide {
+  width: 100%;
+  max-width: 420px;
+  background: var(--bg-elevated);
+  border: 2px solid #1E1A15;
+  border-radius: 12px;
+  box-shadow: 6px 6px 0 #1E1A15;
+  padding: 22px;
+}
+.login-guide h3 { margin: 0 0 8px; }
+.login-guide p {
+  margin: 0 0 14px;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* ---- Editor preset grid (free preset looks for guests + members) ---- */
+.editor-presets {
+  margin: 14px 0 4px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.editor-presets .panel-head { border-bottom: 1px solid var(--line); }
+.preset-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px;
+}
+.preset-tile {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 112px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  font: inherit;
+  cursor: pointer;
+}
+.preset-tile:hover { background: var(--bg-hover); }
+.preset-tile:disabled { opacity: 0.55; cursor: wait; }
+.preset-tile img {
+  width: 56px;
+  height: 70px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.preset-swatch {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+}
+.preset-name { font-size: 13px; font-weight: 600; color: var(--text); }
+.preset-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+  background: var(--card-peach);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+.editor-param-card { margin: 16px 0 8px; }
