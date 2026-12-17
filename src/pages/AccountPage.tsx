@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { InnerChrome } from "../components/Layout";
 import { getSession, getGemBalance } from "../lib/api";
+import { reportGlobalError } from "../lib/workbench-store";
 import type { SessionResponse } from "@contracts/types";
 
 /**
@@ -22,7 +23,12 @@ export default function AccountPage() {
         setLoaded(true);
       })
       .catch(() => {
-        if (!cancelled) setLoaded(true);
+        if (cancelled) return;
+        setLoaded(true);
+        reportGlobalError(
+          "We could not load your account details. Please check your connection and try again.",
+          () => window.location.reload(),
+        );
       });
     return () => {
       cancelled = true;

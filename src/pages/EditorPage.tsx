@@ -4,7 +4,7 @@ import { InnerChrome } from "../components/Layout";
 import { PixelEditor, exportEditorPng, importEditorPng } from "../components/PixelEditor";
 import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
 import { ApiError, apiErrorMessage, requestExport } from "../lib/api";
-import { useWorkbench } from "../lib/workbench-store";
+import { clearGlobalError, reportGlobalError, useWorkbench } from "../lib/workbench-store";
 import type { SkinModel } from "@contracts/types";
 
 /**
@@ -19,9 +19,6 @@ export default function EditorPage() {
   const [skinUrl, setSkinUrl] = useState<string | null>(BLANK_SKIN_URL);
   const [model, setModel] = useState<SkinModel>("classic");
   const [angle, setAngle] = useState<PreviewAngle>("front");
-  const [msg, setMsg] = useState("");
-  /** Retry for the fixed error banner: re-runs the failed download or reopens the import picker. */
-  const [retryAction, setRetryAction] = useState<{ label: string; run: () => void } | null>(null);
   const [editorFlash, setEditorFlash] = useState(false);
   const { gate } = useWorkbench();
   const importRef = useRef<HTMLInputElement>(null);
@@ -50,7 +47,7 @@ export default function EditorPage() {
     const canvas = document.querySelector(".editor-canvas-wrap canvas") as HTMLCanvasElement | null;
     const dataUrl = exportEditorPng(canvas);
     if (!dataUrl) {
-      setMsg("Import or paint a 64×64 skin first.");
+      reportGlobalError("Import or paint a 64×64 skin first.");
       return;
     }
     const pngBase64 = dataUrl.includes(",") ? dataUrl.slice(dataUrl.indexOf(",") + 1) : dataUrl;
@@ -65,15 +62,14 @@ export default function EditorPage() {
       document.body.appendChild(a);
       a.click();
       a.remove();
-      setMsg("");
-      setRetryAction(null);
+      clearGlobalError();
     } catch (err) {
-      setMsg(
+      reportGlobalError(
         err instanceof ApiError
           ? apiErrorMessage(err.code, err.message)
           : "The download could not be prepared. Please try again.",
+        () => void download(format),
       );
-      setRetryAction({ label: "Try again", run: () => void download(format) });
     }
   };
 
@@ -152,30 +148,6 @@ export default function EditorPage() {
             View pricing
           </Link>
         </aside>
-        {msg && (
-          <div className="error-banner" role="alert">
-            <div className="callout callout-error">
-              <p>{msg}</p>
-              <div className="btn-row">
-                {retryAction && (
-                  <button type="button" className="btn btn-primary" onClick={retryAction.run}>
-                    {retryAction.label}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    setMsg("");
-                    setRetryAction(null);
-                  }}
-                >
-                  Dismiss
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
         <div className="studio-result">
           <div>
             <div className="toggle">
@@ -262,11 +234,11 @@ export default function EditorPage() {
             try {
               await importEditorPng(canvas, file);
               setSkinUrl(URL.createObjectURL(file));
-              setMsg("");
-              setRetryAction(null);
+              clearGlobalError();
             } catch {
-              setMsg("This file does not look like a standard 64×64 skin PNG.");
-              setRetryAction({ label: "Choose another file", run: () => importRef.current?.click() });
+              reportGlobalError("This file does not look like a standard 64×64 skin PNG.", () =>
+                importRef.current?.click(),
+              );
             }
           }}
         />
