@@ -21,6 +21,7 @@ import {
   getSession,
   insufficientGemsInfo,
   isInsufficientGemsError,
+  isIpQuotaExceededError,
   isQuota,
 } from "./api";
 import { PRESETS } from "./presets";
@@ -696,6 +697,24 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
             ? { kind: "guest", value: 0, unlimited: false, pricingHref: "/pricing" }
             : remainingFromSession(state.session),
         });
+        return;
+      }
+      if (isIpQuotaExceededError(err)) {
+        // Server-side IP-hash free-quota guard: clearing cookies or switching
+        // browsers cannot reset this. Show the sign-in (1 free Emerald) or buy
+        // guidance instead of a generic error. The attempt consumed nothing.
+        clearCurrentGenerateJobId();
+        patchWorkbench({
+          errorText: apiErrorMessage(err.code, err.message),
+          phase: "quota",
+          gate: { kind: "signin", signInHref: workbenchSignInHref() },
+          remaining: { kind: "guest", value: 0, unlimited: false, pricingHref: "/pricing" },
+          startedAt: null,
+          inFlight: null,
+        });
+        reportGlobalError(
+          "You've used the free generations for this network this month. Sign in to get 1 free Emerald gem, or buy gems on the pricing page to keep generating.",
+        );
         return;
       }
       if (err instanceof ApiError && GUEST_BUDGET_PAUSE_CODES.has(err.code)) {

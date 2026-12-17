@@ -89,8 +89,8 @@ export default function EditorPage() {
         {gate?.kind === "signin" && (
           <div className="callout" role="status">
             <p>
-              Guest generation is temporarily unavailable for this session (for example an expired session or the daily
-              guest budget pause). Sign in to keep generating — your first sign-in includes a free Emerald gem, and
+              Guest generation is temporarily unavailable for this session or network (for example the monthly free
+              limit was reached). Sign in to keep generating — your first sign-in includes 1 free Emerald gem, and
               every custom generation uses one gem. Editing, previewing, and downloading stay available without an
               account.
             </p>
