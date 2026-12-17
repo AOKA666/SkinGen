@@ -34,13 +34,24 @@ export function paymentPrivateKey(env: Env): string {
   return typeof env.WAFFO_PRIVATE_KEY === "string" ? env.WAFFO_PRIVATE_KEY.trim() : "";
 }
 
+/**
+ * Site config: Waffo webhook receipt-verification public key (PEM). Declared
+ * here as the single read path; the value is bound as the Worker secret
+ * WAFFO_WEBHOOK_PUBLIC_KEY (environment-specific) and is never stored in
+ * code, wrangler.toml, or logs. Webhook verification fails closed until it is
+ * bound; production checkout does not depend on it.
+ */
+export function waffoWebhookPublicKey(env: Env): string {
+  return typeof env.WAFFO_WEBHOOK_PUBLIC_KEY === "string" ? env.WAFFO_WEBHOOK_PUBLIC_KEY.trim() : "";
+}
+
 export function hasWaffoPaymentConfig(env: Env): boolean {
   const id = paymentMerchantId(env);
   const key = paymentPrivateKey(env);
-  const store = typeof env.WAFFO_STORE_ID === "string" ? env.WAFFO_STORE_ID.trim() : "";
-  const p20 = typeof env.WAFFO_PRODUCT_ID_EMERALD_20 === "string" ? env.WAFFO_PRODUCT_ID_EMERALD_20.trim() : "";
-  const p100 = typeof env.WAFFO_PRODUCT_ID_EMERALD_100 === "string" ? env.WAFFO_PRODUCT_ID_EMERALD_100.trim() : "";
-  const wh = typeof env.WAFFO_WEBHOOK_PUBLIC_KEY === "string" ? env.WAFFO_WEBHOOK_PUBLIC_KEY.trim() : "";
+  const store = waffoStoreId(env);
+  const p20 = productIdForSku(env, "emerald_20");
+  const p100 = productIdForSku(env, "emerald_100");
+  const wh = waffoWebhookPublicKey(env);
   return Boolean(id && key && store && p20 && p100 && wh && waffoEnvMode(env));
 }
 
@@ -48,7 +59,12 @@ export function hasWaffoPaymentConfig(env: Env): boolean {
  * Checkout gate.
  * - Production (SITE_URL set): requires WAFFO_ENV=prod, PAYMENTS_CLOSED=false,
  *   and the payment platform secrets PAYMENT_MERCHANT_ID / PAYMENT_PRIVATE_KEY
- *   (legacy WAFFO_* names accepted as fallback).
+ *   (legacy WAFFO_* names accepted as fallback). Merchant id and private key
+ *   keep their existing sources — merchant settings are not changed here. The
+ *   gate deliberately does NOT require WAFFO_WEBHOOK_PUBLIC_KEY, WAFFO_STORE_ID
+ *   or the product ids: a missing receipt-verification key (bound later) or a
+ *   catalog var never forces production checkout closed; the webhook route and
+ *   the per-SKU product lookup fail closed on their own.
  * - Preview: requires WAFFO_ENV=test, PAYMENTS_CLOSED=false, and payment config present.
  */
 export function previewTestCheckoutOpen(env: Env): boolean {
@@ -61,11 +77,24 @@ export function previewTestCheckoutOpen(env: Env): boolean {
   return Boolean(paymentMerchantId(env) && paymentPrivateKey(env));
 }
 
+/**
+ * Site config: Waffo product id per Emerald SKU. Plain env vars (never
+ * secrets); production contract values are declared in wrangler.toml
+ * [env.production.vars] — WAFFO_PRODUCT_ID_EMERALD_20
+ * (PROD_2nISepNV5WJvhF1TCopmKv, $5 / 20 Emeralds) and
+ * WAFFO_PRODUCT_ID_EMERALD_100 (PROD_44TJE0d2KoVjmhKTMohvDm, $15 / 100
+ * Emeralds). Env bindings take priority; no value is hardcoded here.
+ */
 export function productIdForSku(env: Env, sku: "emerald_20" | "emerald_100"): string {
   if (sku === "emerald_20") return (env.WAFFO_PRODUCT_ID_EMERALD_20 || "").trim();
   return (env.WAFFO_PRODUCT_ID_EMERALD_100 || "").trim();
 }
 
+/**
+ * Site config: Waffo store id. Plain env var WAFFO_STORE_ID (production
+ * contract value STO_5TPaAvA6uLIdCyHhrJ73nJ, declared in wrangler.toml
+ * [env.production.vars]); used for webhook store checks and config completeness.
+ */
 export function waffoStoreId(env: Env): string {
   return (env.WAFFO_STORE_ID || "").trim();
 }
