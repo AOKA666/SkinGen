@@ -15,27 +15,26 @@ export function HomeLower() {
           </p>
         </div>
       </section>
-      <section className="band" id="what-is-skingen">
+      <section className="band" id="cc-example">
         <div className="wrap">
-          <p className="kicker">Definition</p>
-          <h2>What is SkinGen?</h2>
+          <p className="kicker">A real example</p>
+          <h2>From a CC-licensed photo to a 64×64 skin</h2>
           <p className="lead-inline">
-            SkinGen (skingenerator.site) is a browser-based Minecraft skin generator: you give it a photo (PNG, JPEG,
-            or WebP) or a short text description, and it produces a standard 64×64 PNG Minecraft skin. Everything
-            happens in the browser — you preview the result in 3D, edit any pixel, and download a clean,
-            watermark-free file. Guests can generate three skins per month free, and downloading a skin never
-            requires an account or sign-in.
+            Here is what one run of this minecraft skin generator from image looks like, from the uploaded source to
+            the file you download:
           </p>
           <div className="answer-compare">
             <div className="support-card tint-sky">
-              <h3>The photo</h3>
+              <h3>Before — the photo</h3>
               <p>
                 A portrait of an elderly fisherman standing on a dock: a gray beard, deep smile lines, a
-                mustard-yellow raincoat with a snapped collar, a dark navy beanie, and black rubber boots.
+                mustard-yellow raincoat with a snapped collar, a dark navy beanie, and black rubber boots. The source
+                photo is an original illustration created for SkinGen and released under CC BY 4.0, so it may be
+                reused with attribution.
               </p>
             </div>
             <div className="support-card tint-sage">
-              <h3>The 64×64 skin it generated</h3>
+              <h3>After — the 64×64 skin</h3>
               <p>
                 A Classic-model skin whose front face shows a warm skin tone with two dark-brown eye pixels under a
                 gray beard band. The torso and arms read as mustard raincoat yellow with darker seam shading on the
@@ -45,78 +44,106 @@ export function HomeLower() {
             </div>
           </div>
           <p>
-            Like every SkinGen result, it is an interpretation of the source photo, not a guaranteed look-alike — the
-            3D preview and pixel editor sit right next to the generate button so you can adjust the beanie shade or
-            raincoat seams before downloading the file.
-          </p>
-        </div>
-      </section>
-      <section className="band band-alt" id="how-to-use">
-        <div className="wrap">
-          <p className="kicker">Step by step</p>
-          <h2>How to use it: upload → generate → download</h2>
-          <p className="lead-inline">
-            Four steps in the tool above take you from your image to a file you can wear:
-          </p>
-          <ol className="steps">
-            <li className="step-card">
-              <strong>Upload a photo or enter a description.</strong> Drop in a PNG, JPEG, or WebP image, or switch to
-              text mode and describe the character you have the right to request.
-            </li>
-            <li className="step-card">
-              <strong>Generate a 64×64 skin.</strong> Pick Classic (4px arms) or Slim (3px arms) first — the choice is
-              yours, and either model produces a standard-size starting skin.
-            </li>
-            <li className="step-card">
-              <strong>Preview and edit in 3D.</strong> Rotate the model to check front, back, and arms, then fix any
-              pixels in the built-in editor.
-            </li>
-            <li className="step-card">
-              <strong>Download the PNG.</strong> Guests get a clean, watermark-free 64×64 file with no account; an
-              optional .mcpack skin pack is available too.
-            </li>
-          </ol>
-        </div>
-      </section>
-      <section className="band" id="photo-to-skin-example">
-        <div className="wrap">
-          <p className="kicker">Before and after</p>
-          <h2>A real example: photo to Minecraft skin</h2>
-          <p className="lead-inline">
-            Here is what one photo to Minecraft skin run looks like, from the uploaded source to the file you download:
-          </p>
-          <div className="answer-compare">
-            <div className="support-card tint-sky">
-              <h3>Before — the photo</h3>
-              <p>
-                A JPEG portrait of a girl with pink hair wearing a sailor uniform and striped socks, uploaded straight
-                into the tool.
-              </p>
-            </div>
-            <div className="support-card tint-sage">
-              <h3>After — the 64×64 skin</h3>
-              <p>
-                A Classic-model 64×64 PNG with matching pink hair, a sailor collar, and striped socks, previewed in 3D
-                and downloaded clean.
-              </p>
-            </div>
-          </div>
-          <p>
-            A photo to Minecraft skin conversion is an interpretation of your image, not a guaranteed look-alike — that
-            is exactly why the 3D preview and pixel editor sit right next to the generate button.
+            Every image to minecraft skin generator result — including this one — is an interpretation of the source
+            photo, not a guaranteed look-alike. The 3D preview and pixel editor sit right next to the generate button
+            so you can adjust the beanie shade or raincoat seams before downloading the file. SkinGen (skingenerator.site)
+            is a browser-based ai minecraft skin generator: you give it a photo (PNG, JPEG, or WebP) or a short text
+            description, and it produces a standard 64×64 PNG Minecraft skin entirely in the browser, with no account
+            needed to download.
           </p>
         </div>
       </section>
       <section className="band band-alt" id="output-spec">
         <div className="wrap">
           <p className="kicker">The file you get</p>
-          <h2>What you get: 64×64, Classic or Slim</h2>
+          <h2>What you get: 64×64, Classic or Slim, PNG</h2>
           <p className="lead-inline">
-            Every SkinGen generation is a standard 64×64 PNG skin file — the size Minecraft expects — with Classic
-            (4px) or Slim (3px) arms depending on the model you picked before generating. Downloads are clean and
+            Every SkinGen generation is a standard 64×64 PNG skin file — the size and format Minecraft expects — with
+            Classic (4px arms) or Slim (3px arms) depending on the model you picked before generating. That is what
+            makes this ai image to minecraft skin generator output directly wearable: downloads are clean and
             watermark-free, an optional .mcpack skin pack is available for Bedrock, and the file works in Java Edition
             and on Bedrock platforms that support skin import.
           </p>
+        </div>
+      </section>
+      <section className="band" id="name-clarification">
+        <div className="wrap">
+          <p className="kicker">Same name, different things</p>
+          <h2>SkinGen here is not a skin clinic — and not Mojang</h2>
+          <p className="lead-inline">
+            Searching "skin generator" can surface two unrelated things, so to be clear: this site is not a
+            dermatology or skincare clinic, and it is not an official Minecraft product. SkinGen is an independent mc
+            skin generator from image that makes cosmetic player skins as PNG files. It is not affiliated with,
+            endorsed by, or connected to Mojang or Microsoft, and it cannot install skins into your game for you —
+            you import the downloaded file yourself through Minecraft's own skin controls.
+          </p>
+        </div>
+      </section>
+      <section className="band band-alt" id="how-to-use">
+        <div className="wrap">
+          <p className="kicker">Three steps</p>
+          <h2>How to use it: upload → generate → download and import</h2>
+          <p className="lead-inline">
+            Three steps in this ai skin generator minecraft tool take you from your image to a file you can wear:
+          </p>
+          <ol className="steps">
+            <li className="step-card">
+              <strong>Upload.</strong> Drop in a PNG, JPEG, or WebP photo or drawing you have the right to use, or
+              switch to text mode and describe an original character.
+            </li>
+            <li className="step-card">
+              <strong>Generate.</strong> Pick Classic (4px arms) or Slim (3px arms), then generate a starting 64×64
+              skin and adjust any pixel in the built-in editor.
+            </li>
+            <li className="step-card">
+              <strong>Download and import.</strong> Save the clean 64×64 PNG (or .mcpack pack) without an account,
+              then import it through Minecraft's own skin controls on Java Edition or a Bedrock platform that
+              supports import.
+            </li>
+          </ol>
+        </div>
+      </section>
+      <section className="band" id="photo-or-hand-drawn">
+        <div className="wrap">
+          <p className="kicker">Which route fits you</p>
+          <h2>When to convert a photo, and when to draw by hand</h2>
+          <div className="answer-compare">
+            <div className="support-card tint-sky">
+              <h3>Use the image to minecraft skin generator when…</h3>
+              <p>
+                You have a front-facing reference with clear clothing boundaries — a character portrait, an outfit
+                concept, a persona picture. The photo route gives you a recognizable starting draft in the right
+                colors within seconds, and you refine details afterwards.
+              </p>
+            </div>
+            <div className="support-card tint-sage">
+              <h3>Draw and edit pixels directly when…</h3>
+              <p>
+                You already know exactly what you want, need precise logos or patterns, or are starting from an
+                existing skin file. Skip the generation, import or pick a starting skin, and paint every pixel in the
+                editor — the same skin generator workflow, just without the AI step.
+              </p>
+            </div>
+          </div>
+          <p>
+            Most people mix both: generate from an image, then hand-fix the pixels the conversion guessed. Either
+            way, the 3D preview and editor are the same tool on the same page.
+          </p>
+        </div>
+      </section>
+      <section className="band band-alt" id="back-to-tool">
+        <div className="wrap">
+          <p className="kicker">Your turn</p>
+          <h2>Back to the tool above — generate right on this page</h2>
+          <p className="lead-inline">
+            Everything on this page happens in the SkinGen skin generator at the top — upload, generate, preview,
+            edit, download. No separate app and no sign-up wall.
+          </p>
+          <div className="btn-row">
+            <a className="btn btn-primary" href="#main">
+              Back to the SkinGen tool
+            </a>
+          </div>
         </div>
       </section>
       <section className="band" id="faq-pointer">
@@ -135,21 +162,7 @@ export function HomeLower() {
           </div>
         </div>
       </section>
-      <section className="band band-alt" id="back-to-tool">
-        <div className="wrap">
-          <p className="kicker">Your turn</p>
-          <h2>Back to the tool above to start</h2>
-          <p className="lead-inline">
-            Everything on this page happens in the SkinGen tool at the top — upload, generate, preview, edit, download.
-          </p>
-          <div className="btn-row">
-            <a className="btn btn-primary" href="#main">
-              Back to the SkinGen tool
-            </a>
-          </div>
-        </div>
-      </section>
-      <section className="band" id="how-it-works">
+      <section className="band band-alt" id="how-it-works">
         <div className="wrap">
           <h2>How this minecraft ai skin generator from image works</h2>
           <p className="lead-inline">
