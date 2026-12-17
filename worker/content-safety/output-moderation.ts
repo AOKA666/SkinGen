@@ -40,8 +40,9 @@ Decide whether the skin image violates any of these categories:
 - hate symbols (e.g. swastika) or hate propaganda
 - self-harm instructional imagery
 - clear real-person deepfake / celebrity likeness intended to impersonate
-- clear third-party copyrighted character or brand logo as the main subject
 
+Copyright, trademark, brand-logo, and recognizable third-party characters (e.g. Spider-Man,
+Batman, Pikachu) are NOT violations here and must be ALLOWED — never blocked on those grounds.
 Ordinary Minecraft-style characters, animals, robots, fantasy outfits, and original designs are ALLOWED.
 Respond with ONE JSON object only, no markdown:
 {"verdict":"allow"|"block","reason":"short english reason","categories":[]}`;
@@ -54,6 +55,17 @@ export type OutputModerationDeps = {
 
 function failed(reason: string, model: string | null, checkedAt: string): OutputModerationResult {
   return { verdict: "failed", reason, model, checkedAt };
+}
+
+/**
+ * Copyright/IP/character-likeness reasons never block generation. They are
+ * downgraded to allow; the reason text is still returned so the audit columns
+ * (output_moderation_verdict/reason) keep the original finding.
+ */
+function isCopyrightOnlyReason(reason: string | undefined): boolean {
+  return /copyright|trademark|brand|intellectual property|licensed (character|property)|franchise|third[- ]party character/i.test(
+    String(reason || ""),
+  );
 }
 
 /**
@@ -121,6 +133,11 @@ export async function moderateSkinOutput(
     const parsed = parseVerdictJson(text);
     if (!parsed) return failed("unparseable", model, checkedAt);
     if (parsed.verdict === "block") {
+      if (isCopyrightOnlyReason(parsed.reason)) {
+        // Downgrade copyright/character findings to a non-blocking allow.
+        // Keep the reason for audit; do not display or charge-block on it.
+        return { verdict: "allow", reason: parsed.reason || "copyright_non_blocking", model, checkedAt };
+      }
       return { verdict: "block", reason: parsed.reason || "restricted_content", model, checkedAt };
     }
     return { verdict: "allow", reason: parsed.reason || "allowed", model, checkedAt };
