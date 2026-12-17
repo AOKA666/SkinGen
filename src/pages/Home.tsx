@@ -18,6 +18,7 @@ import {
 import { formatElapsed, generatingCopyForElapsed } from "../lib/generating-progress";
 import { PRESETS, type PresetLook } from "../lib/presets";
 import { SkinCardPreview2D } from "../components/SkinCardPreview2D";
+import { QuotaBadge } from "../components/QuotaBadge";
 import type { Job } from "@contracts/types";
 import { HomeLower } from "./HomeLower";
 
@@ -591,6 +592,7 @@ export default function Home() {
                           >
                             Generate skin
                           </button>
+                          <QuotaBadge />
                           <p className="upload-hint">{helper}</p>
                         </>
                       );
