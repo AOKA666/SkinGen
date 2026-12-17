@@ -1049,14 +1049,14 @@ textarea { min-height: 140px; resize: vertical; }
   display: block;
   width: 100%;
   height: 100%;
-  /* Pointer events stay on so drag-to-rotate and wheel-to-zoom reach the
-     canvas; the preview component suppresses the synthetic click after a
-     drag so a plain click still loads the skin. */
   pointer-events: auto;
-  touch-action: none;
-  cursor: grab;
 }
-.remix-preview-figure canvas:active { cursor: grabbing; }
+/* Static 2D card preview: keep texel edges crisp and signal the card CTA. */
+.remix-preview-figure canvas.skin-card-canvas {
+  image-rendering: pixelated;
+  object-fit: contain;
+  cursor: pointer;
+}
 .remix-body { padding: 12px 14px 16px; }
 .remix-body .btn {
   border-radius: 999px;
