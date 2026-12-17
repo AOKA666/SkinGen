@@ -1,8 +1,6 @@
 import { Link } from "react-router-dom";
-import { SkinCardPreview3D } from "../components/SkinCardPreview3D";
-import { REMIX_LOOKS, STARTING_LOOKS, type PresetLook } from "../lib/presets";
 
-export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) {
+export function HomeLower() {
   return (
     <div className="home-lower">
       <section className="band" id="what-skingen-does">
@@ -184,36 +182,6 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
           </p>
         </div>
       </section>
-      <section className="band band-alt" id="starting-looks">
-        <div className="wrap">
-          <p className="kicker">Example skins</p>
-          <h2>Starting looks</h2>
-          <p className="lead-inline">
-            Click a look to load it straight into the tool above, then preview, edit, and download it. Loading a look
-            never uses a generation and never needs an account.
-          </p>
-          <div className="remix-grid">
-            {STARTING_LOOKS.map((look) => (
-              <LookCard key={look.id} look={look} cta="Load this look" onRemix={onRemix} />
-            ))}
-          </div>
-        </div>
-      </section>
-      <section className="band" id="remix">
-        <div className="wrap">
-          <p className="kicker">More examples</p>
-          <h2>Remix a look</h2>
-          <p className="lead-inline">
-            Four more workshop looks that load the same way — one click puts the skin into the editor above. These
-            looks are not a look-alike gallery.
-          </p>
-          <div className="remix-grid">
-            {REMIX_LOOKS.map((look) => (
-              <LookCard key={look.id} look={look} cta="Remix this look" onRemix={onRemix} />
-            ))}
-          </div>
-        </div>
-      </section>
       <section className="band band-alt" id="faq">
         <div className="wrap">
           <p className="kicker">Answers</p>
@@ -279,23 +247,5 @@ export function HomeLower({ onRemix }: { onRemix: (look: PresetLook) => void }) 
         </div>
       </section>
     </div>
-  );
-}
-
-function LookCard({ look, cta, onRemix }: { look: PresetLook; cta: string; onRemix: (look: PresetLook) => void }) {
-  return (
-    <article className={`remix-card ${look.tint}`}>
-      <div className="remix-art">
-        <div className="remix-preview-figure">
-          <SkinCardPreview3D skinUrl={look.skin} ariaLabel={look.alt} />
-        </div>
-      </div>
-      <div className="remix-body">
-        <h3>{look.name}</h3>
-        <button type="button" className="btn" onClick={() => onRemix(look)}>
-          {cta}
-        </button>
-      </div>
-    </article>
   );
 }
