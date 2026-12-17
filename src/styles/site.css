@@ -2575,3 +2575,45 @@ body:has(.error-banner) {
   line-height: 1.45;
 }
 .param-login-guide .btn-row { margin: 0; }
+
+/* ===== Global醒目 error banner (all failure paths) =====
+   Fixed to the viewport top so it is visible on the first screen on desktop
+   and mobile alike: large red text + a one-click Retry button. */
+.global-error-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 130;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px max(16px, env(safe-area-inset-right)) 14px max(16px, env(safe-area-inset-left));
+  padding-top: max(12px, env(safe-area-inset-top));
+  background: #F8E2DE;
+  border-bottom: 3px solid var(--danger);
+  box-shadow: 0 12px 32px rgba(196, 71, 58, 0.35);
+}
+.global-error-text {
+  flex: 1 1 240px;
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--danger);
+}
+.global-error-banner .btn { min-height: 48px; }
+@media (max-width: 600px) {
+  .global-error-text { font-size: 18px; }
+  .global-error-banner .btn { flex: 1 1 140px; }
+}
+
+/* Copyright soft notice: ordinary grey light hint — never floats, never blocks. */
+.soft-notice {
+  margin: 0;
+  padding: 6px 0;
+  font-size: 13px;
+  color: var(--text-faint);
+}

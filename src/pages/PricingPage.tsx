@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import StaticPage from "./StaticPage";
 import pricingHtml from "../content/pricing.html?raw";
 import { getSession, safeVisitorErrorMessage } from "../lib/api";
+import { reportGlobalError } from "../lib/workbench-store";
 
 type PackSku = "emerald_20" | "emerald_100";
 type CheckoutStatus = "loading" | "closed" | "open" | "signed_out";
@@ -52,7 +53,6 @@ export default function PricingPage() {
   const [busy, setBusy] = useState<PackSku | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [askSignIn, setAskSignIn] = useState(false);
-  const [catalogError, setCatalogError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,7 +78,6 @@ export default function PricingPage() {
 
         const serverPacks = catalogResponse.packs?.filter((pack) => isPackSku(pack.sku));
         if (serverPacks?.length) setPacks(serverPacks);
-        setCatalogError(null);
 
         const paymentStatus = sessionResponse.payments?.status;
         if (paymentStatus === "open" || paymentStatus === "test_open") {
@@ -90,7 +89,10 @@ export default function PricingPage() {
         // Leave availability undecided: both pack buttons stay purchasable and
         // the checkout endpoint itself reports any closure as a clear error.
         if (!cancelled) {
-          setCatalogError(safeVisitorErrorMessage(err, "The purchase catalog could not be loaded. Please try again in a moment."));
+          reportGlobalError(
+            safeVisitorErrorMessage(err, "The purchase catalog could not be loaded. Please try again in a moment."),
+            () => window.location.reload(),
+          );
         }
       }
     })();
@@ -119,7 +121,7 @@ export default function PricingPage() {
       const count = card.querySelector<HTMLElement>(".gem-count");
       if (count) count.textContent = String(pack.emeralds);
 
-      button.onclick = async () => {
+      const startCheckout = async (checkoutPack: CatalogPack) => {
         if (busy) return;
         if (status === "signed_out") {
           // Checkout is gated on Google sign-in: show the English sign-in
@@ -149,20 +151,25 @@ export default function PricingPage() {
             return;
           }
           if (!res.ok || !body.checkout_url) {
-            setNote(
+            reportGlobalError(
               body.error?.code
                 ? safeVisitorErrorMessage(body.error.code, body.error.message)
                 : "Checkout could not be started. Please try again in a moment.",
+              () => void startCheckout(checkoutPack),
             );
             return;
           }
           window.location.href = body.checkout_url;
         } catch {
-          setNote("Checkout could not be started. Please try again in a moment.");
+          reportGlobalError(
+            "Checkout could not be started. Please try again in a moment.",
+            () => void startCheckout(checkoutPack),
+          );
         } finally {
           setBusy(null);
         }
       };
+      button.onclick = () => void startCheckout(pack);
 
       if (busy === pack.sku) {
         button.disabled = true;
@@ -197,11 +204,6 @@ export default function PricingPage() {
 
   return (
     <>
-      {note || catalogError ? (
-        <p className="prose" style={{ margin: "0 auto 2rem", maxWidth: "40rem", color: "#a33" }} role="alert">
-          {note || catalogError}
-        </p>
-      ) : null}
       {askSignIn ? (
         <div className="callout callout-warn" role="alert" style={{ margin: "0 auto 2rem", maxWidth: "40rem" }}>
           <p className="title">Sign in to buy</p>

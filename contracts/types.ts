@@ -67,12 +67,20 @@ export type EntitlementResponse = {
   gem_grant_claimed?: boolean;
 };
 
+/** Non-blocking copyright soft notice; never interrupts the generate flow. */
+export type SoftNotice = {
+  kind: "copyright";
+  message: string;
+};
+
 export type GenerateResponse = {
   ok: true;
   backend: "stub" | "live";
   job: Job;
   entitlement: EntitlementResponse;
   image_model?: string;
+  /** Present only when the description matched copyright/IP terms. Grey, non-blocking. */
+  soft_notice?: SoftNotice;
 };
 
 export type GenerateSuccess = GenerateResponse;
