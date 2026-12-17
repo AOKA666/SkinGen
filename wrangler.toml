@@ -113,12 +113,17 @@ html_handling = "none"
 SITE_URL = "https://skingenerator.site"
 APP_GUEST_COOKIE = "skingen_guest"
 APP_SESSION_COOKIE = "skingen_session"
-# Real payments are open on production. Bind on the skingen Worker (names only;
-# values never in this file): secrets PAYMENT_MERCHANT_ID, PAYMENT_PRIVATE_KEY,
-# WAFFO_WEBHOOK_PUBLIC_KEY, plus contract vars WAFFO_STORE_ID,
-# WAFFO_PRODUCT_ID_EMERALD_20, WAFFO_PRODUCT_ID_EMERALD_100.
+# Real payments are open on production. Payment secrets stay bound on the
+# skingen Worker only (names here, values never in this file):
+# PAYMENT_MERCHANT_ID, PAYMENT_PRIVATE_KEY, WAFFO_WEBHOOK_PUBLIC_KEY.
 PAYMENTS_CLOSED = "false"
 WAFFO_ENV = "prod"
+# Waffo store + product contract ids: plain vars, not secrets (public catalog
+# identifiers). Read via worker/payments/config.ts for checkout product lookup
+# and webhook store checks. No private key or signing secret is ever declared here.
+WAFFO_STORE_ID = "STO_5TPaAvA6uLIdCyHhrJ73nJ"
+WAFFO_PRODUCT_ID_EMERALD_20 = "PROD_2nISepNV5WJvhF1TCopmKv"
+WAFFO_PRODUCT_ID_EMERALD_100 = "PROD_44TJE0d2KoVjmhKTMohvDm"
 FREE_GEN_SUCCESS_LIMIT = "3"
 FREE_GEN_SUCCESS_LIMIT_PENDING = "true"
 REMIX_CONSUMES_QUOTA = "true"

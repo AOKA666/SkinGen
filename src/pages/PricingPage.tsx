@@ -74,8 +74,9 @@ export default function PricingPage() {
           setStatus("closed");
         }
       } catch (err) {
+        // Leave availability undecided: both pack buttons stay purchasable and
+        // the checkout endpoint itself reports any closure as a clear error.
         if (!cancelled) {
-          setStatus("closed");
           setCatalogError(safeVisitorErrorMessage(err, "The purchase catalog could not be loaded. Please try again in a moment."));
         }
       }
@@ -97,7 +98,7 @@ export default function PricingPage() {
       if (!pack || !button) return;
 
       const price = card.querySelector<HTMLElement>(".price-amount");
-      if (price) price.textContent = formatUsd(pack.amountUsd);
+      if (price) price.textContent = `${formatUsd(pack.amountUsd)}`;
       card.setAttribute("data-price", (pack.amountCents / 100).toFixed(2));
       card.setAttribute("data-product-name", pack.productName);
       card.setAttribute("aria-label", `${pack.productName} for ${formatUsd(pack.amountUsd)}`);
@@ -106,11 +107,11 @@ export default function PricingPage() {
       if (count) count.textContent = String(pack.emeralds);
 
       button.onclick = async () => {
+        if (busy) return;
         if (status === "signed_out") {
           window.location.href = "/login?next=/pricing";
           return;
         }
-        if (status !== "open" || busy) return;
 
         setBusy(pack.sku);
         setNote(null);
@@ -122,6 +123,10 @@ export default function PricingPage() {
             body: JSON.stringify({ sku_code: pack.sku }),
           });
           const body = (await res.json()) as { ok?: boolean; checkout_url?: string; error?: { code?: string; message?: string } };
+          if (body.error?.code === "auth_required") {
+            window.location.href = "/login?next=/pricing";
+            return;
+          }
           if (!res.ok || !body.checkout_url) {
             setNote(
               body.error?.code
@@ -132,48 +137,51 @@ export default function PricingPage() {
           }
           window.location.href = body.checkout_url;
         } catch {
-          setNote("Checkout could not be started.");
+          setNote("Checkout could not be started. Please try again in a moment.");
         } finally {
           setBusy(null);
         }
       };
 
-      if (status === "open") {
-        button.disabled = false;
-        button.removeAttribute("aria-disabled");
-        button.textContent = busy === pack.sku ? "Starting checkout…" : "Buy once";
-      } else if (status === "signed_out") {
-        button.disabled = false;
-        button.removeAttribute("aria-disabled");
-        button.textContent = "Sign in to buy";
-      } else {
+      if (busy === pack.sku) {
         button.disabled = true;
         button.setAttribute("aria-disabled", "true");
-        button.textContent = status === "loading" ? "Checking availability…" : "Purchases unavailable";
+        button.textContent = "Starting checkout…";
+      } else {
+        // Packs are always purchasable from this page: signed-in visitors go
+        // straight to checkout, and any server-side closure surfaces as a
+        // clear error message instead of a permanently disabled button.
+        button.disabled = false;
+        button.removeAttribute("aria-disabled");
+        button.textContent = status === "signed_out" ? "Sign in to buy" : "Buy once";
       }
     });
 
     const cta = document.querySelector(".pricing-cta-note");
     if (cta) {
       cta.innerHTML =
-        status === "open"
-          ? "<strong>Checkout is open.</strong> Each pack is a one-time purchase with no subscription or auto-renewal."
-          : status === "signed_out"
-            ? "<strong>Sign in to buy.</strong> Checkout is open; each pack is a one-time purchase with no auto-renewal."
-            : status === "loading"
-              ? "<strong>Checking checkout availability…</strong> Packs are one-time purchases with no auto-renewal."
-              : "<strong>Checkout is currently unavailable.</strong> Packs remain one-time purchases with no auto-renewal.";
+        status === "signed_out"
+          ? "<strong>Sign in to buy.</strong> Packs are one-time purchases with no subscription or auto-renewal."
+          : status === "open"
+            ? "<strong>Checkout is open.</strong> Packs are one-time purchases with no subscription or auto-renewal."
+            : "<strong>Packs are one-time purchases</strong> with no subscription or auto-renewal.";
     }
   }, [status, busy, packs]);
 
+  // Checkout failures render above the static pricing content; bring the
+  // message into view immediately so the visitor actually sees it.
+  useEffect(() => {
+    if (note) document.querySelector("[role='alert']")?.scrollIntoView({ block: "center" });
+  }, [note]);
+
   return (
     <>
-      <StaticPage body={pricingHtml} />
       {note || catalogError ? (
         <p className="prose" style={{ margin: "0 auto 2rem", maxWidth: "40rem", color: "#a33" }} role="alert">
           {note || catalogError}
         </p>
       ) : null}
+      <StaticPage body={pricingHtml} />
     </>
   );
 }
