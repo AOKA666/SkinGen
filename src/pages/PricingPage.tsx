@@ -39,6 +39,7 @@ export default function PricingPage() {
   const [packs, setPacks] = useState<CatalogPack[]>(PUBLIC_CATALOG);
   const [busy, setBusy] = useState<PackSku | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [askSignIn, setAskSignIn] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -109,12 +110,17 @@ export default function PricingPage() {
       button.onclick = async () => {
         if (busy) return;
         if (status === "signed_out") {
-          window.location.href = "/login?next=/pricing";
+          // Checkout is gated on Google sign-in: show the English sign-in
+          // prompt instead of starting checkout. The Google link keeps
+          // /pricing as the return path to this purchase entry.
+          setNote(null);
+          setAskSignIn(true);
           return;
         }
 
         setBusy(pack.sku);
         setNote(null);
+        setAskSignIn(false);
         try {
           const res = await fetch("/api/payments/checkout", {
             method: "POST",
@@ -124,7 +130,10 @@ export default function PricingPage() {
           });
           const body = (await res.json()) as { ok?: boolean; checkout_url?: string; error?: { code?: string; message?: string } };
           if (body.error?.code === "auth_required") {
-            window.location.href = "/login?next=/pricing";
+            // The session is not a signed-in user: show the same sign-in
+            // prompt instead of continuing toward checkout.
+            setNote(null);
+            setAskSignIn(true);
             return;
           }
           if (!res.ok || !body.checkout_url) {
@@ -171,8 +180,8 @@ export default function PricingPage() {
   // Checkout failures render above the static pricing content; bring the
   // message into view immediately so the visitor actually sees it.
   useEffect(() => {
-    if (note) document.querySelector("[role='alert']")?.scrollIntoView({ block: "center" });
-  }, [note]);
+    if (note || askSignIn) document.querySelector("[role='alert']")?.scrollIntoView({ block: "center" });
+  }, [note, askSignIn]);
 
   return (
     <>
@@ -180,6 +189,23 @@ export default function PricingPage() {
         <p className="prose" style={{ margin: "0 auto 2rem", maxWidth: "40rem", color: "#a33" }} role="alert">
           {note || catalogError}
         </p>
+      ) : null}
+      {askSignIn ? (
+        <div className="callout callout-warn" role="alert" style={{ margin: "0 auto 2rem", maxWidth: "40rem" }}>
+          <p className="title">Sign in to buy</p>
+          <p>
+            Google sign-in is required before checkout. After you sign in, you will return to this page to finish your
+            purchase.
+          </p>
+          <div className="btn-row">
+            <a className="btn btn-primary" href={`/api/auth/google?next=${encodeURIComponent("/pricing")}`}>
+              Sign in with Google
+            </a>
+            <a className="btn" href={`/login?next=${encodeURIComponent("/pricing")}`}>
+              Go to sign-in
+            </a>
+          </div>
+        </div>
       ) : null}
       <StaticPage body={pricingHtml} />
     </>
