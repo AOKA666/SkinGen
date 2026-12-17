@@ -1,9 +1,13 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { InnerChrome } from "../components/Layout";
+import { ParamDesignPanel } from "../components/ParamDesignPanel";
 import { PixelEditor, exportEditorPng, importEditorPng } from "../components/PixelEditor";
 import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
-import { ApiError, apiErrorMessage, requestExport } from "../lib/api";
+import { ApiError, apiErrorMessage, getSession, requestExport } from "../lib/api";
+import { assembleSpecBlobs } from "../lib/param-skin-client";
+import { PARAM_PRESETS, PRESETS, type ParamPresetLook } from "../lib/presets";
+import { applySession, useWorkbench } from "../lib/workbench-store";
 import type { SkinModel } from "@contracts/types";
 
 /**
@@ -16,7 +20,51 @@ export default function EditorPage() {
   const [model, setModel] = useState<SkinModel>("classic");
   const [angle, setAngle] = useState<PreviewAngle>("front");
   const [msg, setMsg] = useState("");
+  const [paramBusy, setParamBusy] = useState(false);
   const importRef = useRef<HTMLInputElement>(null);
+  const lastBlobUrlRef = useRef<string | null>(null);
+  const session = useWorkbench().session;
+  const signedIn = session?.subject.subject_type === "user";
+
+  // Session rides the same workbench store as the homepage tool, so the
+  // parameter panel unlocks for members and stays preset-only for guests.
+  useEffect(() => {
+    let cancelled = false;
+    getSession()
+      .then((s) => {
+        if (!cancelled) applySession(s);
+      })
+      .catch(() => {
+        /* guest or offline — the panel stays in guest mode */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const applySkinUrl = (url: string, name: string) => {
+    if (lastBlobUrlRef.current && lastBlobUrlRef.current !== url) {
+      URL.revokeObjectURL(lastBlobUrlRef.current);
+    }
+    if (url.startsWith("blob:")) lastBlobUrlRef.current = url;
+    setSkinUrl(url);
+    setMsg(`${name} loaded — preview, edit, and download stay free.`);
+  };
+
+  const applyParamPreset = async (preset: ParamPresetLook) => {
+    if (paramBusy) return;
+    setParamBusy(true);
+    setMsg("");
+    try {
+      const result = await assembleSpecBlobs(preset.spec);
+      applySkinUrl(URL.createObjectURL(result.worn), preset.name);
+      setModel(result.spec.slim ? "slim" : "classic");
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : "That preset could not be rendered.");
+    } finally {
+      setParamBusy(false);
+    }
+  };
 
   const download = async (format: "png" | "mcpack") => {
     const canvas = document.querySelector(".editor-canvas-wrap canvas") as HTMLCanvasElement | null;
@@ -59,6 +107,45 @@ export default function EditorPage() {
             not use a generation. SkinGen is not a public gallery.
           </p>
         </div>
+        <section className="editor-presets" aria-label="Preset skin looks">
+          <div className="panel-head">
+            <span>Preset looks</span>
+            <span>Free · no sign-in needed</span>
+          </div>
+          <div className="preset-grid">
+            {PARAM_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                className="preset-tile"
+                disabled={paramBusy}
+                onClick={() => void applyParamPreset(preset)}
+              >
+                <span
+                  className="preset-swatch"
+                  style={{
+                    background: `linear-gradient(135deg, ${preset.spec.top.color} 0 36%, ${preset.spec.hat.color} 36% 54%, ${preset.spec.skin} 54% 70%, ${preset.spec.bottom.color} 70% 100%)`,
+                  }}
+                  aria-hidden="true"
+                />
+                <span className="preset-name">{preset.name}</span>
+                <span className="preset-badge">New</span>
+              </button>
+            ))}
+            {PRESETS.map((look) => (
+              <button
+                key={look.id}
+                type="button"
+                className="preset-tile"
+                disabled={paramBusy}
+                onClick={() => applySkinUrl(look.skin, look.name)}
+              >
+                <img src={look.card} alt="" width={56} height={70} loading="lazy" />
+                <span className="preset-name">{look.name}</span>
+              </button>
+            ))}
+          </div>
+        </section>
         <div className="btn-row" style={{ margin: "12px 0 8px" }}>
           <button type="button" className="btn btn-primary" onClick={() => importRef.current?.click()}>
             Import a skin PNG
@@ -132,6 +219,19 @@ export default function EditorPage() {
               <PixelEditor skinUrl={skinUrl} />
             </div>
           </div>
+        </div>
+        <div className="editor-param-card editor-card">
+          <div className="panel-head">
+            <span>Custom parameters</span>
+            <span>{signedIn ? "Member · unlocked" : "Presets only · log in to customize"}</span>
+          </div>
+          <ParamDesignPanel
+            busy={paramBusy}
+            onApply={(result) => {
+              applySkinUrl(URL.createObjectURL(result.worn), result.name);
+              setModel(result.spec.slim ? "slim" : "classic");
+            }}
+          />
         </div>
         <input
           ref={importRef}
