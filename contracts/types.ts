@@ -11,7 +11,22 @@ export type ApiError = ApiErrorBody["error"];
 
 export const CONCURRENT_LIMIT_MESSAGE = "A generation is already in progress.";
 
+/** Emeralds granted once to a new Google account at first login (idempotent). */
+export const EMERALD_SIGNUP_GRANT = 1;
+/** Emeralds spent per successful generation by a signed-in user. */
+export const EMERALD_GEN_COST = 1;
+/** Structured error code returned when a signed-in user has no Emeralds left. */
+export const EMERALD_INSUFFICIENT_CODE = "emerald_insufficient";
+
 export type SubjectType = "guest" | "user";
+
+/** Most recent Emerald wallet ledger entry for a signed-in user (session payload). */
+export type EmeraldLedgerEvent = {
+  entry_type: string;
+  delta: number;
+  balance_after: number;
+  created_at: string;
+};
 
 export type SessionResponse = {
   ok: true;
@@ -27,6 +42,8 @@ export type SessionResponse = {
   entitlement: EntitlementResponse;
   current_generate: Job | null;
   emerald_balance: number | null;
+  /** Present for signed-in users so the UI can animate a fresh grant or purchase. */
+  emerald_last_event?: EmeraldLedgerEvent | null;
   analytics: { ga4_configured: boolean };
   turnstile: { configured: boolean };
 };
@@ -62,6 +79,7 @@ export type GenerateResponse = {
   backend: "stub" | "live";
   job: Job;
   entitlement: EntitlementResponse;
+  emerald_balance?: number | null;
   image_model?: string;
 };
 
@@ -78,6 +96,7 @@ export type JobResponse = {
   backend: "stub" | "live";
   job: Job;
   entitlement: EntitlementResponse;
+  emerald_balance?: number | null;
 };
 
 export type JobStatusSuccess = JobResponse;

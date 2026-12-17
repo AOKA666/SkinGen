@@ -134,6 +134,19 @@
         "null"
       ],
       "description": "Emerald wallet for signed-in Google users; null for guests."
+    },
+    "emerald_last_event": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Most recent Emerald ledger entry for the signed-in user; lets the UI animate a fresh grant or purchase. Null for guests.",
+      "properties": {
+        "entry_type": { "type": "string" },
+        "delta": { "type": "number" },
+        "balance_after": { "type": "number" },
+        "created_at": { "type": "string" }
+      }
     }
   }
 }

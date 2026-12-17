@@ -3,6 +3,7 @@ import {
   apiError,
   cookieValue,
   ensureSubject,
+  grantSignupEmerald,
   ipHash,
   readGuest,
   withCookies,
@@ -327,6 +328,15 @@ export async function googleAuthCallback(request: Request, env: Env, url: URL): 
   };
   const ip = await ipHash(env, request);
   await ensureSubject(env, subject, ip, now);
+  // One-time signup Emerald bonus. Idempotent via the ledger idempotency_key,
+  // so repeat logins never re-grant. A failed grant must not block sign-in;
+  // the next login retries it.
+  try {
+    await grantSignupEmerald(env, userId, now);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : "error";
+    console.error("emerald signup grant failed", detail);
+  }
 
   const sessionId = randomBase64Url(18);
   const exp = Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS;
