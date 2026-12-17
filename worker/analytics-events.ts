@@ -24,6 +24,7 @@ const WORKER_ONLY_EVENTS: ReadonlySet<string> = new Set([
   "refund",
   "checkout_started",
   "checkout_completed",
+  "guest_ai_cost_warn",
 ]);
 const RETENTION_DAYS = 90;
 const RATE_WINDOW_MS = 60_000;
@@ -33,7 +34,12 @@ const MAX_PROPS_BYTES = 2048;
 
 export type WorkerEventContext = { waitUntil(promise: Promise<unknown>): void };
 
-export type WorkerOwnedEventName = "checkout_started" | "purchase" | "refund" | "checkout_completed";
+export type WorkerOwnedEventName =
+  | "checkout_started"
+  | "purchase"
+  | "refund"
+  | "checkout_completed"
+  | "guest_ai_cost_warn";
 
 function hexId(prefix: "evt_" | "evs_"): string {
   const bytes = new Uint8Array(8);
