@@ -163,3 +163,32 @@ export function trackJobOutcome(result: unknown): void {
   if (status === "succeeded") track("task_complete");
   else track("task_error", { reason: reasonCode(job.error_code) });
 }
+
+// ---------------------------------------------------------------------------
+// Emerald gem wallet UI events: the one-time sign-in grant toast and the
+// "not enough gems" recharge prompt. Fire-and-forget window CustomEvents so
+// any mounted surface (nav, editor, generator) can react without new props.
+// ---------------------------------------------------------------------------
+
+export const GEM_GRANT_EVENT = "skingen:gem-grant";
+export const GEMS_SHORT_EVENT = "skingen:gem-short";
+
+/** Announce the one-time sign-in Emerald grant: analytics + the grant toast. */
+export function notifyGemGranted(amount: number): void {
+  track("gem_grant", { amount });
+  try {
+    window.dispatchEvent(new CustomEvent(GEM_GRANT_EVENT, { detail: { amount } }));
+  } catch {
+    /* UI toast is best-effort */
+  }
+}
+
+/** Announce an insufficient-gems block: analytics + the recharge prompt. */
+export function notifyGemsShort(balance: number, cost: number): void {
+  track("gems_short", { balance, cost });
+  try {
+    window.dispatchEvent(new CustomEvent(GEMS_SHORT_EVENT, { detail: { balance, cost } }));
+  } catch {
+    /* UI prompt is best-effort */
+  }
+}
