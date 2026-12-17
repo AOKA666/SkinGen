@@ -5,6 +5,7 @@ import { AccountMenu, navUserLabel } from "./AccountMenu";
 import { useSpaAnchorNavigation } from "../lib/spa-navigate";
 import { GEM_GRANT_EVENT, GEMS_SHORT_EVENT } from "../lib/site-events";
 import AnalyticsTags from "./AnalyticsTags";
+import ErrorBanner from "./ErrorBanner";
 
 export function Nav({ current }: { current?: string }) {
   const [signedIn, setSignedIn] = useState(false);
@@ -170,6 +171,7 @@ export function InnerChrome({ children }: { children: React.ReactNode }) {
     <>
       {/* Owner analytics tags, production builds only, renders nothing. */}
       <AnalyticsTags />
+      <ErrorBanner />
       <GemToast />
       <Skip />
       <Nav />

@@ -7,6 +7,7 @@ import type {
   JobStatusSuccess,
   SessionResponse,
   SkinModel,
+  SoftNotice,
 } from "@contracts/types";
 import { SIGN_IN_GEM_GRANT_AMOUNT } from "@contracts/types";
 import {
@@ -51,6 +52,10 @@ export type WorkbenchState = {
   session: SessionResponse | null;
   gate: WorkbenchGate | null;
   inFlight: Promise<void> | null;
+  /** Non-blocking copyright soft notice from the latest generate (grey hint only). */
+  softNotice: SoftNotice | null;
+  /** Shared醒目 error banner state: every failure path reports here. */
+  globalError: { message: string; retry?: () => void } | null;
 };
 
 export type GenerateRequest = {
@@ -129,6 +134,8 @@ const initialState: WorkbenchState = {
   session: null,
   gate: null,
   inFlight: null,
+  softNotice: null,
+  globalError: null,
 };
 
 let state: WorkbenchState = { ...initialState };
@@ -600,6 +607,9 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
           session: { ...state.session, entitlement: res.entitlement, backend: res.backend },
         });
       }
+      // Copyright notices never block: keep them as a grey light hint only,
+      // and clear any stale global error now that a generate succeeded.
+      patchWorkbench({ softNotice: res.soft_notice ?? null, globalError: null });
       if (res.job.job_id) rememberCurrentGenerateJobId(res.job.job_id);
       if (isActiveGenerateStatus(res.job.job_status)) {
         patchWorkbench({
@@ -744,7 +754,29 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
     startedAt,
     gate: null,
     inFlight,
+    softNotice: null,
+    globalError: null,
     ...(opts.file ? { selectedFile: opts.file } : {}),
   });
   return inFlight;
+}
+
+/**
+ * Shared醒目 error banner: any failure path (generate, upload/import,
+ * download, checkout, account load) reports here and Layout's ErrorBanner
+ * shows the fixed red banner. `retry` re-runs the failed action.
+ */
+export function reportGlobalError(message: string, retry?: () => void): void {
+  patchWorkbench({ globalError: { message, retry } });
+}
+
+export function clearGlobalError(): void {
+  patchWorkbench({ globalError: null });
+}
+
+/** Run the stored retry for the banner, clearing the banner first. */
+export function runGlobalRetry(): void {
+  const retry = state.globalError?.retry;
+  patchWorkbench({ globalError: null });
+  retry?.();
 }
