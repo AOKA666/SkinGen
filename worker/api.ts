@@ -1,4 +1,4 @@
-import { PRESET_LOOK_IDS, STUB_LABEL, type GenerateSource, type Job, type SkinModel } from "../contracts/types";
+import { EMERALD_GEN_COST, EMERALD_INSUFFICIENT_CODE, PRESET_LOOK_IDS, STUB_LABEL, type GenerateSource, type Job, type SkinModel } from "../contracts/types";
 import { buildMcpack } from "./mcpack";
 import { prepareReference } from "./generate-live";
 import { decodePng } from "./image-codec";
@@ -21,6 +21,7 @@ import {
   isUnlimitedGenSubject,
   json,
   loadEntitlementForSubject,
+  loadEmeraldLastEvent,
   recordRate,
   sessionPayload,
   withCookies,
@@ -37,6 +38,7 @@ import {
   parseEmeraldSku,
   previewTestCheckoutOpen,
 } from "./payments";
+import { EMERALD_PACKS } from "./payments/catalog";
 import {
   auditFieldsFromOutput,
   auditFieldsFromPre,
@@ -303,7 +305,12 @@ async function session(request: Request, env: Env): Promise<Response> {
   const entitlement = await loadEntitlementForSubject(env, guest);
   const emerald =
     guest.subjectType === "user" ? await loadEmeraldBalance(env, guest.subjectId) : null;
-  return withCookies(json(sessionPayload(env, guest, entitlement, current, emerald)), guest.setCookie);
+  const emeraldLastEvent =
+    guest.subjectType === "user" ? await loadEmeraldLastEvent(env, guest.subjectId) : null;
+  return withCookies(
+    json(sessionPayload(env, guest, entitlement, current, emerald, emeraldLastEvent)),
+    guest.setCookie,
+  );
 }
 
 async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext): Promise<Response> {
@@ -425,7 +432,26 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
 
   const consumes = source !== "remix" || entitlement.remix_consumes_quota;
   const chargeQuota = consumes && !unlimitedGen;
-  if (chargeQuota && entitlement.gen_remaining <= 0) {
+  const signedIn = guest.subjectType === "user";
+  // Signed-in users pay Emeralds per generation instead of the free guest
+  // allowance. Balance is checked before the job is created; the actual
+  // spend happens atomically on success (chargeSuccess).
+  let emeraldBalance: number | null = null;
+  if (signedIn && chargeQuota) {
+    emeraldBalance = await loadEmeraldBalance(env, guest.subjectId);
+    if ((emeraldBalance ?? 0) < EMERALD_GEN_COST) {
+      return withCookies(
+        apiError(402, EMERALD_INSUFFICIENT_CODE, "You’ve run out of Emeralds. Buy a pack to keep generating.", {
+          emerald_balance: emeraldBalance,
+          emerald_cost: EMERALD_GEN_COST,
+          packs: Object.values(EMERALD_PACKS),
+          topup_url: "/pricing",
+        }),
+        guest.setCookie,
+      );
+    }
+  }
+  if (!signedIn && chargeQuota && entitlement.gen_remaining <= 0) {
     return withCookies(
       apiError(429, "quota_exceeded", "You’ve used this month’s free generations. Paid plans are not available yet.", {
         gen_success_used: entitlement.gen_success_used,
@@ -436,7 +462,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
     );
   }
   const ipUsed = await ipUsedThisPeriod(env, ip, entitlement.period_start);
-  if (chargeQuota && ipUsed >= entitlement.gen_success_limit) {
+  if (!signedIn && chargeQuota && ipUsed >= entitlement.gen_success_limit) {
     return withCookies(
       apiError(429, "quota_exceeded", "You’ve used this month’s free generations. Paid plans are not available yet.", {
         reason: "ip_period_limit",
@@ -545,6 +571,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
       job: await withRawAssetUrl(env, jobToDto(saved || {}, "live"), finished.action === "succeeded"),
       entitlement: ent,
     };
+    if (signedIn) payload.emerald_balance = await loadEmeraldBalance(env, guest.subjectId);
     if (finished.action === "succeeded") {
       payload.image_model = finished.model_id;
       payload.conversion_method = finished.method;
@@ -619,12 +646,14 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
   await persistJobModeration(env, jobId, auditFieldsFromOutput(moderationPre, out));
 
   if (chargeQuota) {
-    await chargeSuccess(env, guest.subjectId, ip, entitlement.period_start, now);
+    await chargeSuccess(env, guest.subjectId, ip, entitlement.period_start, now, { jobId });
   }
 
   const saved = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>();
   const ent = await loadEntitlementForSubject(env, guest);
-  return withCookies(json({ ok: true, backend: "stub", job: jobToDto(saved || {}, "stub"), entitlement: ent }), guest.setCookie);
+  const stubPayload: Record<string, unknown> = { ok: true, backend: "stub", job: jobToDto(saved || {}, "stub"), entitlement: ent };
+  if (signedIn) stubPayload.emerald_balance = await loadEmeraldBalance(env, guest.subjectId);
+  return withCookies(json(stubPayload), guest.setCookie);
 }
 
 async function jobStatus(request: Request, env: Env, jobId: string): Promise<Response> {
@@ -641,10 +670,9 @@ async function jobStatus(request: Request, env: Env, jobId: string): Promise<Res
   });
   const entitlement = await loadEntitlementForSubject(env, guest);
   const job = await withRawAssetUrl(env, jobToDto(done.row, backendMode(env)));
-  return withCookies(
-    json({ ok: true, backend: backendMode(env), job, entitlement }),
-    guest.setCookie,
-  );
+  const payload: Record<string, unknown> = { ok: true, backend: backendMode(env), job, entitlement };
+  if (guest.subjectType === "user") payload.emerald_balance = await loadEmeraldBalance(env, guest.subjectId);
+  return withCookies(json(payload), guest.setCookie);
 }
 
 async function jobRawGet(request: Request, env: Env, jobId: string): Promise<Response> {

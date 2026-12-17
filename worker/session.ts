@@ -1,4 +1,4 @@
-import { CONCURRENT_LIMIT_MESSAGE, type Entitlement, type Job, type SessionResponse, type SubjectType } from "../contracts/types";
+import { CONCURRENT_LIMIT_MESSAGE, EMERALD_GEN_COST, EMERALD_SIGNUP_GRANT, type EmeraldLedgerEvent, type Entitlement, type Job, type SessionResponse, type SubjectType } from "../contracts/types";
 import { STUB_LABEL } from "../contracts/types";
 import { emailMatchesPreviewUnlimitedAllowlist, sessionGenRemaining } from "./preview-unlimited";
 import { backendMode, cookieName, flag, num, type Env } from "./types";
@@ -193,6 +193,7 @@ export function sessionPayload(
   entitlement: Entitlement,
   currentGenerate: Job | null = null,
   emeraldBalance: number | null = null,
+  emeraldLastEvent: EmeraldLedgerEvent | null = null,
 ): SessionResponse {
   const signedIn = subject.subjectType === "user";
   const testOpen = previewTestCheckoutOpen(env);
@@ -211,6 +212,7 @@ export function sessionPayload(
     },
     entitlement,
     emerald_balance: signedIn ? emeraldBalance : null,
+    emerald_last_event: signedIn ? emeraldLastEvent : null,
     analytics: { ga4_configured: Boolean(env.GA4_MEASUREMENT_ID && env.GA4_MEASUREMENT_ID.trim()) },
     turnstile: { configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SITE_KEY.trim()) },
     current_generate: currentGenerate,
@@ -243,7 +245,14 @@ export async function ipUsedThisPeriod(env: Env, ip: string, periodStart: string
   return row?.gen_success_used ?? 0;
 }
 
-export async function chargeSuccess(env: Env, subjectId: string, ip: string, periodStart: string, nowIso: string): Promise<void> {
+export async function chargeSuccess(
+  env: Env,
+  subjectId: string,
+  ip: string,
+  periodStart: string,
+  nowIso: string,
+  opts?: { jobId?: string | null },
+): Promise<void> {
   await env.DB.prepare(
     `UPDATE entitlements SET gen_success_used = gen_success_used + 1, updated_at = ? WHERE subject_id = ?`,
   )
@@ -255,6 +264,18 @@ export async function chargeSuccess(env: Env, subjectId: string, ip: string, per
   )
     .bind(ip, periodStart)
     .run();
+  // Signed-in users pay 1 Emerald per successful generation. Guests keep the
+  // free monthly allowance and never touch the Emerald wallet. Best effort:
+  // the pre-generation balance gate already rejected empty wallets, so a
+  // spend failure here must not fail an already-successful job.
+  if (await isUserSubjectId(env, subjectId)) {
+    try {
+      await spendEmeraldForGeneration(env, subjectId, opts?.jobId ?? null, nowIso);
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : "error";
+      console.error("emerald generation spend failed", detail);
+    }
+  }
 }
 
 /** Reverse one successful generation charge (subject + IP period). Floor at 0. */
@@ -270,6 +291,96 @@ export async function refundSuccess(env: Env, subjectId: string, ip: string, per
   )
     .bind(ip, periodStart)
     .run();
+}
+
+/** Server-only check: whether subjectId belongs to a signed-in Google user. */
+async function isUserSubjectId(env: Env, subjectId: string): Promise<boolean> {
+  try {
+    const row = await env.DB.prepare(`SELECT 1 AS one FROM users WHERE user_id = ? LIMIT 1`)
+      .bind(subjectId)
+      .first<{ one: number }>();
+    return Boolean(row);
+  } catch {
+    // users table not migrated on this environment → treat as a guest (no Emerald billing).
+    return false;
+  }
+}
+
+/**
+ * Most recent Emerald ledger entry for a signed-in user. Lets the UI animate
+ * a fresh grant or purchase by comparing created_at with the last seen event.
+ */
+export async function loadEmeraldLastEvent(env: Env, userId: string): Promise<EmeraldLedgerEvent | null> {
+  try {
+    return await env.DB.prepare(
+      `SELECT entry_type, delta, balance_after, created_at
+       FROM emerald_ledger WHERE user_id = ?
+       ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+    )
+      .bind(userId)
+      .first<EmeraldLedgerEvent>();
+  } catch {
+    // Emerald tables not migrated on this environment → no event.
+    return null;
+  }
+}
+
+/**
+ * One-time signup Emerald grant. Idempotent: the ledger's unique
+ * idempotency_key makes repeat logins a no-op, and the wallet bump only runs
+ * when the ledger row was newly inserted (D1 batch is one transaction, so a
+ * concurrent login cannot double-grant).
+ */
+export async function grantSignupEmerald(env: Env, userId: string, nowIso: string): Promise<boolean> {
+  const key = `signup_bonus:${userId}`;
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO emerald_ledger (ledger_id, user_id, entry_type, delta, balance_after, idempotency_key, created_at)
+       VALUES (?, ?, 'signup_bonus', ?, COALESCE((SELECT balance FROM emerald_wallets WHERE user_id = ?), 0) + ?, ?, ?)
+       ON CONFLICT(idempotency_key) DO NOTHING`,
+    ).bind(crypto.randomUUID(), userId, EMERALD_SIGNUP_GRANT, userId, EMERALD_SIGNUP_GRANT, key, nowIso),
+    env.DB.prepare(
+      `INSERT INTO emerald_wallets (user_id, balance, updated_at) VALUES (?, 0, ?)
+       ON CONFLICT(user_id) DO NOTHING`,
+    ).bind(userId, nowIso),
+    env.DB.prepare(
+      `UPDATE emerald_wallets SET balance = balance + ?, updated_at = ?
+       WHERE user_id = ? AND EXISTS (SELECT 1 FROM emerald_ledger WHERE idempotency_key = ?)`,
+    ).bind(EMERALD_SIGNUP_GRANT, nowIso, userId, key),
+  ]);
+  const bump = results[2];
+  return Boolean(bump && bump.meta && Number(bump.meta.changes ?? 0) > 0);
+}
+
+/**
+ * Atomically spend generation Emeralds. The ledger insert only lands when the
+ * current balance covers the cost, and the wallet decrement only runs when
+ * that ledger row was just inserted — inside one D1 batch transaction — so
+ * concurrent successes can neither double-spend (idempotency_key) nor drive
+ * the balance below zero. Returns false when the spend did not happen.
+ */
+export async function spendEmeraldForGeneration(
+  env: Env,
+  userId: string,
+  jobId: string | null,
+  nowIso: string,
+): Promise<boolean> {
+  const key = `gen:${jobId || crypto.randomUUID()}`;
+  const delta = -EMERALD_GEN_COST;
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO emerald_ledger (ledger_id, user_id, entry_type, delta, balance_after, job_id, idempotency_key, created_at)
+       SELECT ?, ?, 'gen_spend', ?, COALESCE((SELECT balance FROM emerald_wallets WHERE user_id = ?), 0) + ?, ?, ?, ?
+       WHERE COALESCE((SELECT balance FROM emerald_wallets WHERE user_id = ?), 0) >= ?
+       ON CONFLICT(idempotency_key) DO NOTHING`,
+    ).bind(crypto.randomUUID(), userId, delta, userId, delta, jobId, key, nowIso, userId, EMERALD_GEN_COST),
+    env.DB.prepare(
+      `UPDATE emerald_wallets SET balance = balance + ?, updated_at = ?
+       WHERE user_id = ? AND EXISTS (SELECT 1 FROM emerald_ledger WHERE idempotency_key = ?)`,
+    ).bind(delta, nowIso, userId, key),
+  ]);
+  const spend = results[1];
+  return Boolean(spend && spend.meta && Number(spend.meta.changes ?? 0) > 0);
 }
 
 export async function bumpExportCount(env: Env, subjectId: string, nowIso: string): Promise<void> {

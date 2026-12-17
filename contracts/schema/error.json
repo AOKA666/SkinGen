@@ -39,7 +39,8 @@
             "content_review",
             "auth_required",
             "payments_not_configured",
-            "checkout_unavailable"
+            "checkout_unavailable",
+            "emerald_insufficient"
           ]
         },
         "message": {

@@ -47,6 +47,10 @@ paths:
         subject.display_name / email_hint never include a full email.
         entitlement.gen_unlimited is true only for a preview allowlisted
         signed-in user and does not imply an active Pro plan.
+        emerald_balance is the signed-in user's Emerald wallet (1 Emerald is
+        granted once at signup; each successful generation spends 1); it is
+        null for guests. emerald_last_event carries the most recent ledger
+        entry so the UI can animate a fresh grant or purchase.
       operationId: getSession
       responses:
         "200":
@@ -83,7 +87,11 @@ paths:
         must not tell the user a live model generated the skin. A failed model
         call returns a failed job with a human-readable error and must not
         silently substitute a stub PNG as a live result. Failed jobs do not
-        consume quota.
+        consume quota. Signed-in users spend 1 Emerald per successful
+        generation; the balance is checked before the job is created and a
+        zero balance returns 402 emerald_insufficient with the balance, cost,
+        and purchasable packs in details. Guests keep the free monthly
+        allowance.
       requestBody:
         required: true
         content:
@@ -117,9 +125,15 @@ paths:
                   backend: { enum: [stub, live] }
                   job: { $ref: "./schema/job.json" }
                   entitlement: { $ref: "./schema/entitlement.json" }
+                  emerald_balance: { type: ["number", "null"], description: "Signed-in user's Emerald balance after the success charge; null/absent for guests." }
                   image_model: { type: string }
         "400":
           description: invalid_input / unsupported_media / payload_too_large
+          content:
+            application/json:
+              schema: { $ref: "./schema/error.json" }
+        "402":
+          description: emerald_insufficient — signed-in user has no Emeralds left; details include the balance, per-generation cost, and purchasable packs
           content:
             application/json:
               schema: { $ref: "./schema/error.json" }
@@ -154,6 +168,7 @@ paths:
                   ok: { const: true }
                   backend: { enum: [stub, live] }
                   job: { $ref: "./schema/job.json" }
+                  emerald_balance: { type: ["number", "null"], description: "Signed-in user's Emerald balance; null/absent for guests." }
         "404":
           description: not_found
           content:
@@ -283,6 +298,8 @@ paths:
         Exchanges the authorization code, creates a first-party session, sets the
         APP_SESSION_COOKIE (skingen_session) cookie, and 303s to the safe return path.
         Missing or unknown state does not 500 and does not leak secrets or codes.
+        New accounts are granted 1 Emerald once (idempotent signup bonus); repeat
+        logins never re-grant.
         Does not claim cloud saving is live.
       parameters:
         - name: code
