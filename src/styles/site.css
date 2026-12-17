@@ -2614,10 +2614,5 @@ body:has(.error-banner) {
   .global-error-banner .btn { flex: 1 1 140px; }
 }
 
-/* Copyright soft notice: ordinary grey light hint — never floats, never blocks. */
-.soft-notice {
-  margin: 0;
-  padding: 6px 0;
-  font-size: 13px;
-  color: var(--text-faint);
-}
+/* Copyright soft notice reuses .global-error-banner (prominent, fixed) —
+   there is deliberately no quiet grey small-text variant anywhere. */
