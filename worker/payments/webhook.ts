@@ -1,66 +1,92 @@
 /**
  * Waffo HTTP webhook verification + order.completed → Emerald credit (idempotent).
  * Signature: X-Waffo-Signature = t=<ms>,v1=<base64 RSA-SHA256 of `${t}.${rawBody}`>
+ * Verification delegates to the official @waffo/pancake-ts SDK verifyWebhook():
+ * the SDK performs the full RSA-SHA256 check against its built-in per-environment
+ * public keys (test | prod), selected by waffoEnvMode(). This Worker reads no
+ * webhook verification key from the environment and never logs key material.
  * Docs: https://docs.waffo.ai/api-reference/webhooks.md
  */
 
 import type { Env } from "../types";
-import { normalizePem } from "../content-safety/waffo-prompt-sift";
 import { EMERALD_PACKS, parseEmeraldSku } from "./catalog";
 import { isPreview } from "../types";
-import { waffoEnvMode, waffoStoreId } from "./config";
+import { waffoEnvMode, waffoStoreId, type WaffoEnvMode } from "./config";
+import * as waffoPancakeSdk from "@waffo/pancake-ts";
 
-function base64ToBytes(b64: string): Uint8Array {
-  const bin = atob(b64.replace(/\s+/g, ""));
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
+/**
+ * Narrow facade over the official SDK's verifyWebhook(). The SDK performs the
+ * full RSA-SHA256 check of the `t=<ms>,v1=<sig>` header against the signing
+ * payload `${t}.${rawBody}` and resolves the verification key as: SDK-configured
+ * public key → environment variable → SDK built-in per-environment public key.
+ * We pass only the environment (test | prod, from waffoEnvMode) and rely on the
+ * built-in keys; `publicKeyOverride` exists solely for offline tests so they can
+ * exercise the same RSA path without any environment key. No key material is
+ * ever logged here. If the SDK cannot resolve a verifier, verification fails
+ * closed (false → 401).
+ */
+type WaffoSdkVerifyWebhook = (args: {
+  rawBody: string;
+  signatureHeader: string;
+  environment: WaffoEnvMode;
+  publicKey?: string;
+}) => Promise<boolean> | boolean;
+
+function resolveSdkVerifyWebhook(): WaffoSdkVerifyWebhook {
+  const mod = waffoPancakeSdk as unknown as Record<string, unknown>;
+  const fromDefault =
+    mod.default !== null && typeof mod.default === "object"
+      ? (mod.default as Record<string, unknown>).verifyWebhook
+      : undefined;
+  const fn = typeof mod.verifyWebhook === "function" ? mod.verifyWebhook : fromDefault;
+  if (typeof fn !== "function") throw new Error("waffo_sdk_verify_webhook_unavailable");
+  return fn as WaffoSdkVerifyWebhook;
 }
 
-function parseSignatureHeader(header: string): { t: string; v1: string } | null {
-  const parts: Record<string, string> = {};
-  for (const pair of header.split(",")) {
-    const [key, ...rest] = pair.split("=");
-    if (!key || rest.length === 0) continue;
-    parts[key.trim()] = rest.join("=").trim();
+function sdkVerifyResultToBool(result: unknown): boolean {
+  if (result === true) return true;
+  if (result !== null && typeof result === "object") {
+    return (result as Record<string, unknown>).valid === true;
   }
-  if (!parts.t || !parts.v1) return null;
-  return { t: parts.t, v1: parts.v1 };
-}
-
-async function importWebhookPublicKey(pem: string): Promise<CryptoKey> {
-  const normalized = normalizePem(pem);
-  const m = /-----BEGIN PUBLIC KEY-----([\s\S]+?)-----END PUBLIC KEY-----/.exec(normalized);
-  if (!m) throw new Error("invalid_webhook_public_key");
-  const der = base64ToBytes(m[1]);
-  return crypto.subtle.importKey(
-    "spki",
-    der.buffer.slice(der.byteOffset, der.byteOffset + der.byteLength) as ArrayBuffer,
-    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-    false,
-    ["verify"],
-  );
+  return false;
 }
 
 export async function verifyWaffoWebhookSignature(
   rawBody: string,
   signatureHeader: string,
-  publicKeyPem: string,
-  nowMs = Date.now(),
+  mode: WaffoEnvMode,
+  publicKeyOverride?: string,
 ): Promise<boolean> {
-  const parsed = parseSignatureHeader(signatureHeader);
-  if (!parsed) return false;
-  const skew = Math.abs(nowMs - Number(parsed.t));
-  if (!Number.isFinite(Number(parsed.t)) || skew > 45 * 60 * 1000) return false;
-  const key = await importWebhookPublicKey(publicKeyPem);
-  const data = new TextEncoder().encode(`${parsed.t}.${rawBody}`);
-  const sig = base64ToBytes(parsed.v1);
-  return crypto.subtle.verify(
-    "RSASSA-PKCS1-v1_5",
-    key,
-    sig.buffer.slice(sig.byteOffset, sig.byteOffset + sig.byteLength) as ArrayBuffer,
-    data,
-  );
+  if (typeof rawBody !== "string" || typeof signatureHeader !== "string" || !signatureHeader.trim()) {
+    return false;
+  }
+  if (mode !== "test" && mode !== "prod") return false;
+  const options: {
+    rawBody: string;
+    signatureHeader: string;
+    environment: WaffoEnvMode;
+    publicKey?: string;
+  } = { rawBody, signatureHeader, environment: mode };
+  const override = typeof publicKeyOverride === "string" ? publicKeyOverride.trim() : "";
+  if (override) options.publicKey = override;
+  const verify = resolveSdkVerifyWebhook();
+  // Primary call convention is the options object; the positional convention
+  // (rawBody, signatureHeader, environment) is retried once. Any SDK throw —
+  // unknown option shape, malformed input, invalid signature — means unverified.
+  const attempts: Array<() => unknown> = [
+    () => verify(options),
+    () => verify(rawBody, signatureHeader, mode),
+  ];
+  for (const attempt of attempts) {
+    let result: unknown;
+    try {
+      result = await attempt();
+    } catch {
+      continue;
+    }
+    if (sdkVerifyResultToBool(result)) return true;
+  }
+  return false;
 }
 
 export type WebhookHandleResult = {
@@ -75,22 +101,25 @@ export async function handleWaffoWebhook(
   env: Env,
   rawBody: string,
   signatureHeader: string | null,
-  deps: { nowMs?: () => number } = {},
+  // `nowMs` is kept for call-site compatibility; freshness handling now lives
+  // in SDK verification. `webhookPublicKeyOverride` is test-only wiring — server
+  // code never passes it, so production always verifies against the SDK built-in
+  // per-environment public keys.
+  deps: { nowMs?: () => number; webhookPublicKeyOverride?: string } = {},
 ): Promise<WebhookHandleResult> {
   // Webhooks may arrive even while checkout UI is closed. Preview accepts only test-mode
   // events; the production Worker accepts only prod-mode events.
   if (!isWebhookEnvironmentAllowed(env)) {
     return { status: 403, body: "forbidden" };
   }
-  const pem = typeof env.WAFFO_WEBHOOK_PUBLIC_KEY === "string" ? env.WAFFO_WEBHOOK_PUBLIC_KEY.trim() : "";
-  if (!pem || !signatureHeader) return { status: 401, body: "unauthorized" };
-  let ok = false;
-  try {
-    ok = await verifyWaffoWebhookSignature(rawBody, signatureHeader, pem, (deps.nowMs ?? Date.now)());
-  } catch {
+  const envMode = waffoEnvMode(env);
+  if (!envMode || !signatureHeader) return { status: 401, body: "unauthorized" };
+  // Full RSA-SHA256 verification via the SDK built-in per-environment public
+  // key, environment selected by waffoEnvMode() (test | prod). Invalid
+  // signature or malformed header always → 401, never credited.
+  if (!(await verifyWaffoWebhookSignature(rawBody, signatureHeader, envMode, deps.webhookPublicKeyOverride))) {
     return { status: 401, body: "unauthorized" };
   }
-  if (!ok) return { status: 401, body: "unauthorized" };
 
   let event: Record<string, unknown>;
   try {
