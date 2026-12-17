@@ -61,9 +61,17 @@ paths:
       operationId: postGenerate
       description: |
         Accepts text prompt and/or uploaded image, or a remix look_id.
-        Abuse protection via guest cookie + IP hash (APP_IP_HASH_SALT).
-        Returns quota_exceeded rather than 401 when the guest is over quota.
-        Failed jobs do not consume gen_success_used.
+        Guests generate without signing in; this route has no login wall.
+        Abuse protection via guest cookie + IP hash (APP_IP_HASH_SALT). Only the
+        SHA-256 hash of salt + request IP is stored (subjects.ip_hash,
+        ip_quota.ip_hash, rate_events.ip_hash); the plaintext IP is never stored
+        or logged. Returns quota_exceeded rather than 401 when the caller’s own
+        monthly free generations are used up, and guest_ip_quota_exceeded when
+        the same IP hash has used the guest monthly limit (default 3) of
+        successful generations this calendar month. Both 429 bodies set
+        details.next_action = "login_or_purchase" and prompt signing in for the
+        1 Emerald bonus or buying Emeralds. Failed or canceled jobs consume
+        neither gen_success_used nor the IP period count.
         Manual edits, importing an existing skin, and 3D preview do not consume quota.
         Remix consumes quota when remix_consumes_quota is true [待确认].
         backend is "live" when Worker secret OPENAI_API_KEY is present, or when
@@ -129,7 +137,7 @@ paths:
             application/json:
               schema: { $ref: "./schema/error.json" }
         "429":
-          description: quota_exceeded or rate_limited (not a login wall)
+          description: quota_exceeded / guest_ip_quota_exceeded / rate_limited (never a login wall)
           content:
             application/json:
               schema: { $ref: "./schema/error.json" }

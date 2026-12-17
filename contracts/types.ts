@@ -11,6 +11,34 @@ export type ApiError = ApiErrorBody["error"];
 
 export const CONCURRENT_LIMIT_MESSAGE = "A generation is already in progress.";
 
+/**
+ * 429 quota_exceeded: the caller's own monthly free generations are used up.
+ * details.next_action = "login_or_purchase" tells the client to offer the
+ * 1 Emerald sign-in bonus or Emerald packs. Generate is never a login wall.
+ */
+export const QUOTA_EXCEEDED_MESSAGE =
+  "You’ve used all your free generations for this month. Sign in to get 1 free Emerald or buy Emeralds to keep generating.";
+
+/**
+ * 429 guest_ip_quota_exceeded: the same IP hash has used the guest monthly
+ * free-generation limit this calendar month. Only sha256(APP_IP_HASH_SALT + IP)
+ * is stored (subjects.ip_hash, ip_quota.ip_hash, rate_events.ip_hash); the
+ * plaintext IP is never stored or logged. Failed or canceled jobs do not
+ * consume the guest session or IP period counts.
+ */
+export const GUEST_IP_QUOTA_EXCEEDED_MESSAGE =
+  "This network has used all its free generations for this month. Sign in to get 1 free Emerald or buy Emeralds to keep generating.";
+
+/** details fields on the quota_exceeded / guest_ip_quota_exceeded 429 bodies. */
+export type QuotaExceededDetails = {
+  reason?: "guest_period_limit" | "ip_period_limit";
+  gen_success_used?: number;
+  gen_success_limit?: number;
+  gen_success_limit_pending?: true;
+  next_action?: "login_or_purchase";
+  login_bonus_emeralds?: number;
+};
+
 export type SubjectType = "guest" | "user";
 
 export type SessionResponse = {

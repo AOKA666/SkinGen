@@ -1,4 +1,12 @@
-import { PRESET_LOOK_IDS, STUB_LABEL, type GenerateSource, type Job, type SkinModel } from "../contracts/types";
+import {
+  GUEST_IP_QUOTA_EXCEEDED_MESSAGE,
+  PRESET_LOOK_IDS,
+  QUOTA_EXCEEDED_MESSAGE,
+  STUB_LABEL,
+  type GenerateSource,
+  type Job,
+  type SkinModel,
+} from "../contracts/types";
 import { buildMcpack } from "./mcpack";
 import { prepareReference } from "./generate-live";
 import { decodePng } from "./image-codec";
@@ -427,10 +435,13 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
   const chargeQuota = consumes && !unlimitedGen;
   if (chargeQuota && entitlement.gen_remaining <= 0) {
     return withCookies(
-      apiError(429, "quota_exceeded", "You’ve used this month’s free generations. Paid plans are not available yet.", {
+      apiError(429, "quota_exceeded", QUOTA_EXCEEDED_MESSAGE, {
+        reason: "guest_period_limit",
         gen_success_used: entitlement.gen_success_used,
         gen_success_limit: entitlement.gen_success_limit,
         gen_success_limit_pending: true,
+        next_action: "login_or_purchase",
+        login_bonus_emeralds: 1,
       }),
       guest.setCookie,
     );
@@ -438,9 +449,12 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
   const ipUsed = await ipUsedThisPeriod(env, ip, entitlement.period_start);
   if (chargeQuota && ipUsed >= entitlement.gen_success_limit) {
     return withCookies(
-      apiError(429, "quota_exceeded", "You’ve used this month’s free generations. Paid plans are not available yet.", {
+      apiError(429, "guest_ip_quota_exceeded", GUEST_IP_QUOTA_EXCEEDED_MESSAGE, {
         reason: "ip_period_limit",
+        gen_success_limit: entitlement.gen_success_limit,
         gen_success_limit_pending: true,
+        next_action: "login_or_purchase",
+        login_bonus_emeralds: 1,
       }),
       guest.setCookie,
     );
