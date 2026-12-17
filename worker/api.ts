@@ -553,6 +553,9 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
 
   const hourCount = await countRecent(env, ip, "generate", hoursAgoIso(1));
   if (!unlimitedGen && hourCount >= entitlement.gen_jobs_per_hour_limit) {
+    // Always attach the guest cookie so a first-time visitor's freshly issued
+    // guest identity survives even an error response; dropping it here made
+    // the session subject drift between /api/generate and /api/session.
     return withCookies(
       apiError(429, "rate_limited", "Too many generation attempts this hour. Try again later."),
       guest.setCookie,
