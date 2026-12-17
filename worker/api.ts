@@ -31,8 +31,10 @@ import {
 } from "./session";
 import {
   checkGuestGenerateQuota,
+  checkGuestIpQuota,
   recordGuestAiCost,
   recordGuestGenSuccess,
+  recordGuestIpQuotaSuccess,
 } from "./guest-quota";
 import { recordWorkerEvent } from "./analytics-events";
 import { recoverStaleRunningGenerateJobs } from "./jobs-stale";
@@ -488,6 +490,27 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
         guest.setCookie,
       );
     }
+    // Salted IP-hash free-quota layer (guest_ip_quota): the same monthly
+    // success limit per network, so clearing browser storage or switching
+    // browsers cannot reset it. Only sha256(salt:IP) is used; signed-in users
+    // never reach this branch. Only successful generations consume quota.
+    const ipDecision = await checkGuestIpQuota(env, ip, now);
+    if (!ipDecision.allowed) {
+      return withCookies(
+        apiError(
+          429,
+          "guest_ip_quota_exceeded",
+          "This network has used this month’s free guest generations. Sign in with Google to get 1 free gem, or buy gems on the pricing page to continue.",
+          {
+            ip_success_used: ipDecision.used,
+            ip_success_limit: ipDecision.limit,
+            login_url: "/login",
+            pricing_url: "/pricing",
+          },
+        ),
+        guest.setCookie,
+      );
+    }
   }
 
   const consumes = source !== "remix" || entitlement.remix_consumes_quota;
@@ -589,18 +612,6 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
       else await costWrite.catch(() => undefined);
     }
 
-    // Count the guest's successful generation against the monthly allowance
-    // once the follow-through actually succeeds (never on failure).
-    const countGuestSuccess =
-      guest.subjectType !== "user" && chargeQuota
-        ? followThrough.then((res) => {
-            if (res.action === "succeeded") {
-              return recordGuestGenSuccess(env, guest.subjectId, nowIso());
-            }
-          })
-        : null;
-    if (countGuestSuccess && ctx?.waitUntil) ctx.waitUntil(countGuestSuccess.catch(() => undefined));
-
     const followThroughArgs = {
       jobId,
       subjectId: guest.subjectId,
@@ -620,6 +631,21 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
       },
     } as const;
     const followThrough = runLiveGenerateFollowThrough(env, followThroughArgs);
+    // Count the guest's successful generation against both the monthly session
+    // allowance and the salted IP-hash allowance once the follow-through
+    // actually succeeds (never on failure, cancellation or safety block).
+    const countGuestSuccess =
+      guest.subjectType !== "user" && chargeQuota
+        ? followThrough.then((res) => {
+            if (res.action === "succeeded") {
+              return Promise.all([
+                recordGuestGenSuccess(env, guest.subjectId, nowIso()),
+                recordGuestIpQuotaSuccess(env, ip, nowIso()),
+              ]);
+            }
+          })
+        : null;
+    if (countGuestSuccess && ctx?.waitUntil) ctx.waitUntil(countGuestSuccess.catch(() => undefined));
     if (countGuestSuccess && !ctx?.waitUntil) await countGuestSuccess.catch(() => undefined);
 
     // Return the job id as soon as the running row exists and keep model +
@@ -745,6 +771,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
     await chargeSuccess(env, guest.subjectId, ip, entitlement.period_start, now);
     if (guest.subjectType !== "user") {
       await recordGuestGenSuccess(env, guest.subjectId, now);
+      await recordGuestIpQuotaSuccess(env, ip, now);
     }
   }
 

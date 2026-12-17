@@ -4,9 +4,12 @@ import { type Env } from "./types";
 /**
  * Guest quota + daily AI cost guardrails (migrations/0013_guest_quota.sql).
  *
- * Identity is the existing guest cookie subject_id only: no fingerprinting,
- * and the same IP is never treated as one person. The IP-level monthly and
- * hourly limits (ip_quota / rate_events) are untouched and stay enforced
+ * Identity is the existing guest cookie subject_id only: no fingerprinting.
+ * In addition to the per-session monthly quota, a salted IP-hash free-quota
+ * layer (guest_ip_quota, migrations/0014_guest_ip_quota.sql) stores only
+ * sha256(APP_IP_HASH_SALT + ':' + CF-Connecting-IP) — never plaintext IPs —
+ * and blocks signed-out guests beyond the same monthly success limit. Signed-in
+ * users bypass it. The hourly limits (ip_quota / rate_events) stay enforced
  * elsewhere.
  *
  * Gating:
@@ -200,6 +203,68 @@ export async function recordGuestAiCost(
     paused: total >= guestDailyPauseCents(env),
     dailyCostCents: total,
   };
+}
+
+export interface GuestIpQuotaDecision {
+  allowed: boolean;
+  used: number;
+  limit: number;
+}
+
+async function loadGuestIpRow(env: Env, ipHash: string): Promise<{ month_start: string; gen_success_used: number } | null> {
+  try {
+    return await env.DB.prepare(
+      `SELECT month_start, gen_success_used FROM guest_ip_quota WHERE ip_hash = ?`,
+    )
+      .bind(ipHash)
+      .first<{ month_start: string; gen_success_used: number }>();
+  } catch {
+    // Migration not applied yet: degrade to "no record" instead of failing the request.
+    return null;
+  }
+}
+
+/**
+ * Salted IP-hash free-quota verdict for one guest generate attempt. Guests only;
+ * signed-in users must bypass this layer. Identity is sha256(salt:IP) from
+ * worker/session.ts ipHash() — no plaintext IP is stored or logged. Uses the
+ * same monthly FREE_GEN_SUCCESS_LIMIT (default 3) as the guest session quota.
+ * Clears browser storage or a fresh guest cookie cannot reset it.
+ */
+export async function checkGuestIpQuota(env: Env, ipHash: string, nowIso: string): Promise<GuestIpQuotaDecision> {
+  const period = calendarMonthUtc();
+  try {
+    await env.DB.prepare(
+      `INSERT INTO guest_ip_quota (ip_hash, month_start, gen_success_used, updated_at)
+       VALUES (?, ?, 0, ?)
+       ON CONFLICT(ip_hash) DO UPDATE SET
+         month_start = ?, gen_success_used = 0, updated_at = ?
+       WHERE guest_ip_quota.month_start < ?`,
+    )
+      .bind(ipHash, period.start, nowIso, period.start, nowIso, period.start)
+      .run();
+  } catch {
+    // Migration not applied yet.
+  }
+  const row = await loadGuestIpRow(env, ipHash);
+  const used = row && row.month_start === period.start ? row.gen_success_used : 0;
+  const limit = envNum(env, "FREE_GEN_SUCCESS_LIMIT", 3);
+  return { allowed: used < limit, used, limit };
+}
+
+/** Count one successful guest generation against the IP-hash monthly allowance. Never call for signed-in users. */
+export async function recordGuestIpQuotaSuccess(env: Env, ipHash: string, nowIso: string): Promise<void> {
+  const period = calendarMonthUtc();
+  await env.DB.prepare(
+    `INSERT INTO guest_ip_quota (ip_hash, month_start, gen_success_used, updated_at)
+     VALUES (?, ?, 1, ?)
+     ON CONFLICT(ip_hash) DO UPDATE SET
+       month_start = ?,
+       gen_success_used = CASE WHEN guest_ip_quota.month_start = ? THEN guest_ip_quota.gen_success_used + 1 ELSE 1 END,
+       updated_at = ?`,
+  )
+    .bind(ipHash, period.start, nowIso, period.start, period.start, nowIso)
+    .run();
 }
 
 /** Daily cost snapshot for session payloads; editing/download never consult pause state. */
