@@ -1,9 +1,39 @@
 import { useSyncExternalStore } from "react";
-import type { Entitlement, GenerateSuccess, Job, JobStatusSuccess, SessionResponse, SkinModel } from "@contracts/types";
-import { ApiError, SERVICE_INTERRUPTED_MESSAGE, apiErrorMessage, generateSkin, getJob, getSession, isQuota } from "./api";
+import type {
+  Entitlement,
+  GenerateMode,
+  GenerateSuccess,
+  Job,
+  JobStatusSuccess,
+  SessionResponse,
+  SkinModel,
+} from "@contracts/types";
+import { SIGN_IN_GEM_GRANT_AMOUNT } from "@contracts/types";
+import {
+  ApiError,
+  GEM_COST_PER_CUSTOM_GENERATION,
+  SERVICE_INTERRUPTED_MESSAGE,
+  apiErrorMessage,
+  generateSkin,
+  getJob,
+  getSession,
+  insufficientGemsInfo,
+  isInsufficientGemsError,
+  isQuota,
+} from "./api";
 import { PRESETS } from "./presets";
+import { safeReturnTo } from "./safe-return";
 
-export type Phase = "empty" | "invalid" | "generating" | "failure" | "result" | "quota" | "download-success";
+export type Phase =
+  | "empty"
+  | "invalid"
+  | "generating"
+  | "failure"
+  | "result"
+  | "quota"
+  | "download-success"
+  | "signin-required"
+  | "gems-required";
 
 export type WorkbenchState = {
   prompt: string;
@@ -18,6 +48,7 @@ export type WorkbenchState = {
   selectedFile: File | null;
   startedAt: number | null;
   session: SessionResponse | null;
+  gate: WorkbenchGate | null;
   inFlight: Promise<void> | null;
 };
 
@@ -27,12 +58,43 @@ export type GenerateRequest = {
   file?: File | null;
 };
 
+/**
+ * Why a custom generation attempt stopped before a job was submitted, and
+ * the link its prompt should offer.
+ */
+export type WorkbenchGate =
+  | { kind: "signin"; signInHref: string }
+  | { kind: "gems"; balance: number; cost: number; pricingHref: string };
+
+/** Message for a signed-out visitor starting a custom generation. */
+export const SIGN_IN_REQUIRED_MESSAGE = `Custom skins need an account. Sign in to generate a skin of your own — your first sign-in includes ${SIGN_IN_GEM_GRANT_AMOUNT} free Emerald gem${SIGN_IN_GEM_GRANT_AMOUNT === 1 ? "" : "s"}, and every custom generation uses one.`;
+
+function currentPathname(): string {
+  try {
+    if (typeof window === "undefined" || !window.location) return "/";
+    return window.location.pathname || "/";
+  } catch {
+    return "/";
+  }
+}
+
+/** Login link with a safe same-origin return path (src/lib/safe-return.ts). */
+export function workbenchSignInHref(): string {
+  return `/login?next=${encodeURIComponent(safeReturnTo(currentPathname()))}`;
+}
+
+/** Custom = user-authored prompt or upload; built-in preset remixes stay free. */
+export function isCustomGenerateSource(source: GenerateRequest["source"]): boolean {
+  return source === "text" || source === "image";
+}
+
 export type WorkbenchGenerateFn = (opts: {
   prompt?: string;
   file?: File | null;
   model: SkinModel;
   source: "text" | "image" | "remix";
   lookId?: string;
+  mode?: GenerateMode;
 }) => Promise<GenerateSuccess>;
 
 export type WorkbenchGetJobFn = (jobId: string) => Promise<JobStatusSuccess>;
@@ -61,6 +123,7 @@ const initialState: WorkbenchState = {
   selectedFile: null,
   startedAt: null,
   session: null,
+  gate: null,
   inFlight: null,
 };
 
@@ -306,13 +369,14 @@ function applyTerminalJob(job: Job, entitlement?: Entitlement, backend?: Session
       : state.session;
   if (job.job_status === "failed" || job.job_status === "canceled") {
     patchWorkbench({
-      session,
-      job,
-      errorText: apiErrorMessage("job_failed", job.error_message),
-      phase: "failure",
-      startedAt: null,
-      inFlight: null,
-    });
+    session,
+    job,
+    errorText: apiErrorMessage("job_failed", job.error_message),
+    phase: "failure",
+    gate: null,
+    startedAt: null,
+    inFlight: null,
+  });
     return;
   }
   if (job.job_status === "succeeded" && job.asset_url) {
@@ -321,17 +385,18 @@ function applyTerminalJob(job: Job, entitlement?: Entitlement, backend?: Session
       session && !session.entitlement.gen_unlimited && session.entitlement.gen_remaining <= 0,
     );
     patchWorkbench({
-      session,
-      job,
-      skinUrl: `${job.asset_url}?t=${Date.now()}`,
-      dirty: false,
-      spinning: true,
-      skinName: fromLook ?? "Starting skin",
-      phase: exhausted ? "quota" : "result",
-      errorText: "",
-      startedAt: null,
-      inFlight: null,
-    });
+    session,
+    job,
+    skinUrl: `${job.asset_url}?t=${Date.now()}`,
+    dirty: false,
+    spinning: true,
+    skinName: fromLook ?? "Starting skin",
+    phase: exhausted ? "quota" : "result",
+    errorText: "",
+    gate: null,
+    startedAt: null,
+    inFlight: null,
+  });
     return;
   }
   patchWorkbench({
@@ -339,6 +404,7 @@ function applyTerminalJob(job: Job, entitlement?: Entitlement, backend?: Session
     job,
     phase: "failure",
     errorText: "The job did not return a skin file.",
+    gate: null,
     startedAt: null,
     inFlight: null,
   });
@@ -367,6 +433,7 @@ async function watchGenerateJob(job: Job, id: number): Promise<void> {
       job: current,
       errorText: err instanceof ApiError ? apiErrorMessage(err.code, err.message) : "We could not finish this generation.",
       phase: "failure",
+      gate: null,
       startedAt: null,
       inFlight: null,
     });
@@ -384,6 +451,7 @@ function beginWatching(job: Job): Promise<void> {
     job,
     skinName: nameForLook(job.look_id) ?? "Starting skin",
     startedAt,
+    gate: null,
     inFlight,
   });
   return inFlight;
@@ -406,6 +474,22 @@ export function resumeGenerateJob(job: Job): Promise<void> {
   }
   applyTerminalJob(job);
   return Promise.resolve();
+}
+
+/**
+ * Session for the custom-generation gate: reuse the loaded one, fetch once
+ * when missing, and treat a failed fetch as signed out so the UI can prompt
+ * instead of POSTing blind. Never redirects anywhere.
+ */
+async function resolveSessionForGate(): Promise<SessionResponse | null> {
+  if (state.session) return state.session;
+  try {
+    const session = await getSessionFn();
+    applySession(session);
+    return session;
+  } catch {
+    return null;
+  }
 }
 
 function activeJobFromState(): Job | null {
@@ -479,12 +563,42 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
   if (known) {
     return resumeGenerateJob(known);
   }
+  // A signed-out visitor starting a custom generation gets a sign-in prompt
+  // instead of a submitted job. Free preset generation never sees this gate,
+  // and nothing here redirects on page load.
+  if (isCustomGenerateSource(opts.source) && state.session && state.session.subject.subject_type !== "user") {
+    patchWorkbench({
+      errorText: SIGN_IN_REQUIRED_MESSAGE,
+      phase: "signin-required",
+      gate: { kind: "signin", signInHref: workbenchSignInHref() },
+      startedAt: null,
+      inFlight: null,
+    });
+    return Promise.resolve();
+  }
   const snapshot = state;
   const file = opts.file ?? snapshot.selectedFile;
   const skinName = opts.source === "remix" ? nameForLook(opts.lookId) : "Starting skin";
   const startedAt = Date.now();
   const id = ++runId;
+  const gated = isCustomGenerateSource(opts.source);
   const inFlight = (async () => {
+    // Session not loaded yet: resolve it now (no redirect) and stop with the
+    // sign-in prompt for guests before any POST happens.
+    if (gated) {
+      const session = await resolveSessionForGate();
+      if (id !== runId) return;
+      if (!session || session.subject.subject_type !== "user") {
+        patchWorkbench({
+          errorText: SIGN_IN_REQUIRED_MESSAGE,
+          phase: "signin-required",
+          gate: { kind: "signin", signInHref: workbenchSignInHref() },
+          startedAt: null,
+          inFlight: null,
+        });
+        return;
+      }
+    }
     try {
       const res = await generateFn({
         prompt: snapshot.prompt.trim(),
@@ -492,6 +606,7 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
         model: snapshot.model,
         source: opts.source,
         lookId: opts.lookId,
+        mode: gated ? "custom" : "free",
       });
       if (id !== runId) return;
       if (res.entitlement && state.session) {
@@ -519,6 +634,33 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
       if (isQuota(err)) {
         clearCurrentGenerateJobId();
         patchWorkbench({ phase: "quota", startedAt: null, inFlight: null });
+        return;
+      }
+      if (isInsufficientGemsError(err)) {
+        // Out of gems for a custom skin: inline prompt with the wallet
+        // balance, the per-skin cost, and a pricing link.
+        clearCurrentGenerateJobId();
+        const info = insufficientGemsInfo(err);
+        patchWorkbench({
+          errorText: apiErrorMessage(err.code, err.message),
+          phase: "gems-required",
+          gate: { kind: "gems", balance: info.balance, cost: info.cost, pricingHref: "/pricing" },
+          startedAt: null,
+          inFlight: null,
+        });
+        return;
+      }
+      if (err instanceof ApiError && err.code === "auth_required") {
+        // Server-side account gate (e.g. an expired session): show the same
+        // sign-in prompt as the client gate, never a redirect.
+        clearCurrentGenerateJobId();
+        patchWorkbench({
+          errorText: apiErrorMessage(err.code, err.message),
+          phase: "signin-required",
+          gate: { kind: "signin", signInHref: workbenchSignInHref() },
+          startedAt: null,
+          inFlight: null,
+        });
         return;
       }
       if (err instanceof ApiError && err.code === "concurrent_limit") {
@@ -602,6 +744,7 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
     phase: "generating",
     skinName,
     startedAt,
+    gate: null,
     inFlight,
     ...(opts.file ? { selectedFile: opts.file } : {}),
   });
