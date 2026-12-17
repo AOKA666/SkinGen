@@ -82,6 +82,21 @@ paths:
         gem_cost when the balance is too low. The one-time sign-in gem grant
         (grantedGem on the JSON auth response) tops the wallet up once per user.
         Returns quota_exceeded rather than 401 when the guest is over quota.
+        Guest (signed-out) free generation is additionally counted per guest
+        cookie subject (never per IP, no fingerprinting): each guest succeeds
+        at most FREE_GEN_SUCCESS_LIMIT (default 3) times per calendar month;
+        the next success attempt returns 429 guest_quota_exceeded with
+        error.details.login_url and pricing_url so the UI can show the Google
+        sign-in and gem top-up entries. Editing, 3D preview, importing, and
+        downloads never require login and are never gated by this quota.
+        Daily AI cost guardrail (guests only): every guest AI generation
+        attempt — success, failure, or retry — accumulates cost. Reaching
+        GUEST_AI_DAILY_WARN_CENTS (default 300 = ¥3) records a warning
+        (guest_ai_cost_warn measurement event); reaching
+        GUEST_AI_DAILY_PAUSE_CENTS (default 500 = ¥5) pauses guest AI
+        generation until the next UTC day with 429 guest_paused. Editing and
+        downloads are unaffected. Signed-in users are never gated by either
+        guardrail.
         Failed jobs do not consume gen_success_used.
         Manual edits, importing an existing skin, and 3D preview do not consume quota.
         Remix consumes quota when remix_consumes_quota is true [待确认].
@@ -176,7 +191,7 @@ paths:
             application/json:
               schema: { $ref: "./schema/error.json" }
         "429":
-          description: quota_exceeded or rate_limited (not a login wall)
+          description: quota_exceeded, guest_quota_exceeded, guest_paused, or rate_limited (not a login wall)
           content:
             application/json:
               schema: { $ref: "./schema/error.json" }
