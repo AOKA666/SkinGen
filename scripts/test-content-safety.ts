@@ -184,6 +184,37 @@ test("output gate fail-closed without DeepSeek key", async () => {
   assert.notEqual(out.verdict, "allow");
 });
 
+test("output gate downgrades copyright/character block reasons to allow (reason kept for audit)", async () => {
+  const env = { DEEPSEEK_API_KEY: "sk-test", DEEPSEEK_BASE_URL: "https://api.deepseek.com" } as Env;
+  const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const out = await gateSkinBeforeDisplay(env, png, {
+    fetch: async () =>
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: '{"verdict":"block","reason":"clear third-party copyrighted character (spiderman)"}' } }],
+        }),
+        { status: 200 },
+      ),
+  });
+  assert.equal(out.verdict, "allow");
+  assert.match(out.reason || "", /copyright|spiderman/i);
+});
+
+test("output gate still blocks real violations (violence/gore)", async () => {
+  const env = { DEEPSEEK_API_KEY: "sk-test", DEEPSEEK_BASE_URL: "https://api.deepseek.com" } as Env;
+  const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const out = await gateSkinBeforeDisplay(env, png, {
+    fetch: async () =>
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: '{"verdict":"block","reason":"extreme gore beheading imagery"}' } }],
+        }),
+        { status: 200 },
+      ),
+  });
+  assert.equal(out.verdict, "block");
+});
+
 test("output gate respects injected moderator", async () => {
   const png = new Uint8Array([1, 2, 3]);
   const out = await gateSkinBeforeDisplay({} as Env, png, {
