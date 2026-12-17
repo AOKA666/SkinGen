@@ -14,6 +14,7 @@ import {
   buildImagePrompt,
   buildPrompt,
   extractJsonObject,
+  hasPixelArt,
   refineSpecColorsFromImage,
   render,
   sanitize,
@@ -496,11 +497,13 @@ export async function designSpecFromImage(
     const ran = await postChatCompletions(env, content, { model: visionModel });
     try {
       let spec = sanitize(extractJsonObject(ran.text));
-      try {
-        const rgba = decodeImage(image);
-        spec = refineSpecColorsFromImage(spec, rgba);
-      } catch {
-        // Color refine is best-effort; keep sanitized vision params if decode fails.
+      if (!hasPixelArt(spec)) {
+        try {
+          const rgba = decodeImage(image);
+          spec = refineSpecColorsFromImage(spec, rgba);
+        } catch {
+          // Color refine is best-effort; keep sanitized vision params if decode fails.
+        }
       }
       return { spec, model_id: ran.model_id, usage: ran.usage };
     } catch {

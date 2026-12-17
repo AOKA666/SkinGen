@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import StaticPage from "./StaticPage";
 import pricingHtml from "../content/pricing.html?raw";
-import { getSession, safeVisitorErrorMessage } from "../lib/api";
-import { reportGlobalError } from "../lib/workbench-store";
+import { apiErrorMessage, getGemBalance, getSession, safeVisitorErrorMessage } from "../lib/api";
+import { applySession, clearGlobalError, reportGlobalError } from "../lib/workbench-store";
+import { EmeraldIcon } from "../components/EmeraldIcon";
 
 type PackSku = "emerald_20" | "emerald_100";
 type CheckoutStatus = "loading" | "closed" | "open" | "signed_out";
@@ -48,11 +49,13 @@ export default function PricingPage() {
   // original in-app path here (?next=…) so sign-in returns them to that flow
   // instead of dropping context; default stays this page.
   const returnTo = sanitizeReturnTo(params.get("next")) || "/pricing";
+  const checkoutSuccess = params.get("checkout") === "success";
   const [status, setStatus] = useState<CheckoutStatus>("loading");
   const [packs, setPacks] = useState<CatalogPack[]>(PUBLIC_CATALOG);
   const [busy, setBusy] = useState<PackSku | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [askSignIn, setAskSignIn] = useState(false);
+  const [walletBalance, setWalletBalance] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -65,7 +68,7 @@ export default function PricingPage() {
             if (!res.ok) {
               throw new Error(
                 body.error?.code
-                  ? safeVisitorErrorMessage(body.error.code, body.error.message)
+                  ? apiErrorMessage(body.error.code, body.error.message)
                   : body.error?.message && /^[\x20-\x7E]+$/.test(body.error.message)
                     ? body.error.message
                     : "The purchase catalog could not be loaded. Please try again in a moment.",
@@ -75,6 +78,9 @@ export default function PricingPage() {
           }),
         ]);
         if (cancelled) return;
+        clearGlobalError();
+        applySession(sessionResponse);
+        setWalletBalance(getGemBalance(sessionResponse));
 
         const serverPacks = catalogResponse.packs?.filter((pack) => isPackSku(pack.sku));
         if (serverPacks?.length) setPacks(serverPacks);
@@ -100,6 +106,30 @@ export default function PricingPage() {
       cancelled = true;
     };
   }, []);
+
+  // When returning from Waffo checkout (?checkout=success), re-poll session
+  // briefly so newly credited Emeralds from the webhook appear right away.
+  useEffect(() => {
+    if (!checkoutSuccess) return;
+    let cancelled = false;
+    const timers = [2000, 5000].map((delay) =>
+      window.setTimeout(() => {
+        getSession()
+          .then((s) => {
+            if (cancelled) return;
+            applySession(s);
+            setWalletBalance(getGemBalance(s));
+          })
+          .catch(() => {
+            /* ignore best-effort balance refresh */
+          });
+      }, delay),
+    );
+    return () => {
+      cancelled = true;
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [checkoutSuccess]);
 
   useEffect(() => {
     const root = document.querySelector(".pricing-grid");
@@ -153,7 +183,7 @@ export default function PricingPage() {
           if (!res.ok || !body.checkout_url) {
             reportGlobalError(
               body.error?.code
-                ? safeVisitorErrorMessage(body.error.code, body.error.message)
+                ? apiErrorMessage(body.error.code, body.error.message)
                 : "Checkout could not be started. Please try again in a moment.",
               () => void startCheckout(checkoutPack),
             );
@@ -204,6 +234,27 @@ export default function PricingPage() {
 
   return (
     <>
+      {checkoutSuccess ? (
+        <div className="callout callout-ok" role="status" style={{ margin: "1.25rem auto 1.5rem", maxWidth: "40rem" }}>
+          <p className="title" style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+            <EmeraldIcon size={20} />
+            <span>Payment received</span>
+          </p>
+          <p>
+            Thank you for your purchase! Your Emerald pack is credited automatically once payment confirmation finishes.
+            {typeof walletBalance === "number" ? (
+              <>
+                {" "}Current balance: <strong>{walletBalance} Emerald{walletBalance === 1 ? "" : "s"}</strong>.
+              </>
+            ) : null}
+          </p>
+          <div className="btn-row">
+            <Link className="btn btn-primary" to="/">
+              Back to the generator
+            </Link>
+          </div>
+        </div>
+      ) : null}
       {askSignIn ? (
         <div className="callout callout-warn" role="alert" style={{ margin: "0 auto 2rem", maxWidth: "40rem" }}>
           <p className="title">Sign in to buy</p>

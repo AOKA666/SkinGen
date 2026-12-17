@@ -6,6 +6,7 @@ import { useSpaAnchorNavigation } from "../lib/spa-navigate";
 import { GEM_GRANT_EVENT, GEMS_SHORT_EVENT } from "../lib/site-events";
 import AnalyticsTags from "./AnalyticsTags";
 import ErrorBanner from "./ErrorBanner";
+import { EmeraldIcon } from "./EmeraldIcon";
 
 export function Nav({ current }: { current?: string }) {
   const [signedIn, setSignedIn] = useState(false);
@@ -130,7 +131,7 @@ export function GemToast() {
         {grants.map((grant) => (
           <div key={grant.id} className="gem-toast" role="status">
             <span className="gem-toast-icon" aria-hidden="true">
-              💎
+              <EmeraldIcon size={18} />
             </span>
             <span>
               +{grant.amount} Emerald{grant.amount === 1 ? "" : "s"} added to your wallet
@@ -141,7 +142,10 @@ export function GemToast() {
       {shortInfo ? (
         <div className="gem-short-overlay" role="alertdialog" aria-modal="true" aria-label="Not enough Emerald gems">
           <div className="gem-short-modal">
-            <p className="gem-short-title">💎 Not enough Emerald gems</p>
+            <p className="gem-short-title" style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+              <EmeraldIcon size={20} />
+              <span>Not enough Emerald gems</span>
+            </p>
             <p>
               Each custom skin costs {shortInfo.cost} Emerald gem{shortInfo.cost === 1 ? "" : "s"}, and your wallet
               has {shortInfo.balance}. Pick a prepaid pack to keep creating — packs are one-time purchases with no

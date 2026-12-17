@@ -543,3 +543,119 @@ test("findCharacterBounds strips light outer matte then lifts armor", async () =
   assert.equal(rep.stray, 0);
   assert.equal(rep.baseHole, 0);
 });
+
+test("pixel-art grids render cleanly onto 64x64 UV with 360 wrapping and survive refineSpecColorsFromImage", async () => {
+  const { hasPixelArt, refineSpecColorsFromImage } = await import("../shared/param-skin/index.ts");
+  const spec = sanitize({
+    slim: false,
+    shade: "rich",
+    hat: { style: "mask", color: "#c81d25", color2: "#16161e" },
+    top: { style: "bodysuit", color: "#c81d25", accent: "#173b8f", detail: "web", extra: "#16161e" },
+    bottom: { style: "jeans", color: "#173b8f", accent: "#c81d25" },
+    shoes: { style: "boot", color: "#c81d25" },
+    art: {
+      palette: {
+        R: "#d62229",
+        r: "#a8181f",
+        K: "#15151e",
+        W: "#f5f7fc",
+        B: "#183e96",
+        b: "#102b6b",
+      },
+      headFront: [
+        "RKRKKRKR",
+        "RRRRRRRR",
+        "KKRRRRKK",
+        "KWWKKWWK",
+        "KWWKKWWK",
+        "RKKRRKKR",
+        "RRKRRKRR",
+        "RKRKKRKR",
+      ],
+      headOverlay: [
+        "........",
+        "........",
+        "KK....KK",
+        "K......K",
+        "K......K",
+        ".KK..KK.",
+        "........",
+        "........",
+      ],
+      bodyFront: [
+        "RRKRRKRR",
+        "RRRRRRRR",
+        "BRKRRKRB",
+        "BRRKKRRB",
+        "BRKKKKRB",
+        "BRRKKRRB",
+        "BRKRRKRB",
+        "BBRRRRBB",
+        "BBRRRRBB",
+        "BBBRRBBB",
+        "BBBBBBBB",
+        "BBBBBBBB",
+      ],
+      armFront: [
+        "RRKR",
+        "RRRR",
+        "RRBB",
+        "RRBB",
+        "RRBB",
+        "RBBB",
+        "RBBB",
+        "RBBB",
+        "RRKR",
+        "RRRR",
+        "RKRK",
+        "rrrr",
+      ],
+      legFront: [
+        "BBBB",
+        "BBBB",
+        "BBbB",
+        "BBBB",
+        "BBBB",
+        "BBBB",
+        "RRKR",
+        "RRRR",
+        "RRKR",
+        "RRRR",
+        "rKrK",
+        "rrrr",
+      ],
+    },
+  });
+  assert.equal(hasPixelArt(spec), true);
+  assert.equal(spec.hat.style, "mask");
+  assert.equal(spec.top.style, "bodysuit");
+
+  const img = syntheticFigure({
+    bg: [16, 16, 20],
+    head: [190, 30, 36],
+    torso: [190, 30, 36],
+    accent: [240, 240, 248],
+    glow: [240, 245, 255],
+    legs: [24, 62, 150],
+  });
+  const refined = refineSpecColorsFromImage(spec, img);
+  assert.equal(refined.top.style, "bodysuit");
+  assert.equal(refined.hat.style, "mask");
+  assert.equal(hasPixelArt(refined), true);
+
+  for (const slim of [false, true]) {
+    const s = { ...refined, slim };
+    const { pixels, rep } = render(s, false);
+    assert.equal(rep.stray, 0, `slim=${slim} stray`);
+    assert.equal(rep.partial, 0, `slim=${slim} partial`);
+    assert.equal(rep.baseHole, 0, `slim=${slim} baseHole`);
+    const P = parts(slim);
+    assert.equal(unusedTransparency(pixels, mask(P)).opaqueUnused, 0, `slim=${slim} opaqueUnused`);
+    const [hx, hy] = rect(P.head, "front");
+    const eye = ((hy + 3) * 64 + (hx + 1)) * 4;
+    assert.ok(pixels[eye]! >= 235 && pixels[eye + 1]! >= 235 && pixels[eye + 2]! >= 235, "white eye preserved");
+    const [lx, ly] = rect(P.rLeg, "right");
+    const legPx = ((ly + 1) * 64 + (lx + 1)) * 4;
+    assert.ok(pixels[legPx + 2]! > pixels[legPx]!, "wrapped leg side stays blue");
+  }
+});

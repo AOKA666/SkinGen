@@ -1,10 +1,11 @@
 export const ENUM = {
   hair: ["none", "short", "long", "bob", "spiky"] as const,
-  eyes: ["normal", "anime", "round"] as const,
+  eyes: ["normal", "anime", "round", "angled", "slit", "visor"] as const,
   mouth: ["smile", "flat", "open", "none"] as const,
-  hat: ["none", "cap", "beanie", "helmet"] as const,
-  top: ["tshirt", "hoodie", "sailor", "jacket", "armor"] as const,
-  detail: ["plain", "stripes", "emblem"] as const,
+  hat: ["none", "cap", "beanie", "helmet", "mask", "hood", "crown"] as const,
+  top: ["tshirt", "hoodie", "sailor", "jacket", "armor", "bodysuit", "suit"] as const,
+  detail: ["plain", "stripes", "emblem", "web", "vneck", "zipper", "plaid"] as const,
+  emblem: ["none", "spider", "reactor", "star", "heart", "lightning", "shield", "crest"] as const,
   bottom: ["jeans", "shorts", "skirt"] as const,
   socks: ["none", "knee", "ankle"] as const,
   shoes: ["sneaker", "boot", "loafer", "barefoot"] as const,
@@ -18,11 +19,33 @@ export type MouthStyle = (typeof ENUM.mouth)[number];
 export type HatStyle = (typeof ENUM.hat)[number];
 export type TopStyle = (typeof ENUM.top)[number];
 export type DetailStyle = (typeof ENUM.detail)[number];
+export type EmblemStyle = (typeof ENUM.emblem)[number];
 export type BottomStyle = (typeof ENUM.bottom)[number];
 export type SocksStyle = (typeof ENUM.socks)[number];
 export type ShoesStyle = (typeof ENUM.shoes)[number];
 export type TextureStyle = (typeof ENUM.texture)[number];
 export type ShadeStyle = (typeof ENUM.shade)[number];
+
+/**
+ * Direct palette-indexed pixel-art grids painted over the base template.
+ * '.' or ' ' leaves the underlying base pixel (or transparent overlay) untouched.
+ */
+export type SkinPixelArt = {
+  palette: Record<string, string>;
+  headFront?: string[];
+  headBack?: string[];
+  headSide?: string[];
+  headTop?: string[];
+  headOverlay?: string[];
+  bodyFront?: string[];
+  bodyBack?: string[];
+  bodySide?: string[];
+  bodyOverlay?: string[];
+  armFront?: string[];
+  armBack?: string[];
+  legFront?: string[];
+  legBack?: string[];
+};
 
 export type SkinSpec = {
   slim: boolean;
@@ -37,10 +60,11 @@ export type SkinSpec = {
   glasses: boolean;
   glassesColor: string;
   hat: { style: HatStyle; color: string; color2: string };
-  top: { style: TopStyle; color: string; accent: string; detail: DetailStyle; extra: string };
+  top: { style: TopStyle; color: string; accent: string; detail: DetailStyle; extra: string; emblem?: EmblemStyle };
   bottom: { style: BottomStyle; color: string; accent: string };
   socks: { style: SocksStyle; color: string; stripe: string };
   shoes: { style: ShoesStyle; color: string };
+  art?: SkinPixelArt;
 };
 
 export const DEFAULT_SPEC: SkinSpec = {

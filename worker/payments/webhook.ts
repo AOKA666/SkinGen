@@ -29,13 +29,25 @@ export async function verifyWaffoWebhookSignature(
 ): Promise<boolean> {
   if (!signatureHeader || !signatureHeader.trim()) return false;
   try {
-    // await works for sync and async SDK implementations alike.
-    const result: unknown = await verifyWebhook(rawBody, signatureHeader, environment);
+    // @waffo/pancake-ts verifyWebhook() takes VerifyWebhookOptions ({ environment })
+    // and returns the parsed WebhookEvent object on success, or throws on invalid signature.
+    const result: unknown = await verifyWebhook(rawBody, signatureHeader, { environment });
     if (typeof result === "boolean") return result;
     if (result && typeof result === "object") {
-      const flags = result as { verified?: unknown; valid?: unknown; ok?: unknown; success?: unknown };
-      for (const flag of [flags.verified, flags.valid, flags.ok, flags.success]) {
+      const obj = result as {
+        verified?: unknown;
+        valid?: unknown;
+        ok?: unknown;
+        success?: unknown;
+        eventType?: unknown;
+        eventId?: unknown;
+        id?: unknown;
+      };
+      for (const flag of [obj.verified, obj.valid, obj.ok, obj.success]) {
         if (typeof flag === "boolean") return flag;
+      }
+      if (typeof obj.eventType === "string" && (typeof obj.eventId === "string" || typeof obj.id === "string")) {
+        return true;
       }
     }
     // Unknown result shapes fail closed.

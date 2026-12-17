@@ -12,6 +12,7 @@ export type Painter = {
   px: (k: string, f: string, x: number, y: number, col: string, nz: number) => void;
   rect: (k: string, f: string, x: number, y: number, w: number, h: number, col: string, nz: number) => void;
   fill: (k: string, f: string, col: string, nz: number) => void;
+  clear: (k: string, f: string) => void;
   pat: (
     k: string,
     f: string,
@@ -36,6 +37,7 @@ export function Painter(P: Parts, seed: number, amp: number): Painter {
     px: () => {},
     rect: () => {},
     fill: () => {},
+    clear: () => {},
     pat: () => {},
     dims: () => [0, 0],
   };
@@ -67,6 +69,20 @@ export function Painter(P: Parts, seed: number, amp: number): Painter {
     }
   }
   const fill = (k: string, f: string, col: string, nz: number) => fillRect(k, f, 0, 0, 99, 99, col, nz);
+  function clear(k: string, f: string) {
+    const r = rect(P[k as keyof Parts], f);
+    for (let j = 0; j < r[3]; j++) {
+      for (let i = 0; i < r[2]; i++) {
+        const idx = (r[1] + j) * 64 + r[0] + i;
+        const o = idx * 4;
+        buf[o] = 0;
+        buf[o + 1] = 0;
+        buf[o + 2] = 0;
+        buf[o + 3] = 0;
+        lock[idx] = 0;
+      }
+    }
+  }
   function pat(
     k: string,
     f: string,
@@ -85,6 +101,7 @@ export function Painter(P: Parts, seed: number, amp: number): Painter {
   api.px = px;
   api.rect = fillRect;
   api.fill = fill;
+  api.clear = clear;
   api.pat = pat;
   api.dims = dims;
   return api;
@@ -207,8 +224,8 @@ function hat(p: Painter, S: SkinSpec) {
   const c = H.color;
   const d = mul(c, 0.78);
   const trim = H.color2;
-  p.fill("headO", "top", c, 1);
   if (H.style === "cap") {
+    p.fill("headO", "top", c, 1);
     p.rect("headO", "front", 0, 0, 8, 2, c, 1);
     p.rect("headO", "front", 0, 2, 8, 1, d, 0);
     p.px("headO", "front", 3, 0, trim, 0);
@@ -239,7 +256,47 @@ function hat(p: Painter, S: SkinSpec) {
     // Cheek / jaw trim hint in plate color on sides.
     p.rect("headO", "right", 4, 3, 4, 2, plate, 0.4);
     p.rect("headO", "left", 0, 3, 4, 2, plate, 0.4);
+  } else if (H.style === "hood") {
+    p.fill("headO", "top", c, 1);
+    (["right", "left", "back"] as const).forEach((f) => p.fill("headO", f, c, 1));
+    p.rect("headO", "front", 0, 0, 8, 2, c, 1);
+    p.rect("headO", "front", 0, 2, 1, 6, c, 1);
+    p.rect("headO", "front", 7, 2, 1, 6, c, 1);
+    p.rect("headO", "front", 1, 1, 6, 1, trim, 0.4);
+    p.rect("headO", "front", 1, 2, 1, 5, mul(c, 0.8), 0.3);
+    p.rect("headO", "front", 6, 2, 1, 5, mul(c, 0.8), 0.3);
+  } else if (H.style === "crown") {
+    // Open golden crown band around the brow on headO (no solid top lid).
+    const gem = trim;
+    SIDES.forEach((f) => {
+      p.rect("headO", f, 0, 1, 8, 1, c, 0.4);
+      [0, 2, 4, 6, 7].forEach((x) => p.px("headO", f, x, 0, mul(c, 1.1), 0));
+    });
+    p.px("headO", "front", 3, 1, gem, 0);
+    p.px("headO", "front", 4, 1, gem, 0);
+  } else if (H.style === "mask") {
+    // Fabric/spandex mask overlay: ONLY crisp dark outer eye rims on headO front (NO floating headO.top lid!).
+    const rim = pixelLum(trim) < 95 ? trim : pixelLum(S.top.extra) < 95 ? S.top.extra : "#161620";
+    if (S.eyes.style !== "visor") {
+      p.pat(
+        "headO",
+        "front",
+        [
+          "........",
+          "........",
+          "rr....rr",
+          "r......r",
+          "r......r",
+          ".rr..rr.",
+          "........",
+          "........",
+        ],
+        { r: rim },
+        0,
+      );
+    }
   } else {
+    p.fill("headO", "top", c, 1);
     SIDES.forEach((f) => {
       p.rect("headO", f, 0, 0, 8, 3, c, 1);
       for (let x = 0; x < 8; x++) p.px("headO", f, x, 2, x % 2 ? mul(c, 0.78) : mul(c, 1.12), 0);
@@ -248,6 +305,118 @@ function hat(p: Painter, S: SkinSpec) {
 }
 
 export function paintHead(p: Painter, S: SkinSpec) {
+  if (S.hat.style === "mask") {
+    // Full fabric mask / cowl (superhero, ninja, etc.) — no bare skin or metal faceplate.
+    const base = S.hat.color;
+    // Always pick a dark tone for mask outline/webbing even if model put white in hat.color2.
+    const darkLine =
+      pixelLum(S.hat.color2) < 95
+        ? S.hat.color2
+        : pixelLum(S.top.extra) < 95
+          ? S.top.extra
+          : "#161620";
+    const lens = S.eyes.color;
+    const lensShade = mix(lens, "#9aa8c7", 0.25);
+    FACES.forEach((f) => p.fill("head", f, base, 0.45));
+    if (S.top.detail === "web") {
+      const web = mix(base, darkLine, 0.52);
+      // Clean symmetrical dark webbing on every face of the mask.
+      p.pat(
+        "head",
+        "front",
+        [
+          ".w.ww.w.",
+          "ww....ww",
+          "........",
+          "........",
+          "........",
+          "...ww...",
+          "w..ww..w",
+          ".w.ww.w.",
+        ],
+        { w: web },
+        0,
+      );
+      p.pat(
+        "head",
+        "top",
+        [
+          ".w.ww.w.",
+          "w......w",
+          "..w..w..",
+          "ww.ww.ww",
+          "ww.ww.ww",
+          "..w..w..",
+          "w......w",
+          ".w.ww.w.",
+        ],
+        { w: web },
+        0,
+      );
+      (["back", "right", "left"] as const).forEach((f) => {
+        p.pat(
+          "head",
+          f,
+          [
+            ".w.ww.w.",
+            "w......w",
+            "ww.ww.ww",
+            ".w....w.",
+            "ww.ww.ww",
+            ".w....w.",
+            "w..ww..w",
+            ".w.ww.w.",
+          ],
+          { w: web },
+          0,
+        );
+      });
+    }
+    p.lockOn = true;
+    if (S.eyes.style === "visor") {
+      p.rect("head", "front", 1, 3, 6, 2, lens, 0);
+      p.rect("head", "front", 1, 2, 6, 1, darkLine, 0);
+      p.rect("head", "front", 1, 5, 6, 1, darkLine, 0);
+    } else if (S.eyes.style === "slit") {
+      p.pat(
+        "head",
+        "front",
+        [
+          "........",
+          "........",
+          ".rr..rr.",
+          "rll..llr",
+          ".rr..rr.",
+          "........",
+          "........",
+          "........",
+        ],
+        { r: darkLine, l: lens },
+        0,
+      );
+    } else {
+      // Iconic superhero angled white lenses with crisp black rims & separate center bridge.
+      p.pat(
+        "head",
+        "front",
+        [
+          "........",
+          "........",
+          "rr....rr",
+          "rllrrllr",
+          "rlgrrglr",
+          ".rr..rr.",
+          "........",
+          "........",
+        ],
+        { r: darkLine, l: lens, g: lensShade },
+        0,
+      );
+    }
+    p.lockOn = false;
+    hat(p, S);
+    return;
+  }
   if (S.hat.style === "helmet") {
     // Base: red/shell crown + sides/back/bottom; gold faceplate on front only.
     const shell = S.hat.color;
@@ -296,6 +465,53 @@ const sleeve = (p: Painter, rows: number, m: string, cuff?: string) =>
 
 const torso = (p: Painter, rows: number, m: string) => SIDES.forEach((f) => p.rect("body", f, 0, 0, 8, rows, m, 1));
 
+function paintEmblemOnBody(p: Painter, emblem: string | undefined, col: string, accent: string) {
+  if (!emblem || emblem === "none") return;
+  p.lockOn = true;
+  if (emblem === "spider") {
+    p.pat(
+      "body",
+      "front",
+      [
+        "..k..k..",
+        "...kk...",
+        "..kkkk..",
+        "...kk...",
+        "..k..k..",
+      ],
+      { k: col },
+      0,
+      0,
+      2,
+    );
+    p.pat(
+      "body",
+      "back",
+      [
+        "..k..k..",
+        "..kkkk..",
+        "..k..k..",
+      ],
+      { k: col },
+      0,
+      0,
+      4,
+    );
+  } else if (emblem === "star") {
+    p.pat("body", "front", ["...aa...", ".aaaaaa.", "..aaaa..", "..a..a.."], { a: col }, 0, 0, 2);
+  } else if (emblem === "heart") {
+    p.pat("body", "front", [".aa..aa.", "aaaaaaaa", ".aaaaaa.", "..aaaa..", "...aa..."], { a: col }, 0, 0, 2);
+  } else if (emblem === "lightning") {
+    p.pat("body", "front", ["....aa..", "...aa...", "..aaaa..", "...aa...", "..aa...."], { a: col }, 0, 0, 2);
+  } else if (emblem === "shield" || emblem === "crest") {
+    p.pat("body", "front", [".aaaaaa.", ".aakkaa.", ".aakkaa.", "..aaaa..", "...aa..."], { a: col, k: accent }, 0, 0, 2);
+  } else if (emblem === "reactor") {
+    const core = mix(col, "#ffffff", 0.45);
+    p.pat("body", "front", ["..aaaa..", ".aaccaa.", ".aaccaa.", "..aaaa.."], { a: col, c: core }, 0, 0, 2);
+  }
+  p.lockOn = false;
+}
+
 function top(p: Painter, S: SkinSpec) {
   const T = S.top;
   const m = T.color;
@@ -306,7 +522,107 @@ function top(p: Painter, S: SkinSpec) {
     sleeve(p, 4, m, mul(m, 0.82));
     (["front", "back"] as const).forEach((f) => p.rect("body", f, 2, 0, 4, 1, a, 0));
     if (T.detail === "stripes") SIDES.forEach((f) => [3, 5].forEach((y) => p.rect("body", f, 0, y, 8, 1, a, 0)));
-    if (T.detail === "emblem") p.pat("body", "front", ["...aa...", "..aaaa..", "...aa..."], { a }, 0, 0, 3);
+    if (T.emblem && T.emblem !== "none") paintEmblemOnBody(p, T.emblem, e, a);
+    else if (T.detail === "emblem") p.pat("body", "front", ["...aa...", "..aaaa..", "...aa..."], { a }, 0, 0, 3);
+    if (T.detail === "vneck") p.pat("body", "front", ["..ssss..", "...ss..."], { s: S.skin }, 0, 0, 0);
+    if (T.detail === "zipper") p.rect("body", "front", 3, 1, 2, 8, a, 0);
+    if (T.detail === "plaid") {
+      SIDES.forEach((f) => {
+        for (let y = 1; y < 9; y++) {
+          for (let x = 0; x < 8; x++) {
+            if (y % 3 === 0 || x % 3 === 0) p.px("body", f, x, y, mix(m, a, 0.45), 0);
+          }
+        }
+      });
+    }
+  } else if (T.style === "bodysuit") {
+    // Full-body superhero / spandex / jumpsuit: crisp color-blocked torso, gloves, and boots.
+    const sec = a;
+    const patCol = pixelLum(e) < 95 ? e : "#161620";
+    const web = mix(m, patCol, 0.55);
+    torso(p, 12, m);
+    // Secondary side panels + tapered red V waist (Spider-Man / superhero silhouette).
+    (["right", "left"] as const).forEach((f) => {
+      p.rect("body", f, 0, 0, 4, 2, m, 0.5);
+      p.rect("body", f, 0, 2, 4, 10, sec, 0.6);
+    });
+    (["front", "back"] as const).forEach((f) => {
+      p.rect("body", f, 0, 2, 1, 5, sec, 0.5);
+      p.rect("body", f, 7, 2, 1, 5, sec, 0.5);
+      p.rect("body", f, 0, 7, 2, 2, sec, 0.5);
+      p.rect("body", f, 6, 7, 2, 2, sec, 0.5);
+      p.rect("body", f, 0, 9, 8, 3, sec, 0.5);
+      // Center V-belt tab in primary color.
+      p.rect("body", f, 3, 9, 2, 2, m, 0.5);
+    });
+    if (T.detail === "web") {
+      (["front", "back"] as const).forEach((f) => {
+        p.pat(
+          "body",
+          f,
+          [
+            "..w..w..",
+            "w......w",
+            ".w....w.",
+            "........",
+            "........",
+            ".w....w.",
+            "........",
+            "...w....",
+          ],
+          { w: web },
+          0,
+          0,
+          0,
+        );
+      });
+    }
+    if (T.emblem && T.emblem !== "none") {
+      paintEmblemOnBody(p, T.emblem, patCol, sec);
+    } else if (T.detail === "web") {
+      paintEmblemOnBody(p, "spider", patCol, sec);
+    } else if (T.detail === "emblem") {
+      p.pat("body", "front", ["..ee..", ".eeee.", "..ee.."], { e: patCol }, 0, 1, 3);
+    } else if (T.detail === "stripes") {
+      SIDES.forEach((f) => [2, 5, 8].forEach((y) => p.rect("body", f, 0, y, 8, 1, patCol, 0)));
+    }
+    // Full sleeves + gloves (red shoulders, red outer strip + blue inner forearm, red webbed gloves).
+    sleeve(p, 12, m);
+    arms((k, F) => {
+      const [aw] = p.dims(k, "front");
+      p.rect(k, F("inner"), 0, 2, 4, 6, sec, 0.6);
+      // Outer red stripe down arm front/back, blue on inner side.
+      const isLeft = k === "lArm";
+      const blueX = isLeft ? 0 : Math.max(1, aw - 2);
+      const blueW = Math.max(1, aw - 1);
+      p.rect(k, F("front"), isLeft ? 0 : 1, 2, Math.max(1, aw - 1), 6, sec, 0.5);
+      p.rect(k, F("back"), isLeft ? 1 : 0, 2, Math.max(1, aw - 1), 6, sec, 0.5);
+      void blueX;
+      void blueW;
+      // Red outer strip on upper/mid arm.
+      p.rect(k, F("outer"), 0, 0, 4, 12, m, 0.5);
+      // Red gloves on rows 8..11 + bottom.
+      (["front", "back", "outer", "inner"] as const).forEach((r) => {
+        p.rect(k, F(r), 0, 8, 4, 4, m, 0.5);
+        if (T.detail === "web") {
+          p.px(k, F(r), 1, 8, web, 0);
+          p.px(k, F(r), 2, 10, web, 0);
+          p.px(k, F(r), 1, 0, web, 0);
+        }
+      });
+      p.fill(k, F("top"), m, 0.4);
+      p.fill(k, F("bottom"), mul(m, 0.82), 0.4);
+    });
+  } else if (T.style === "suit") {
+    // Formal suit / blazer + crisp shirt V + tie + cuffs.
+    sleeve(p, 10, m, a);
+    p.rect("body", "front", 2, 0, 4, 6, a, 0.2);
+    p.rect("body", "front", 3, 1, 2, 7, e, 0);
+    p.rect("body", "front", 2, 6, 4, 3, m, 0.8);
+    p.rect("bodyO", "front", 1, 0, 1, 9, mul(m, 0.86), 0.8);
+    p.rect("bodyO", "front", 6, 0, 1, 9, mul(m, 0.86), 0.8);
+    p.rect("bodyO", "front", 2, 0, 1, 3, mul(m, 0.82), 0.6);
+    p.rect("bodyO", "front", 5, 0, 1, 3, mul(m, 0.82), 0.6);
   } else if (T.style === "hoodie") {
     sleeve(p, 9, m, a);
     p.rect("body", "front", 2, 0, 4, 1, a, 0);
@@ -422,36 +738,63 @@ function bottom(p: Painter, S: SkinSpec) {
     p.rect("body", f, 0, 9, 8, 1, a, 0);
   });
   p.fill("body", "bottom", m, 1);
-  // Full-body armor: plate the legs with knee/shin accent instead of denim rivets.
+  // Full-body bodysuit: secondary color legs with primary color webbed boots + top cap (no skin strip at hip!).
+  if (S.top.style === "bodysuit" && B.style !== "skirt") {
+    const legCol = m || S.top.accent;
+    const bootCol = S.top.color;
+    const darkLine = pixelLum(S.top.extra) < 95 ? S.top.extra : "#161620";
+    const web = mix(bootCol, darkLine, 0.55);
+    legs((k) => {
+      p.fill(k, "top", legCol, 0.4);
+      SIDES.forEach((f) => {
+        p.rect(k, f, 0, 0, 4, 6, legCol, 0.6);
+        p.rect(k, f, 0, 6, 4, 6, bootCol, 0.5);
+        if (S.top.detail === "web") {
+          p.px(k, f, 1, 6, web, 0);
+          p.px(k, f, 2, 8, web, 0);
+          p.px(k, f, 1, 10, web, 0);
+          p.px(k, f, 3, 10, web, 0);
+        }
+      });
+      p.fill(k, "bottom", mul(bootCol, 0.78), 0.4);
+    });
+    return;
+  }
+  // Full-body armor: plate the legs with knee/shin accent + top cap instead of denim rivets.
   if (S.top.style === "armor" && B.style !== "skirt") {
     const plate = S.top.color;
     const trim = S.top.accent;
     const dk = mul(plate, 0.75);
-    legs((k) =>
+    legs((k) => {
+      p.fill(k, "top", plate, 0.5);
       SIDES.forEach((f) => {
         p.rect(k, f, 0, 0, 4, 12, plate, 1);
         p.rect(k, f, 0, 0, 4, 1, mul(plate, 1.12), 0);
         p.rect(k, f, 0, 5, 4, 1, trim, 0);
         p.rect(k, f, 0, 6, 4, 2, dk, 0.6);
         p.rect(k + "O", f, 0, 4, 4, 2, trim, 0.8);
-      }),
-    );
+      });
+    });
     p.rect("body", "front", 0, 9, 8, 1, trim, 0);
     p.px("body", "front", 3, 10, mix(S.top.extra, "#ffffff", 0.25), 0);
     p.px("body", "front", 4, 10, mix(S.top.extra, "#ffffff", 0.25), 0);
     return;
   }
   if (B.style === "jeans") {
-    legs((k) => SIDES.forEach((f) => p.rect(k, f, 0, 0, 4, 12, m, 1)));
+    legs((k) => {
+      p.fill(k, "top", m, 0.6);
+      SIDES.forEach((f) => p.rect(k, f, 0, 0, 4, 12, m, 1));
+    });
     p.px("body", "front", 3, 9, "#d9c46c", 0);
     p.px("body", "front", 4, 9, "#d9c46c", 0);
   } else if (B.style === "shorts") {
-    legs((k) =>
+    legs((k) => {
+      p.fill(k, "top", m, 0.6);
       SIDES.forEach((f) => {
         p.rect(k, f, 0, 0, 4, 6, m, 1);
         p.rect(k, f, 0, 5, 4, 1, mul(m, 0.8), 0);
-      }),
-    );
+      });
+    });
     p.px("body", "front", 3, 9, "#d9c46c", 0);
     p.px("body", "front", 4, 9, "#d9c46c", 0);
   } else {
@@ -484,6 +827,7 @@ function socks(p: Painter, S: SkinSpec) {
 }
 
 function shoes(p: Painter, S: SkinSpec) {
+  if (S.top.style === "bodysuit" && S.bottom.style !== "skirt") return;
   const H = S.shoes;
   const c = H.color;
   ["rLeg", "lLeg"].forEach((k) => {
@@ -506,6 +850,236 @@ function shoes(p: Painter, S: SkinSpec) {
   });
 }
 
+function pixelLum(hexColor: string): number {
+  const [r, g, b] = rgb(hexColor);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function mapSourceX(x: number, targetW: number, srcW: number, mirrorX: boolean): number {
+  const tx = mirrorX ? targetW - 1 - x : x;
+  if (srcW === targetW) return tx;
+  // Classic 4px ↔ Slim 3px arm remap preserving outer edge, center, and inner edge.
+  if (srcW === 4 && targetW === 3) return tx === 0 ? 0 : tx === 1 ? 1 : 3;
+  if (srcW === 3 && targetW === 4) return tx === 0 ? 0 : tx === 3 ? 2 : 1;
+  return Math.min(srcW - 1, Math.floor((tx * srcW) / Math.max(1, targetW)));
+}
+
+function countPaintedCells(rows: string[], palette: Record<string, string>): number {
+  let n = 0;
+  for (const row of rows) {
+    for (const ch of row) if (ch !== "." && ch !== " " && palette[ch]) n++;
+  }
+  return n;
+}
+
+function paintGridFace(
+  p: Painter,
+  part: string,
+  face: string,
+  rows: string[],
+  palette: Record<string, string>,
+  opts: { mirrorX?: boolean; nz?: number; lockAll?: boolean; lockHighContrast?: boolean } = {},
+) {
+  const [tw, th] = p.dims(part, face);
+  const srcH = rows.length;
+  if (!srcH || !tw || !th) return;
+  const srcW = rows[0]!.length;
+  if (!srcW) return;
+  const mirrorX = Boolean(opts.mirrorX);
+  const nz = opts.nz ?? 0.2;
+  const [rx, ry] = rect(p.P[part as keyof Parts], face);
+  for (let y = 0; y < th; y++) {
+    const sy = Math.min(srcH - 1, Math.floor((y * srcH) / th));
+    const row = rows[sy]!;
+    for (let x = 0; x < tw; x++) {
+      const sx = mapSourceX(x, tw, srcW, mirrorX);
+      const ch = row[sx];
+      if (!ch || ch === "." || ch === " ") continue;
+      const col = palette[ch];
+      if (!col) continue;
+      const idx = (ry + y) * 64 + rx + x;
+      // Allow direct pixel art to replace base features (eyes/mouth), then lock selectively.
+      const prevLock = p.lockOn;
+      p.lockOn = true;
+      p.px(part, face, x, y, col, nz);
+      p.lockOn = prevLock;
+      const lum = pixelLum(col);
+      const keepLock = Boolean(opts.lockAll || (opts.lockHighContrast && (lum >= 225 || lum <= 38)));
+      p.lock[idx] = keepLock ? 1 : 0;
+    }
+  }
+}
+
+function paintWrappedColumnFace(
+  p: Painter,
+  part: string,
+  face: string,
+  frontRows: string[],
+  backRows: string[] | undefined,
+  palette: Record<string, string>,
+  frontEdgeIndex: (w: number) => number,
+  backEdgeIndex: (w: number) => number,
+  frontOnLeft: boolean,
+) {
+  const [tw, th] = p.dims(part, face);
+  const srcH = frontRows.length;
+  if (!srcH || !tw || !th) return;
+  const fW = frontRows[0]!.length;
+  const bW = backRows?.[0]?.length ?? fW;
+  const [rx, ry] = rect(p.P[part as keyof Parts], face);
+  for (let y = 0; y < th; y++) {
+    const sy = Math.min(srcH - 1, Math.floor((y * srcH) / th));
+    const fRow = frontRows[sy]!;
+    const bRow = backRows?.[Math.min(backRows.length - 1, sy)];
+    const fCh = fRow[frontEdgeIndex(fW)];
+    const bCh = bRow ? bRow[backEdgeIndex(bW)] : fCh;
+    for (let x = 0; x < tw; x++) {
+      const useFront = frontOnLeft ? x < tw / 2 : x >= tw / 2;
+      const ch = useFront ? fCh : bCh;
+      if (!ch || ch === "." || ch === " ") continue;
+      const col = palette[ch];
+      if (!col) continue;
+      const idx = (ry + y) * 64 + rx + x;
+      const prevLock = p.lockOn;
+      p.lockOn = true;
+      p.px(part, face, x, y, col, 0.25);
+      p.lockOn = prevLock;
+      const lum = pixelLum(col);
+      p.lock[idx] = lum >= 225 || lum <= 38 ? 1 : 0;
+    }
+  }
+}
+
+function paintCapFromRow(
+  p: Painter,
+  part: string,
+  face: string,
+  row: string,
+  palette: Record<string, string>,
+  mirrorX = false,
+) {
+  const [tw, th] = p.dims(part, face);
+  if (!row.length || !tw || !th) return;
+  const [rx, ry] = rect(p.P[part as keyof Parts], face);
+  for (let y = 0; y < th; y++) {
+    for (let x = 0; x < tw; x++) {
+      const sx = mapSourceX(x, tw, row.length, mirrorX);
+      const ch = row[sx];
+      if (!ch || ch === "." || ch === " ") continue;
+      const col = palette[ch];
+      if (!col) continue;
+      const idx = (ry + y) * 64 + rx + x;
+      const prevLock = p.lockOn;
+      p.lockOn = true;
+      p.px(part, face, x, y, col, 0.2);
+      p.lockOn = prevLock;
+      p.lock[idx] = 0;
+    }
+  }
+}
+
+/** Paint direct palette-indexed pixel-art grids on top of the base skin, with 360° limb/side wrapping. */
+function paintPixelArt(p: Painter, S: SkinSpec) {
+  const A = S.art;
+  if (!A || !A.palette) return;
+  const pal = A.palette;
+
+  // Head
+  if (A.headFront) {
+    if (countPaintedCells(A.headFront, pal) >= 32) {
+      // Prevent base bangs/helmet overlay from obscuring custom face/mask pixel art.
+      p.clear("headO", "front");
+    }
+    paintGridFace(p, "head", "front", A.headFront, pal, { nz: 0.15, lockHighContrast: true });
+  }
+  if (A.headBack) {
+    if (countPaintedCells(A.headBack, pal) >= 32) p.clear("headO", "back");
+    paintGridFace(p, "head", "back", A.headBack, pal, { nz: 0.2, lockHighContrast: true });
+  }
+  if (A.headSide) {
+    if (countPaintedCells(A.headSide, pal) >= 32) {
+      p.clear("headO", "right");
+      p.clear("headO", "left");
+    }
+    paintGridFace(p, "head", "right", A.headSide, pal, { nz: 0.2, lockHighContrast: true });
+    paintGridFace(p, "head", "left", A.headSide, pal, { mirrorX: true, nz: 0.2, lockHighContrast: true });
+  }
+  if (A.headTop) {
+    if (countPaintedCells(A.headTop, pal) >= 32) p.clear("headO", "top");
+    paintGridFace(p, "head", "top", A.headTop, pal, { nz: 0.2, lockHighContrast: true });
+  }
+  if (A.headOverlay) {
+    paintGridFace(p, "headO", "front", A.headOverlay, pal, { nz: 0, lockAll: true });
+  }
+
+  // Torso
+  if (A.bodyFront) {
+    if (countPaintedCells(A.bodyFront, pal) >= 48) p.clear("bodyO", "front");
+    paintGridFace(p, "body", "front", A.bodyFront, pal, { nz: 0.2, lockHighContrast: true });
+  }
+  if (A.bodyBack) {
+    if (countPaintedCells(A.bodyBack, pal) >= 48) p.clear("bodyO", "back");
+    paintGridFace(p, "body", "back", A.bodyBack, pal, { nz: 0.2, lockHighContrast: true });
+  }
+  if (A.bodySide) {
+    if (countPaintedCells(A.bodySide, pal) >= 24) {
+      p.clear("bodyO", "right");
+      p.clear("bodyO", "left");
+    }
+    paintGridFace(p, "body", "right", A.bodySide, pal, { nz: 0.2, lockHighContrast: true });
+    paintGridFace(p, "body", "left", A.bodySide, pal, { mirrorX: true, nz: 0.2, lockHighContrast: true });
+  } else if (A.bodyFront) {
+    // Wrap torso front/back edge columns onto right/left sides to avoid abrupt seams in 3D.
+    paintWrappedColumnFace(p, "body", "right", A.bodyFront, A.bodyBack, pal, () => 0, (w) => w - 1, false);
+    paintWrappedColumnFace(p, "body", "left", A.bodyFront, A.bodyBack, pal, (w) => w - 1, () => 0, true);
+  }
+  if (A.bodyOverlay) {
+    paintGridFace(p, "bodyO", "front", A.bodyOverlay, pal, { nz: 0, lockAll: true });
+  }
+
+  // Arms (right arm direct, left arm mirrored, 360° wrap around sides/back/caps)
+  if (A.armFront) {
+    const clearArmO = countPaintedCells(A.armFront, pal) >= 20;
+    if (clearArmO) {
+      (["rArmO", "lArmO"] as const).forEach((k) => FACES.forEach((f) => p.clear(k, f)));
+    }
+    paintGridFace(p, "rArm", "front", A.armFront, pal, { nz: 0.2, lockHighContrast: true });
+    paintGridFace(p, "lArm", "front", A.armFront, pal, { mirrorX: true, nz: 0.2, lockHighContrast: true });
+    const backRows = A.armBack ?? A.armFront;
+    paintGridFace(p, "rArm", "back", backRows, pal, { mirrorX: !A.armBack, nz: 0.2, lockHighContrast: true });
+    paintGridFace(p, "lArm", "back", backRows, pal, { mirrorX: Boolean(A.armBack), nz: 0.2, lockHighContrast: true });
+    // Right arm: right face is outer (x=0 of armFront), left face is inner (x=last of armFront).
+    paintWrappedColumnFace(p, "rArm", "right", A.armFront, backRows, pal, () => 0, (w) => w - 1, false);
+    paintWrappedColumnFace(p, "rArm", "left", A.armFront, backRows, pal, (w) => w - 1, () => 0, true);
+    // Left arm mirrored: left face is outer (x=0 of armFront), right face is inner (x=last of armFront).
+    paintWrappedColumnFace(p, "lArm", "left", A.armFront, backRows, pal, () => 0, (w) => w - 1, true);
+    paintWrappedColumnFace(p, "lArm", "right", A.armFront, backRows, pal, (w) => w - 1, () => 0, false);
+    paintCapFromRow(p, "rArm", "top", A.armFront[0]!, pal, false);
+    paintCapFromRow(p, "lArm", "top", A.armFront[0]!, pal, true);
+    paintCapFromRow(p, "rArm", "bottom", A.armFront[A.armFront.length - 1]!, pal, false);
+    paintCapFromRow(p, "lArm", "bottom", A.armFront[A.armFront.length - 1]!, pal, true);
+  }
+
+  // Legs (right leg direct, left leg mirrored, 360° wrap around sides/back/sole)
+  if (A.legFront) {
+    const clearLegO = countPaintedCells(A.legFront, pal) >= 20;
+    if (clearLegO) {
+      (["rLegO", "lLegO"] as const).forEach((k) => FACES.forEach((f) => p.clear(k, f)));
+    }
+    paintGridFace(p, "rLeg", "front", A.legFront, pal, { nz: 0.2, lockHighContrast: true });
+    paintGridFace(p, "lLeg", "front", A.legFront, pal, { mirrorX: true, nz: 0.2, lockHighContrast: true });
+    const backRows = A.legBack ?? A.legFront;
+    paintGridFace(p, "rLeg", "back", backRows, pal, { mirrorX: !A.legBack, nz: 0.2, lockHighContrast: true });
+    paintGridFace(p, "lLeg", "back", backRows, pal, { mirrorX: Boolean(A.legBack), nz: 0.2, lockHighContrast: true });
+    paintWrappedColumnFace(p, "rLeg", "right", A.legFront, backRows, pal, () => 0, (w) => w - 1, false);
+    paintWrappedColumnFace(p, "rLeg", "left", A.legFront, backRows, pal, (w) => w - 1, () => 0, true);
+    paintWrappedColumnFace(p, "lLeg", "left", A.legFront, backRows, pal, () => 0, (w) => w - 1, true);
+    paintWrappedColumnFace(p, "lLeg", "right", A.legFront, backRows, pal, (w) => w - 1, () => 0, false);
+    paintCapFromRow(p, "rLeg", "bottom", A.legFront[A.legFront.length - 1]!, pal, false);
+    paintCapFromRow(p, "lLeg", "bottom", A.legFront[A.legFront.length - 1]!, pal, true);
+  }
+}
+
 export function paintSkin(p: Painter, S: SkinSpec) {
   paintHead(p, S);
   (SIDES as readonly string[]).concat("top").forEach((f) => p.fill("body", f, S.top.color, 1));
@@ -516,6 +1090,8 @@ export function paintSkin(p: Painter, S: SkinSpec) {
   shoes(p, S);
   // After clothes so hanging strands read over bodyO back / neck in 3D.
   longHairHang(p, S);
+  // Direct pixel-art grids paint over the base template with full 360° wrapping.
+  paintPixelArt(p, S);
 }
 
 /**

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { InnerChrome } from "../components/Layout";
+import { EmeraldIcon } from "../components/EmeraldIcon";
 import { getSession, getGemBalance } from "../lib/api";
 import { reportGlobalError } from "../lib/workbench-store";
 import type { SessionResponse } from "@contracts/types";
@@ -64,9 +65,12 @@ export default function AccountPage() {
             {session.subject.display_name ? ` as ${session.subject.display_name}` : ""}
             {session.subject.email_hint ? ` (${session.subject.email_hint})` : ""}.
           </p>
-          <p className="callout callout-ok">
-            💎 Emerald gems: <strong>{gems === null ? "—" : gems}</strong>
-            {grantClaimed ? " — the one-time sign-in bonus gem is in your wallet." : ""}
+          <p className="callout callout-ok" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+            <EmeraldIcon size={18} />
+            <span>
+              Emerald gems: <strong>{gems === null ? "—" : gems}</strong>
+              {grantClaimed ? " — the one-time sign-in bonus gem is in your wallet." : ""}
+            </span>
           </p>
           <p>
             Every custom skin generation uses one Emerald gem. Built-in preset skins stay free, and editing or

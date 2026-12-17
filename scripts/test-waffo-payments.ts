@@ -41,24 +41,23 @@ const BUILT_IN_KEYS = {
   test: ${JSON.stringify(testKeys.publicKey)},
   prod: ${JSON.stringify(prodKeys.publicKey)},
 };
-export function verifyWebhook(rawBody, signatureHeader, environment) {
+export function verifyWebhook(rawBody, signatureHeader, options) {
+  const environment = typeof options === "string" ? options : options && typeof options === "object" ? options.environment : undefined;
   const publicKey =
     environment === "test" ? BUILT_IN_KEYS.test : environment === "prod" ? BUILT_IN_KEYS.prod : "";
-  if (!publicKey) return false;
-  if (typeof rawBody !== "string" || typeof signatureHeader !== "string") return false;
+  if (!publicKey) throw new Error("invalid_environment");
+  if (typeof rawBody !== "string" || typeof signatureHeader !== "string") throw new Error("invalid_args");
   const header = signatureHeader.trim();
   const marker = ",v1=";
   const markerAt = header.indexOf(marker);
-  if (!header.startsWith("t=") || markerAt < 0) return false;
+  if (!header.startsWith("t=") || markerAt < 0) throw new Error("malformed_header");
   const t = header.slice(2, markerAt);
   const v1 = header.slice(markerAt + marker.length);
-  if (!/^[0-9]+$/.test(t) || v1.length === 0) return false;
-  if (Math.abs(Date.now() - Number(t)) > 5 * 60 * 1000) return false;
-  try {
-    return verify("RSA-SHA256", Buffer.from(t + "." + rawBody, "utf8"), publicKey, Buffer.from(v1, "base64"));
-  } catch {
-    return false;
-  }
+  if (!/^[0-9]+$/.test(t) || v1.length === 0) throw new Error("malformed_header");
+  if (Math.abs(Date.now() - Number(t)) > 5 * 60 * 1000) throw new Error("expired_signature");
+  const ok = verify("RSA-SHA256", Buffer.from(t + "." + rawBody, "utf8"), publicKey, Buffer.from(v1, "base64"));
+  if (!ok) throw new Error("invalid_signature");
+  return JSON.parse(rawBody);
 }
 `;
 

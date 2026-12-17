@@ -730,7 +730,23 @@ export function refineSpecColorsFromImage(spec: SkinSpec, img: RgbaBuffer): Skin
     bottom: { ...spec.bottom },
     socks: { ...spec.socks },
     shoes: { ...spec.shoes },
+    ...(spec.art ? { art: spec.art } : {}),
   };
+
+  // When the vision model supplied direct pixel-art grids or explicit semantic styles
+  // (mask/bodysuit/hood/crown/suit), trust its colors instead of coarse bounding-box averages.
+  if (spec.art && Object.keys(spec.art).length > 1) {
+    return out;
+  }
+  const hasExplicitRichStyle =
+    out.hat.style === "mask" ||
+    out.hat.style === "hood" ||
+    out.hat.style === "crown" ||
+    out.top.style === "bodysuit" ||
+    out.top.style === "suit";
+  if (hasExplicitRichStyle) {
+    return out;
+  }
 
   const cues = detectArmorCues(img);
 

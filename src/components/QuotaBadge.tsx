@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { isRemainingEmpty, remainingLabel, useWorkbench } from "../lib/workbench-store";
+import { EmeraldIcon } from "./EmeraldIcon";
 
 /**
  * Persistent remaining-generations chip, shared by the homepage generate card
@@ -20,7 +21,10 @@ export function QuotaBadge() {
       aria-live="polite"
       aria-label="Remaining generations"
     >
-      <span>{remainingLabel(remaining)}</span>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+        {remaining.kind === "gems" && !remaining.unlimited ? <EmeraldIcon size={16} /> : null}
+        {remainingLabel(remaining)}
+      </span>
       {isRemainingEmpty(remaining) && (
         <>
           {remaining.kind === "guest" && (

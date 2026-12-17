@@ -45,6 +45,7 @@ import { canServeRawModelBytes, findRawModelObject, rawAssetPath, rawAssetUrlIfP
 import { backendMode, isPreview, num, type Env } from "./types";
 import {
   createEmeraldCheckoutSession,
+  EMERALD_PACKS,
   handleWaffoWebhook,
   loadEmeraldBalance,
   parseEmeraldSku,
@@ -295,6 +296,9 @@ export async function handleApi(request: Request, env: Env, url: URL, ctx?: Work
   if (path === "/api/generate" && method === "POST") return generate(request, env, ctx);
   if (path === "/api/export" && method === "POST") return exportJob(request, env);
   if (path === "/api/contact" && method === "POST") return contact(request, env);
+  if (path === "/api/payments/catalog" && method === "GET") {
+    return json({ ok: true, packs: Object.values(EMERALD_PACKS) });
+  }
   if (path === "/api/payments/checkout" && method === "POST") return paymentsCheckout(request, env);
   if (path === "/api/payments/waffo-webhook" && method === "POST") return paymentsWaffoWebhook(request, env);
   // Site-config/settings: public owner analytics ids from the site's D1

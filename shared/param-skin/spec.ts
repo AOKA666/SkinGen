@@ -8,11 +8,12 @@ import {
   type MaskReport,
   type Preset,
   type RenderResult,
+  type SkinPixelArt,
   type SkinSpec,
 } from "./types";
 
 export { DEFAULT_SPEC, ENUM, TEX_AMP };
-export type { MaskReport, Preset, RenderResult, SkinSpec };
+export type { MaskReport, Preset, RenderResult, SkinPixelArt, SkinSpec };
 
 const hexOk = (v: unknown): v is string => typeof v === "string" && /^#([0-9a-f]{6}|[0-9a-f]{3})$/i.test(v);
 
@@ -31,6 +32,108 @@ function obj(x: unknown): Record<string, unknown> {
   return x && typeof x === "object" ? (x as Record<string, unknown>) : {};
 }
 
+const MAX_PALETTE_ENTRIES = 32;
+
+function sanitizePalette(raw: unknown): Record<string, string> {
+  const src = obj(raw);
+  const out: Record<string, string> = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(src)) {
+    if (count >= MAX_PALETTE_ENTRIES) break;
+    if (k.length !== 1 || k === "." || k === " " || k === "\t" || k === "\n" || k === "\r") continue;
+    if (!hexOk(v)) continue;
+    out[k] = col(v, "#000000");
+    count++;
+  }
+  return out;
+}
+
+function normalizeGridRow(raw: unknown, widths: readonly number[]): string | null {
+  if (typeof raw !== "string") return null;
+  const cleaned = raw.replace(/[\r\n]/g, "");
+  if (!cleaned) return null;
+  const tokens = cleaned.trim().split(/\s+/);
+  const candidate =
+    tokens.length > 1 && tokens.every((t) => t.length === 1) && widths.some((w) => Math.abs(tokens.length - w) <= 1)
+      ? tokens.join("")
+      : cleaned;
+  // Pick closest allowed width.
+  let bestW = widths[0]!;
+  let bestDiff = Math.abs(candidate.length - bestW);
+  for (const w of widths) {
+    const diff = Math.abs(candidate.length - w);
+    if (diff < bestDiff) {
+      bestW = w;
+      bestDiff = diff;
+    }
+  }
+  if (bestDiff > 2) return null;
+  if (candidate.length === bestW) return candidate;
+  if (candidate.length > bestW) return candidate.slice(0, bestW);
+  return candidate.padEnd(bestW, ".");
+}
+
+function sanitizeGrid(
+  raw: unknown,
+  widths: readonly number[],
+  expectedH: number,
+  palette: Record<string, string>,
+): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  if (raw.length < Math.max(4, expectedH - 2) || raw.length > expectedH + 2) return undefined;
+  const rows: string[] = [];
+  for (const item of raw) {
+    const r = normalizeGridRow(item, widths);
+    if (r === null) return undefined;
+    rows.push(r);
+  }
+  if (!rows.length) return undefined;
+  const targetW = rows[0]!.length;
+  const aligned = rows.map((r) => (r.length === targetW ? r : r.length > targetW ? r.slice(0, targetW) : r.padEnd(targetW, ".")));
+  while (aligned.length < expectedH) aligned.push(aligned[aligned.length - 1]!);
+  const trimmed = aligned.slice(0, expectedH);
+  // Require at least one valid palette symbol so an empty/all-dot grid doesn't clobber base art.
+  let painted = 0;
+  for (const row of trimmed) {
+    for (const ch of row) {
+      if (ch !== "." && ch !== " " && palette[ch]) painted++;
+    }
+  }
+  return painted > 0 ? trimmed : undefined;
+}
+
+function sanitizeArt(raw: unknown): SkinPixelArt | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const a = obj(raw);
+  const palette = sanitizePalette(a.palette);
+  if (!Object.keys(palette).length) return undefined;
+  const out: SkinPixelArt = { palette };
+  const assign = (key: Exclude<keyof SkinPixelArt, "palette">, widths: readonly number[], h: number) => {
+    const g = sanitizeGrid(a[key], widths, h, palette);
+    if (g) out[key] = g;
+  };
+  assign("headFront", [8], 8);
+  assign("headBack", [8], 8);
+  assign("headSide", [8], 8);
+  assign("headTop", [8], 8);
+  assign("headOverlay", [8], 8);
+  assign("bodyFront", [8], 12);
+  assign("bodyBack", [8], 12);
+  assign("bodySide", [4], 12);
+  assign("bodyOverlay", [8], 12);
+  assign("armFront", [4, 3], 12);
+  assign("armBack", [4, 3], 12);
+  assign("legFront", [4], 12);
+  assign("legBack", [4], 12);
+  return Object.keys(out).length > 1 ? out : undefined;
+}
+
+/** True when a sanitized spec carries at least one direct pixel-art grid. */
+export function hasPixelArt(spec: SkinSpec | null | undefined): boolean {
+  if (!spec?.art) return false;
+  return Object.keys(spec.art).length > 1 && Object.keys(spec.art.palette || {}).length > 0;
+}
+
 /** Anything from the model or the JSON box goes through here: unknown values fall back to defaults. */
 export function sanitize(r: unknown): SkinSpec {
   const d = DEFAULT_SPEC;
@@ -42,7 +145,8 @@ export function sanitize(r: unknown): SkinSpec {
   const bt = obj(raw.bottom);
   const sk = obj(raw.socks);
   const sh = obj(raw.shoes);
-  return {
+  const art = sanitizeArt(raw.art);
+  const out: SkinSpec = {
     slim: raw.slim === true,
     seed: Number.isInteger(raw.seed) ? Math.abs(raw.seed as number) % 100000 : d.seed,
     texture: one(raw.texture, ENUM.texture, d.texture),
@@ -65,6 +169,9 @@ export function sanitize(r: unknown): SkinSpec {
       accent: col(tp.accent, d.top.accent),
       detail: one(tp.detail, ENUM.detail, d.top.detail),
       extra: col(tp.extra, d.top.extra),
+      ...(typeof tp.emblem === "string" && (ENUM.emblem as readonly string[]).includes(tp.emblem) && tp.emblem !== "none"
+        ? { emblem: tp.emblem as (typeof ENUM.emblem)[number] }
+        : {}),
     },
     bottom: {
       style: one(bt.style, ENUM.bottom, d.bottom.style),
@@ -78,6 +185,8 @@ export function sanitize(r: unknown): SkinSpec {
     },
     shoes: { style: one(sh.style, ENUM.shoes, d.shoes.style), color: col(sh.color, d.shoes.color) },
   };
+  if (art) out.art = art;
+  return out;
 }
 
 export const PRESETS: Preset[] = [
@@ -257,7 +366,10 @@ export function render(S: SkinSpec, debug = false): RenderResult {
   else {
     paintSkin(p, S);
     p.skinRgb = rgb(S.skin);
-    applyLighting(p, SHADE_STRENGTH[S.shade] ?? 0);
+    const rawStrength = SHADE_STRENGTH[S.shade] ?? 0;
+    // Direct pixel-art grids carry intentional highlights/outlines; soften baked shading so details stay crisp.
+    const strength = hasPixelArt(S) ? rawStrength * 0.55 : rawStrength;
+    applyLighting(p, strength);
   }
   const rep = enforceSheet(p.buf, P, m, S.skin);
   return { pixels: p.buf, width: 64, height: 64, rep };

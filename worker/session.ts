@@ -2,7 +2,7 @@ import { CONCURRENT_LIMIT_MESSAGE, type Entitlement, type Job, type SessionRespo
 import { STUB_LABEL } from "../contracts/types";
 import { emailMatchesPreviewUnlimitedAllowlist, sessionGenRemaining } from "./preview-unlimited";
 import { backendMode, cookieName, flag, num, type Env } from "./types";
-import { previewTestCheckoutOpen } from "./payments";
+import { previewTestCheckoutOpen, waffoEnvMode } from "./payments";
 
 export { STUB_LABEL };
 
@@ -242,7 +242,7 @@ export async function loadEntitlement(
     mcpack_export_enabled: true,
     watermark_on_skin_file: false,
     cloud_save_enabled: false,
-    payments_closed: true,
+    payments_closed: !previewTestCheckoutOpen(env),
     remix_consumes_quota: flag(env, "REMIX_CONSUMES_QUOTA", true),
     remix_consumes_quota_pending: true,
   };
@@ -256,13 +256,17 @@ export function sessionPayload(
   emeraldBalance: number | null = null,
 ): SessionResponse {
   const signedIn = subject.subjectType === "user";
-  const testOpen = previewTestCheckoutOpen(env);
+  const checkoutOpen = previewTestCheckoutOpen(env);
+  const envMode = waffoEnvMode(env);
+  const payments: SessionResponse["payments"] = checkoutOpen
+    ? envMode === "prod"
+      ? { status: "open", provider: "waffo_pancake", mode: "prod" }
+      : { status: "test_open", provider: "waffo_pancake", mode: "test" }
+    : { status: "closed", provider: null, mode: null };
   return {
     ok: true,
     backend: backendMode(env),
-    payments: testOpen
-      ? { status: "test_open", provider: "waffo_pancake", mode: "test" }
-      : { status: "closed", provider: null, mode: null },
+    payments,
     subject: {
       subject_type: subject.subjectType,
       subject_id: subject.subjectId,

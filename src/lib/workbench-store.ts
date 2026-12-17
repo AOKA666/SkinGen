@@ -112,7 +112,7 @@ export function remainingLabel(remaining: RemainingGenerations | null): string {
   if (!remaining) return "";
   if (remaining.unlimited) return "Unlimited generations";
   if (remaining.kind === "gems") {
-    return `💎 ${remaining.value} Emerald${remaining.value === 1 ? "" : "s"} left`;
+    return `${remaining.value} Emerald${remaining.value === 1 ? "" : "s"} left`;
   }
   return `${remaining.value} free generation${remaining.value === 1 ? "" : "s"} left`;
 }

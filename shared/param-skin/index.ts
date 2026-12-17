@@ -22,6 +22,7 @@ export {
   DEFAULT_SPEC,
   ENUM,
   enforceSheet,
+  hasPixelArt,
   isDebugSkin,
   PRESETS,
   randomSpec,
@@ -31,6 +32,7 @@ export {
   type MaskReport,
   type Preset,
   type RenderResult,
+  type SkinPixelArt,
   type SkinSpec,
 } from "./spec";
 export { buildPrompt, buildImagePrompt, extractJsonObject, IMAGE_PARAM_PROMPT, textOf } from "./prompt";

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { getSession, getGemBalance, logoutSession, safeVisitorErrorMessage } from "../lib/api";
+import { EmeraldIcon } from "./EmeraldIcon";
 
 export function navUserLabel(displayName: string | null | undefined, emailHint: string | null | undefined): string {
   const name = (displayName || "").trim();
@@ -126,8 +127,14 @@ export function AccountMenu({
       {visible && (
         <div className="nav-account-menu" id={menuId} role="menu">
           {typeof gems === "number" ? (
-            <p style={{ margin: "0 0 8px", fontWeight: 600 }} aria-label="Emerald gem balance">
-              💎 {gems} Emerald{gems === 1 ? "" : "s"}
+            <p
+              style={{ margin: "0 0 8px", fontWeight: 600, display: "flex", alignItems: "center", gap: "6px" }}
+              aria-label="Emerald gem balance"
+            >
+              <EmeraldIcon size={18} />
+              <span>
+                {gems} Emerald{gems === 1 ? "" : "s"}
+              </span>
             </p>
           ) : null}
           {error ? <p role="alert">{error}</p> : null}

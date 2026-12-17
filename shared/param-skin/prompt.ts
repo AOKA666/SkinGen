@@ -5,30 +5,34 @@ const LIKENESS_RULES_ZH = `像度规则（官方 64×64 UV，不要编造新字�
 - 长发 / 双马尾 / 披肩发 / 头发明显过肩 → hair.style 必须是 "long"（除非明显短发，否则不要用 short 或 bob）
 - 发色尽量贴近参考（青绿/水色用青绿 hex，不要一律写成棕色）
 - 偏女性 / 二次元 / 细手臂 → slim: true
-- 长外套 / 巫师袍 / 斗篷 / 敞开夹克 → top.style 优先 "jacket"（有帽子兜帽可用 hoodie）；深色外层 + 内衬/滚边用 color / accent / extra
+- 长外套 / 巫师袍 / 斗篷 / 敞开夹克 → top.style 优先 "jacket"（有帽子兜帽可用 hoodie，西装用 suit）；深色外层 + 内衬/滚边用 color / accent / extra
 - 裙子 / 百褶裙 → bottom.style: "skirt"
+- 紧身战衣 / 超级英雄面罩 / 忍者服（非金属硬甲）→ top.style 必须用 "bodysuit"，hat.style 必须用 "mask"（不要错用成金属 armor/helmet）；hat.color=面罩主色，hat.color2=深色眼眶/网纹色（如 "#161620"），eyes.style="angled"（或 "slit"/"visor"），eyes.color=眼片色（如白色 "#f5f7fc"）；有蛛网纹路时 top.detail="web"、top.emblem="spider"、top.extra="#161620"
 - 金属盔甲 / 机甲 / 全身战甲 → top.style 必须是 "armor"；主色=装甲主色，accent=镶边/肩甲高光色，extra=发光部位颜色（如胸口反应堆/手掌光）
-- 有头盔/面甲/铁面具盖住脸 → hat.style 必须是 "helmet"；hat.color=盔体外壳色，hat.color2=面甲色；hair.style 用 "none"；eyes.color 用眼缝/发光眼色
-- 胸口有明显圆形徽章/反应堆/胸口灯 → top.detail 用 "emblem"（发光色写在 top.extra）
-- 不要把整颗头涂成头发色实心方块；无头盔时脸正面必须保留肤色 + 眼睛 + 嘴巴可读；有头盔时用面甲+眼缝，不要画裸肤脸
-- 优先 shade: "rich"`;
+- 有金属头盔/铁面甲盖住脸 → hat.style 必须是 "helmet"；hat.color=盔体外壳色，hat.color2=面甲色；hair.style 用 "none"；eyes.color 用眼缝/发光眼色
+- 兜帽角色用 hat.style: "hood"；王冠角色用 hat.style: "crown"
+- 胸口有明显徽章/标志 → top.emblem 可选 ${ENUM.emblem.join("|")}；有圆形发光反应堆/胸口灯时 top.detail 用 "emblem"、top.emblem 用 "reactor"（发光色写在 top.extra）
+- 不要把整颗头涂成头发色实心方块；无头盔/面罩时脸正面必须保留肤色 + 眼睛 + 嘴巴可读；有头盔/面罩时不要画裸肤脸
+- 优先 shade: "rich"；不要输出 art 像素数组（渲染器会根据以上语义字段自动生成精准对称的高清像素细节）`;
 
 /** Shared likeness rules (English) for vision image prompt. */
 const LIKENESS_RULES_EN = `Likeness rules (official 64×64 UV only; do not invent fields):
 - Long hair, twin-tails, pigtails, or hair past the shoulders → hair.style MUST be "long" (never short/bob unless the hair is clearly short).
 - Match hair color closely (teal/aqua → a teal hex, not brown).
 - Feminine / anime / slim arms → slim: true when appropriate.
-- Long coats, wizard robes, cloaks, open jackets → prefer top.style "jacket" (or "hoodie" if hooded); dark outer + accent lining/trim via color/accent/extra.
+- Long coats, wizard robes, cloaks, open jackets → prefer top.style "jacket" (or "hoodie" if hooded, "suit" for formal blazer+tie); dark outer + accent lining/trim via color/accent/extra.
 - Skirts / pleated → bottom.style: "skirt".
+- Fabric superhero suits, spandex bodysuits, ninja/masked outfits (NOT metal armor) → top.style MUST be "bodysuit" and hat.style MUST be "mask" (NEVER metal armor/helmet); hat.color=mask primary color, hat.color2=dark rim/line color (e.g. "#161620"), eyes.style="angled" (for big angled superhero lenses) or "slit"/"visor", eyes.color=lens color (e.g. "#f5f7fc"), hair.style="none", mouth="none"; if webbed set top.detail="web", top.emblem="spider", top.extra="#161620"; top.accent=secondary suit color (e.g. blue sides/legs), bottom.color=secondary leg color.
 - Metal armor, mechs, full-body battle suits → top.style MUST be "armor"; color=primary plate, accent=trim/shoulder gold, extra=glow color (chest reactor / palm lights).
-- Helmet, faceplate, or iron mask covering the face → hat.style MUST be "helmet"; hat.color=shell, hat.color2=faceplate; hair.style "none"; eyes.color = slit/glow eye color.
-- Clear circular chest badge / arc reactor / chest lamp → top.detail "emblem" (put the glow hex in top.extra).
-- Do NOT paint the entire head as a solid hair-colored cube; without a helmet keep skin + eyes + mouth readable; with a helmet use faceplate + eye slits, not a bare skin face.
-- Prefer shade: "rich".`;
+- Metal helmet, faceplate, or iron mask covering the face → hat.style MUST be "helmet"; hat.color=shell, hat.color2=faceplate; hair.style "none"; eyes.color = slit/glow eye color.
+- Hooded characters → hat.style: "hood"; crowned characters → hat.style: "crown".
+- Chest emblem / badge → set top.emblem (${ENUM.emblem.join("|")}); for clear circular chest badge / arc reactor / chest lamp set top.detail "emblem" and top.emblem "reactor" (put the glow hex in top.extra).
+- Do NOT paint the entire head as a solid hair-colored cube; without a helmet/mask keep skin + eyes + mouth readable; with a helmet/mask use mask/faceplate + eyes, not a bare skin face.
+- Prefer shade: "rich". Do NOT output an "art" pixel array — the renderer paints crisp symmetrical pixel art directly from these semantic fields.`;
 
 /** AI is a Minecraft skin designer; output only one JSON object; no explanation; no code fence. */
 export function buildPrompt(t: string): string {
-  return `你是 Minecraft 皮肤设计师。根据用户描述，只输出一个 JSON 对象，不要解释，不要代码块。
+  return `你是专业 Minecraft 64×64 像素皮肤设计师。根据用户描述，只输出一个 JSON 对象，不要解释，不要代码块。
 字段与可选值：
 slim: true 或 false（纤细手臂，女性角色常用）
 skin: "#rrggbb" 肤色
@@ -37,20 +41,20 @@ eyes: {style: ${ENUM.eyes.join("|")}, color: "#rrggbb"}
 mouth: ${ENUM.mouth.join("|")}
 blush: true 或 false
 glasses: true 或 false, glassesColor: "#rrggbb"
-hat: {style: ${ENUM.hat.join("|")}, color: "#rrggbb", color2: "#rrggbb"}（helmet 时 color=盔壳，color2=面甲）
-top: {style: ${ENUM.top.join("|")}, color: "#rrggbb", accent: "#rrggbb", detail: ${ENUM.detail.join("|")}, extra: "#rrggbb"}（extra 是领结/图标/盔甲发光色）
+hat: {style: ${ENUM.hat.join("|")}, color: "#rrggbb", color2: "#rrggbb"}（helmet 时 color=盔壳、color2=面甲；mask 时 color=面罩主色、color2=纹路/眼眶色）
+top: {style: ${ENUM.top.join("|")}, color: "#rrggbb", accent: "#rrggbb", detail: ${ENUM.detail.join("|")}, extra: "#rrggbb"}（extra 是领结/徽章/网纹/发光色）
 bottom: {style: ${ENUM.bottom.join("|")}, color: "#rrggbb", accent: "#rrggbb"}（accent 用于腰带或裙摆边）
 socks: {style: ${ENUM.socks.join("|")}, color: "#rrggbb", stripe: "#rrggbb"}
 shoes: {style: ${ENUM.shoes.join("|")}, color: "#rrggbb"}
 texture: ${ENUM.texture.join("|")}（可选；默认 fine）
 shade: ${ENUM.shade.join("|")}（可选；烘焙光影强度，默认 rich=立体；不要强制 none）
-配色要协调，上衣、下装、鞋之间保持明暗对比。立体感靠 shade=rich，不要把皮肤画成平涂。
+配色要协调，上衣、下装、鞋之间保持明暗对比。立体感靠 shade=rich + art 像素明暗层次，不要把皮肤画成平涂。
 ${LIKENESS_RULES_ZH}
 用户描述：${t}`;
 }
 
 export const IMAGE_PARAM_PROMPT =
-  "Look at the attached reference image and describe the character as a Minecraft skin using only one JSON object. Do not explain and do not use a code fence. Infer slim, skin color, hair, eyes, mouth, clothing, and shoes from what is visible. If something is not visible, use a sensible default that matches the look. Preserve distinctive silhouette cues: long/twin-tail hair must stay hair.style long; robes/coats must map to jacket (or hoodie if hooded); metal armor/mechs must map to top.style armor with hat.helmet when a helmet/faceplate is visible, and chest glow as detail emblem + extra; never collapse armor into a plain tshirt, and never collapse long hair/robes into short hair + tshirt.";
+  "Look carefully at the attached reference image and design a high-likeness 64x64 Minecraft skin as a single JSON object (no explanation, no code fence). Study the character's exact colors, mask/face, eye shape, hair silhouette, clothing cut, color-blocking, emblems, webbing/patterns, gloves, and boots. Preserve distinctive silhouette cues: long/twin-tail hair must stay hair.style long; robes/coats must map to jacket (or hoodie if hooded); fabric masked suits must map to top.style bodysuit + hat.style mask (never metal armor); metal armor/mechs must map to top.style armor with hat.helmet when a helmet/faceplate is visible, and chest glow as detail emblem + extra; never collapse armor into a plain tshirt, and never collapse long hair/robes into short hair + tshirt.";
 
 /** Same field contract as text design; used with a vision model and an attached image. */
 export function buildImagePrompt(notes: string): string {
@@ -65,7 +69,7 @@ mouth: ${ENUM.mouth.join("|")}
 blush: true or false
 glasses: true or false, glassesColor: "#rrggbb"
 hat: {style: ${ENUM.hat.join("|")}, color: "#rrggbb", color2: "#rrggbb"} (for helmet: color=shell, color2=faceplate)
-top: {style: ${ENUM.top.join("|")}, color: "#rrggbb", accent: "#rrggbb", detail: ${ENUM.detail.join("|")}, extra: "#rrggbb"} (extra is bow / emblem / armor glow color)
+top: {style: ${ENUM.top.join("|")}, color: "#rrggbb", accent: "#rrggbb", detail: ${ENUM.detail.join("|")}, emblem: ${ENUM.emblem.join("|")}, extra: "#rrggbb"} (extra is bow / emblem / web / armor glow color)
 bottom: {style: ${ENUM.bottom.join("|")}, color: "#rrggbb", accent: "#rrggbb"} (accent is belt or skirt trim)
 socks: {style: ${ENUM.socks.join("|")}, color: "#rrggbb", stripe: "#rrggbb"}
 shoes: {style: ${ENUM.shoes.join("|")}, color: "#rrggbb"}
