@@ -199,6 +199,17 @@ export default function Home() {
   };
 
   const onGenerate = () => {
+    // Quota exhausted: never a silent disabled button — show the sticky red
+    // banner explaining why and where to go (sign in / buy Emeralds).
+    if (quotaExhausted) {
+      const signedIn = session?.subject.subject_type === "user";
+      reportGlobalError(
+        signedIn
+          ? "You have no Emeralds left, so this generation can't start. Buy Emeralds on the pricing page to keep generating — failed generations return theirs."
+          : "You've used all your free guest generations this month, so this generation can't start. Sign in to get 1 free Emerald, or buy Emeralds on the pricing page to keep generating.",
+      );
+      return;
+    }
     // Image mode must stay image even if leftover prompt text is present.
     if (genMode === "image") {
       const file = getWorkbenchState().selectedFile;
@@ -573,21 +584,25 @@ export default function Home() {
                     {(() => {
                       const inputReady =
                         genMode === "image" ? Boolean(selectedFile) : Boolean(prompt.trim());
-                      const canGenerate = inputReady && !busy && !quotaExhausted;
-                      const helper = !inputReady
-                        ? genMode === "image"
-                          ? "Choose an image to continue. PNG, JPEG or WebP, up to 8 MB."
-                          : "Write a short description to continue."
-                        : genMode === "image"
-                          ? "PNG, JPEG or WebP, up to 8 MB."
-                          : "Text mode sends source text only. Switch to From image to use a photo.";
+                      // Only an in-flight generate disables the button; input and
+                      // quota blockers stay clickable and explain via the banner.
+                      const canGenerate = !busy;
+                      const helper = quotaExhausted
+                        ? "You're out of free generations — click Generate skin for sign-in and top-up options."
+                        : !inputReady
+                          ? genMode === "image"
+                            ? "Choose an image to continue. PNG, JPEG or WebP, up to 8 MB."
+                            : "Write a short description to continue."
+                          : genMode === "image"
+                            ? "PNG, JPEG or WebP, up to 8 MB."
+                            : "Text mode sends source text only. Switch to From image to use a photo.";
                       return (
                         <>
                           <button
                             type="button"
-                            className={`btn btn-generate${canGenerate ? " is-ready" : ""}`}
-                            disabled={!canGenerate}
-                            aria-disabled={!canGenerate}
+                            className={`btn btn-generate${inputReady && canGenerate ? " is-ready" : ""}`}
+                            disabled={busy}
+                            aria-disabled={busy}
                             onClick={onGenerate}
                           >
                             Generate skin
