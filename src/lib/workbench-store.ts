@@ -33,7 +33,8 @@ export type Phase =
   | "quota"
   | "download-success"
   | "signin-required"
-  | "gems-required";
+  | "gems-required"
+  | "budget-paused";
 
 export type WorkbenchState = {
   prompt: string;
@@ -66,7 +67,10 @@ export type WorkbenchGate =
   | { kind: "signin"; signInHref: string }
   | { kind: "gems"; balance: number; cost: number; pricingHref: string };
 
-/** Message for a signed-out visitor starting a custom generation. */
+/** Error codes meaning the guest daily AI budget guard paused guest generation. */
+const GUEST_BUDGET_PAUSE_CODES = new Set(["ai_budget_paused", "budget_paused", "guest_generation_paused"]);
+
+/** Kept for compatibility with existing imports; guests are no longer gated client-side. */
 export const SIGN_IN_REQUIRED_MESSAGE = `Custom skins need an account. Sign in to generate a skin of your own — your first sign-in includes ${SIGN_IN_GEM_GRANT_AMOUNT} free Emerald gem${SIGN_IN_GEM_GRANT_AMOUNT === 1 ? "" : "s"}, and every custom generation uses one.`;
 
 function currentPathname(): string {
@@ -563,19 +567,9 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
   if (known) {
     return resumeGenerateJob(known);
   }
-  // A signed-out visitor starting a custom generation gets a sign-in prompt
-  // instead of a submitted job. Free preset generation never sees this gate,
-  // and nothing here redirects on page load.
-  if (isCustomGenerateSource(opts.source) && state.session && state.session.subject.subject_type !== "user") {
-    patchWorkbench({
-      errorText: SIGN_IN_REQUIRED_MESSAGE,
-      phase: "signin-required",
-      gate: { kind: "signin", signInHref: workbenchSignInHref() },
-      startedAt: null,
-      inFlight: null,
-    });
-    return Promise.resolve();
-  }
+  // Guests proceed with custom generation without a sign-in gate: the
+  // request carries the guest session cookie and the server applies the
+  // monthly guest quota and daily budget guard. Nothing redirects on load.
   const snapshot = state;
   const file = opts.file ?? snapshot.selectedFile;
   const skinName = opts.source === "remix" ? nameForLook(opts.lookId) : "Starting skin";
@@ -586,18 +580,10 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
     // Session not loaded yet: resolve it now (no redirect) and stop with the
     // sign-in prompt for guests before any POST happens.
     if (gated) {
-      const session = await resolveSessionForGate();
+      // Make sure the guest session cookie exists before the POST, but do
+      // not block guests: quota and budget enforcement is server-side.
+      await resolveSessionForGate();
       if (id !== runId) return;
-      if (!session || session.subject.subject_type !== "user") {
-        patchWorkbench({
-          errorText: SIGN_IN_REQUIRED_MESSAGE,
-          phase: "signin-required",
-          gate: { kind: "signin", signInHref: workbenchSignInHref() },
-          startedAt: null,
-          inFlight: null,
-        });
-        return;
-      }
     }
     try {
       const res = await generateFn({
@@ -634,6 +620,18 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
       if (isQuota(err)) {
         clearCurrentGenerateJobId();
         patchWorkbench({ phase: "quota", startedAt: null, inFlight: null });
+        return;
+      }
+      if (err instanceof ApiError && GUEST_BUDGET_PAUSE_CODES.has(err.code)) {
+        // Daily guest AI budget reached: pause new generations, but editing,
+        // preview, and download stay fully usable.
+        clearCurrentGenerateJobId();
+        patchWorkbench({
+          errorText: apiErrorMessage(err.code, err.message),
+          phase: "budget-paused",
+          startedAt: null,
+          inFlight: null,
+        });
         return;
       }
       if (isInsufficientGemsError(err)) {
