@@ -27,8 +27,12 @@ export default function LoginPage() {
   const errorKey = params.get("error") || "";
   const notice = ERROR_COPY[errorKey] || "";
   const next = safeNext(params.get("next"));
+  // The generator's guest monthly-quota interception redirects here with a
+  // reason marker; surface the upgrade path instead of a plain login form.
+  const quotaExhausted = (params.get("reason") || "").includes("quota");
   const googleHref = next ? `/api/auth/google?next=${encodeURIComponent(next)}` : "/api/auth/google";
   const guestHref = next || "/";
+  const pricingHref = next ? `/pricing?next=${encodeURIComponent(next)}` : "/pricing";
   const [session, setSession] = useState<SessionResponse | null>(null);
 
   useEffect(() => {
@@ -53,7 +57,15 @@ export default function LoginPage() {
             Google sign-in is available. Cloud saving and in-account history are not live features and are not required for
             the core path.
           </p>
-          <p>Logging in is optional. You can generate and download without an account.</p>
+          {quotaExhausted ? (
+            <div className="callout callout-warn" role="alert">
+              <p className="title">You've used your 3 free guest generations this month</p>
+              <p>
+                Sign in with Google to keep going, or buy an emerald pack — after signing in you return exactly where you
+                left off. Editing, previewing, and downloading your existing skins never require an account.
+              </p>
+            </div>
+          ) : null}
           {signedIn ? (
             <p className="callout callout-ok">
               You are already signed in with Google
@@ -66,6 +78,9 @@ export default function LoginPage() {
               <a className="btn btn-primary" href={googleHref}>
                 Continue with Google
               </a>
+              <Link className="btn" to={pricingHref}>
+                Buy emeralds
+              </Link>
               <Link className="btn" to={guestHref}>
                 Continue as guest
               </Link>
