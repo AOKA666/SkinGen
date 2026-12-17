@@ -173,7 +173,7 @@ export function scanLocalLexicon(text: string): LexiconHit {
 }
 
 /** Prompts that must remain allowed (unit-test fixtures). */
-/** Copyright patterns currently blocked locally (for Lock review). Do not delete without decision. */
+/** Copyright patterns (non-blocking; they only trigger the soft gray hint). Do not delete without decision. */
 export function listCopyrightLexiconPatterns(): string[] {
   return ENTRIES.filter((e) => e.category === "copyright").map((e) => e.pattern);
 }
