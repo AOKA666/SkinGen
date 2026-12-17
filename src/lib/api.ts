@@ -132,6 +132,17 @@ export async function logoutSession(): Promise<LogoutSuccess> {
   );
 }
 
+/** True when the generate endpoint rejected this attempt because identity failed (401 / auth_required). */
+export function isAuthRequiredError(err: unknown): err is ApiError {
+  return err instanceof ApiError && (err.status === 401 || err.code === "auth_required");
+}
+
+async function postGenerateForm(form: FormData): Promise<GenerateSuccess> {
+  return parse<GenerateSuccess>(
+    await fetch("/api/generate", { method: "POST", body: form, credentials: "same-origin" }),
+  );
+}
+
 export async function generateSkin(opts: {
   prompt?: string;
   file?: File | null;
@@ -150,10 +161,36 @@ export async function generateSkin(opts: {
   if (opts.mode) form.set("mode", opts.mode);
   if (opts.lookId) form.set("look_id", opts.lookId);
   if (opts.file) form.set("image", opts.file);
+  let data: GenerateSuccess;
   try {
-    const data = await parse<GenerateSuccess>(
-      await fetch("/api/generate", { method: "POST", body: form, credentials: "same-origin" }),
-    );
+    try {
+      data = await postGenerateForm(form);
+    } catch (err) {
+      if (!isAuthRequiredError(err)) throw err;
+      // Identity check failed: refresh the guest/user session cookie once,
+      // then retry the exact same request. Refresh failure never masks the
+      // original error — the retry (or the original err) is still thrown.
+      try {
+        await getSession();
+      } catch {
+        /* keep going: retry will surface the real reason if still broken */
+      }
+      try {
+        data = await postGenerateForm(form);
+      } catch (retryErr) {
+        if (isAuthRequiredError(retryErr)) {
+          // Structured outcome for the UI: reason + suggested next step
+          // (retry, or sign in) so the failure can never be silent.
+          retryErr.details = {
+            ...(retryErr.details ?? {}),
+            suggested_action: "retry_or_sign_in",
+            suggested_action_message:
+              "Your session could not be verified. Retry the generation, or sign in and try again.",
+          };
+        }
+        throw retryErr;
+      }
+    }
     // The job may already be succeeded (stub) or still running (live poll).
     trackJobOutcome(data);
     return data;

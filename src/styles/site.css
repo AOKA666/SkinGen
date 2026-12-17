@@ -2609,9 +2609,27 @@ body:has(.error-banner) {
   color: var(--danger);
 }
 .global-error-banner .btn { min-height: 48px; }
+/* 401/session-failure variant: short explanation line + prominent Sign in
+   action next to Retry, all inside the sticky top strip. */
+.global-error-subtext {
+  flex: 1 1 240px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 600;
+  color: #5A1C16;
+}
+.global-error-actions { margin: 0; }
+.global-error-banner .btn-signin {
+  background: var(--danger);
+  border-color: #8f2c22;
+  color: #FFFFFF;
+}
+.global-error-banner .btn-signin:hover { background: #A93A2E; }
 @media (max-width: 600px) {
   .global-error-text { font-size: 18px; }
   .global-error-banner .btn { flex: 1 1 140px; }
+  .global-error-subtext { flex: 1 1 100%; }
 }
 
 /* Copyright soft notice reuses .global-error-banner (prominent, fixed) —
