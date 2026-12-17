@@ -3,6 +3,7 @@ import { Link, NavLink } from "react-router-dom";
 import { getSession } from "../lib/api";
 import { AccountMenu, navUserLabel } from "./AccountMenu";
 import { useSpaAnchorNavigation } from "../lib/spa-navigate";
+import { GEM_GRANT_EVENT, GEMS_SHORT_EVENT } from "../lib/site-events";
 import AnalyticsTags from "./AnalyticsTags";
 
 export function Nav({ current }: { current?: string }) {
@@ -83,12 +84,93 @@ export function Skip() {
   );
 }
 
+/**
+ * Global Emerald wallet feedback, mounted once by InnerChrome on every page:
+ * an animated "+1 Emerald" toast for the one-time sign-in grant, and a
+ * blocking "not enough gems" recharge overlay (20 for $5 / 100 for $15) when
+ * a generation is blocked by the gem wallet.
+ */
+function GemToast() {
+  const [grants, setGrants] = useState<{ id: number; amount: number }[]>([]);
+  const [shortInfo, setShortInfo] = useState<{ balance: number; cost: number } | null>(null);
+
+  useEffect(() => {
+    const timers: number[] = [];
+    const onGrant = (event: Event) => {
+      const detail = (event as CustomEvent).detail as { amount?: unknown } | undefined;
+      const amount = typeof detail?.amount === "number" && detail.amount > 0 ? detail.amount : 1;
+      const id = Date.now() + Math.random();
+      setGrants((current) => [...current, { id, amount }]);
+      timers.push(
+        window.setTimeout(() => {
+          setGrants((current) => current.filter((item) => item.id !== id));
+        }, 4200),
+      );
+    };
+    const onShort = (event: Event) => {
+      const detail = (event as CustomEvent).detail as { balance?: unknown; cost?: unknown } | undefined;
+      setShortInfo({
+        balance: typeof detail?.balance === "number" ? detail.balance : 0,
+        cost: typeof detail?.cost === "number" ? detail.cost : 1,
+      });
+    };
+    window.addEventListener(GEM_GRANT_EVENT, onGrant);
+    window.addEventListener(GEMS_SHORT_EVENT, onShort);
+    return () => {
+      window.removeEventListener(GEM_GRANT_EVENT, onGrant);
+      window.removeEventListener(GEMS_SHORT_EVENT, onShort);
+      timers.forEach((timer) => window.clearTimeout(timer));
+    };
+  }, []);
+
+  return (
+    <>
+      <div className="gem-toast-region" aria-live="polite">
+        {grants.map((grant) => (
+          <div key={grant.id} className="gem-toast" role="status">
+            <span className="gem-toast-icon" aria-hidden="true">
+              💎
+            </span>
+            <span>
+              +{grant.amount} Emerald{grant.amount === 1 ? "" : "s"} added to your wallet
+            </span>
+          </div>
+        ))}
+      </div>
+      {shortInfo ? (
+        <div className="gem-short-overlay" role="alertdialog" aria-modal="true" aria-label="Not enough Emerald gems">
+          <div className="gem-short-modal">
+            <p className="gem-short-title">💎 Not enough Emerald gems</p>
+            <p>
+              Each custom skin costs {shortInfo.cost} Emerald gem{shortInfo.cost === 1 ? "" : "s"}, and your wallet
+              has {shortInfo.balance}. Pick a prepaid pack to keep creating — packs are one-time purchases with no
+              subscription.
+            </p>
+            <div className="btn-row gem-short-packs">
+              <Link className="btn btn-primary" to="/pricing">
+                20 Emeralds — $5.00
+              </Link>
+              <Link className="btn btn-primary" to="/pricing">
+                100 Emeralds — $15.00
+              </Link>
+            </div>
+            <button type="button" className="btn" onClick={() => setShortInfo(null)}>
+              Not now
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 export function InnerChrome({ children }: { children: React.ReactNode }) {
   useSpaAnchorNavigation();
   return (
     <>
       {/* Owner analytics tags, production builds only, renders nothing. */}
       <AnalyticsTags />
+      <GemToast />
       <Skip />
       <Nav />
       {children}

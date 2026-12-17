@@ -12,9 +12,9 @@ import type {
   SessionResponse,
   SkinModel,
 } from "@contracts/types";
-import { INSUFFICIENT_GEMS } from "@contracts/types";
+import { INSUFFICIENT_GEMS, SIGN_IN_GEM_GRANT_AMOUNT } from "@contracts/types";
 
-import { reasonCode, track, trackJobOutcome } from "./site-events";
+import { notifyGemGranted, notifyGemsShort, reasonCode, track, trackJobOutcome } from "./site-events";
 
 export class ApiError extends Error {
   code: string;
@@ -87,8 +87,37 @@ export async function parse<T>(res: Response): Promise<T> {
   return data as T;
 }
 
+// One-time per browser: the sign-in Emerald grant toast is announced only on
+// the first session load that still shows an unclaimed welcome grant.
+const GEM_GRANT_ANNOUNCED_KEY = "skingen.gem_grant_announced";
+
 export async function getSession(): Promise<SessionResponse> {
-  return parse<SessionResponse>(await fetch("/api/session", { credentials: "same-origin" }));
+  const session = await parse<SessionResponse>(await fetch("/api/session", { credentials: "same-origin" }));
+  if (session.subject.subject_type === "user") {
+    const balance = getGemBalance(session);
+    const grantClaimed = session.entitlement?.gem_grant_claimed;
+    if (
+      typeof balance === "number" &&
+      balance >= SIGN_IN_GEM_GRANT_AMOUNT &&
+      grantClaimed !== true
+    ) {
+      let announced = false;
+      try {
+        announced = sessionStorage.getItem(GEM_GRANT_ANNOUNCED_KEY) === "1";
+      } catch {
+        /* storage blocked: still announce once per page */
+      }
+      if (!announced) {
+        notifyGemGranted(SIGN_IN_GEM_GRANT_AMOUNT);
+        try {
+          sessionStorage.setItem(GEM_GRANT_ANNOUNCED_KEY, "1");
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }
+  return session;
 }
 
 export async function logoutSession(): Promise<LogoutSuccess> {
@@ -125,6 +154,11 @@ export async function generateSkin(opts: {
   } catch (err) {
     // task_error carries only the site's own short code, never the error text.
     track("task_error", { reason: err instanceof ApiError ? reasonCode(err.code) : "timeout" });
+    if (isInsufficientGemsError(err)) {
+      // Out of gems: broadcast the global "not enough gems" recharge overlay.
+      const info = insufficientGemsInfo(err);
+      notifyGemsShort(info.balance, info.cost);
+    }
     throw err;
   }
 }
