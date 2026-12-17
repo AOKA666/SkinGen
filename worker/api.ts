@@ -642,6 +642,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
           backend: "live",
           job: await withRawAssetUrl(env, jobToDto(accepted || {}, "live")),
           entitlement: ent,
+          ...(safety.softNotice ? { soft_notice: safety.softNotice } : {}),
         }),
         guest.setCookie,
       );
@@ -662,6 +663,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
       if (finished.usage) payload.image_usage = finished.usage;
       if (finished.fallback) payload.image_fallback = true;
     }
+    if (safety.softNotice) payload.soft_notice = safety.softNotice;
     return withCookies(json(payload), guest.setCookie);
   }
 
@@ -748,7 +750,16 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
 
   const saved = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>();
   const ent = await loadEntitlementForSubject(env, guest);
-  return withCookies(json({ ok: true, backend: "stub", job: jobToDto(saved || {}, "stub"), entitlement: ent }), guest.setCookie);
+  return withCookies(
+    json({
+      ok: true,
+      backend: "stub",
+      job: jobToDto(saved || {}, "stub"),
+      entitlement: ent,
+      ...(safety.softNotice ? { soft_notice: safety.softNotice } : {}),
+    }),
+    guest.setCookie,
+  );
 }
 
 async function jobStatus(request: Request, env: Env, jobId: string): Promise<Response> {
