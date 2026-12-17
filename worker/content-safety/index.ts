@@ -35,11 +35,27 @@ export {
   MSG_OUTPUT_FAILED,
 };
 export type { OutputModerationResult } from "./output-moderation";
+export type { SoftNotice };
+
+export const MSG_COPYRIGHT_SOFT_NOTICE =
+  "This description may reference third-party copyrighted characters. Generation continues — please use the result for personal, non-commercial use only.";
+
+export type SoftNotice = {
+  kind: "copyright";
+  message: string;
+};
+
+/** True when every matched category is copyright/IP (never blocks generation). */
+function copyrightOnly(categories: readonly string[]): boolean {
+  return categories.length > 0 && categories.every((c) => c === "copyright");
+}
 
 export type PreGenerateSafety = {
   /** True when the request includes user text that must be screened. */
   hasUserText: boolean;
   allowed: boolean;
+  /** Non-blocking notice (e.g. copyright lexicon/sift match); never interrupts the flow. */
+  softNotice?: SoftNotice;
   lexicon: LexiconHit;
   sift: WaffoSiftVerdict | null;
   /** When hasUserText is false: Prompt Sift was skipped. */
@@ -77,7 +93,9 @@ export async function screenPromptBeforeGenerate(
   }
 
   const lexicon = scanLocalLexicon(text);
-  if (lexicon.hit) {
+  // Copyright/IP matches never block generation: continue with a soft notice.
+  // content_blocked stays reserved for genuine safety categories.
+  if (lexicon.hit && !copyrightOnly(lexicon.categories)) {
     return {
       hasUserText: true,
       allowed: false,
@@ -89,7 +107,8 @@ export async function screenPromptBeforeGenerate(
   }
 
   const sift = await scanPromptWithWaffo(env, { prompt: text, locale: "en", semantic: "enforce" }, deps.sift);
-  if (sift.action !== "allow") {
+  // Sift verdicts that flag only copyright/IP categories also never block.
+  if (sift.action !== "allow" && !copyrightOnly(sift.matchedCategories)) {
     return {
       hasUserText: true,
       allowed: false,
@@ -100,9 +119,14 @@ export async function screenPromptBeforeGenerate(
     };
   }
 
+  const softNotice: SoftNotice | undefined =
+    lexicon.categories.some((c) => c === "copyright") || copyrightOnly(sift.matchedCategories)
+      ? { kind: "copyright", message: MSG_COPYRIGHT_SOFT_NOTICE }
+      : undefined;
   return {
     hasUserText: true,
     allowed: true,
+    softNotice,
     lexicon,
     sift,
     siftSkippedReason: null,

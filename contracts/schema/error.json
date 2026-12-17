@@ -12,6 +12,7 @@
     },
     "error": {
       "type": "object",
+      "description": "content_blocked is reserved for genuine safety/service violations only. Copyright/IP lexicon or Prompt Sift matches never block generation; they are surfaced as a non-blocking soft_notice field on successful generate responses instead.",
       "required": [
         "code",
         "message"
