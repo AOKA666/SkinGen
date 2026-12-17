@@ -21,6 +21,7 @@
           "type": "string",
           "enum": [
             "quota_exceeded",
+            "guest_ip_quota_exceeded",
             "rate_limited",
             "invalid_input",
             "payload_too_large",
