@@ -3,14 +3,18 @@ import type {
   ContactSuccess,
   Entitlement,
   ExportSuccess,
+  GenerateMode,
   GenerateSuccess,
+  GemBalance,
+  InsufficientGemsDetails,
   JobStatusSuccess,
   LogoutSuccess,
   SessionResponse,
   SkinModel,
 } from "@contracts/types";
+import { INSUFFICIENT_GEMS, SIGN_IN_GEM_GRANT_AMOUNT } from "@contracts/types";
 
-import { reasonCode, track, trackJobOutcome } from "./site-events";
+import { notifyGemGranted, notifyGemsShort, reasonCode, track, trackJobOutcome } from "./site-events";
 
 export class ApiError extends Error {
   code: string;
@@ -33,6 +37,7 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
   payload_too_large: "The uploaded file is too large. Choose a smaller file and try again.",
   unsupported_media: "This file type is not supported. Choose a PNG, JPEG, or WebP image.",
   concurrent_limit: "A generation is already in progress.",
+  insufficient_gems: "Each custom skin costs one Emerald gem and your wallet is empty. Top up on the pricing page to keep creating.",
   payments_closed: "Checkout is currently unavailable.",
   not_found: "The requested item could not be found.",
   job_failed: "The job could not be completed. Please try again.",
@@ -45,6 +50,10 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
   content_blocked: "This request cannot be processed. Please revise the description or image and try again.",
   content_review: "This request cannot be processed. Please revise the description or image and try again.",
   auth_required: "Please sign in to continue.",
+  ai_budget_paused:
+    "Guest AI generation is paused for today because the daily budget was reached. Editing, previewing, and downloading still work — sign in or top up gems to keep generating.",
+  guest_generation_paused:
+    "Guest AI generation is paused for today because the daily budget was reached. Editing, previewing, and downloading still work — sign in or top up gems to keep generating.",
   payments_not_configured: "Checkout is currently unavailable.",
   checkout_unavailable: "Checkout could not be started. Please try again in a moment.",
 };
@@ -82,8 +91,37 @@ export async function parse<T>(res: Response): Promise<T> {
   return data as T;
 }
 
+// One-time per browser: the sign-in Emerald grant toast is announced only on
+// the first session load that still shows an unclaimed welcome grant.
+const GEM_GRANT_ANNOUNCED_KEY = "skingen.gem_grant_announced";
+
 export async function getSession(): Promise<SessionResponse> {
-  return parse<SessionResponse>(await fetch("/api/session", { credentials: "same-origin" }));
+  const session = await parse<SessionResponse>(await fetch("/api/session", { credentials: "same-origin" }));
+  if (session.subject.subject_type === "user") {
+    const balance = getGemBalance(session);
+    const grantClaimed = session.entitlement?.gem_grant_claimed;
+    if (
+      typeof balance === "number" &&
+      balance >= SIGN_IN_GEM_GRANT_AMOUNT &&
+      grantClaimed !== true
+    ) {
+      let announced = false;
+      try {
+        announced = sessionStorage.getItem(GEM_GRANT_ANNOUNCED_KEY) === "1";
+      } catch {
+        /* storage blocked: still announce once per page */
+      }
+      if (!announced) {
+        notifyGemGranted(SIGN_IN_GEM_GRANT_AMOUNT);
+        try {
+          sessionStorage.setItem(GEM_GRANT_ANNOUNCED_KEY, "1");
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }
+  return session;
 }
 
 export async function logoutSession(): Promise<LogoutSuccess> {
@@ -98,6 +136,7 @@ export async function generateSkin(opts: {
   model: SkinModel;
   source: "text" | "image" | "remix";
   lookId?: string;
+  mode?: GenerateMode;
 }): Promise<GenerateSuccess> {
   // task_start: the visitor starts the core action, at the moment it starts.
   track("task_start", { source: opts.source, model: opts.model });
@@ -105,6 +144,8 @@ export async function generateSkin(opts: {
   if (opts.prompt) form.set("prompt", opts.prompt);
   form.set("model", opts.model);
   form.set("source", opts.source);
+  // free = built-in presets (guest-allowed); custom = user-authored skin.
+  if (opts.mode) form.set("mode", opts.mode);
   if (opts.lookId) form.set("look_id", opts.lookId);
   if (opts.file) form.set("image", opts.file);
   try {
@@ -117,6 +158,11 @@ export async function generateSkin(opts: {
   } catch (err) {
     // task_error carries only the site's own short code, never the error text.
     track("task_error", { reason: err instanceof ApiError ? reasonCode(err.code) : "timeout" });
+    if (isInsufficientGemsError(err)) {
+      // Out of gems: broadcast the global "not enough gems" recharge overlay.
+      const info = insufficientGemsInfo(err);
+      notifyGemsShort(info.balance, info.cost);
+    }
     throw err;
   }
 }
@@ -175,6 +221,60 @@ export async function sendContact(opts: {
 
 export function isQuota(err: unknown): boolean {
   return err instanceof ApiError && err.code === "quota_exceeded";
+}
+
+// ---------------------------------------------------------------------------
+// Gem wallet and INSUFFICIENT_GEMS helpers (gem entitlement contract).
+// ---------------------------------------------------------------------------
+
+/**
+ * Cost in Emerald gems of one custom generation. Pending [待确认] in the
+ * contract; the INSUFFICIENT_GEMS error details carry the authoritative
+ * gem_cost and this value is only the fallback.
+ */
+export const GEM_COST_PER_CUSTOM_GENERATION = 1;
+
+/**
+ * Emerald gem wallet balance for the session's subject; null when signed
+ * out. gem_balance is the additive alias of emerald_balance, so either
+ * field may back the number until both ship everywhere.
+ */
+export function getGemBalance(session: SessionResponse): GemBalance {
+  if (session.subject.subject_type !== "user") return null;
+  if (typeof session.gem_balance === "number") return session.gem_balance;
+  if (typeof session.entitlement.gem_balance === "number") return session.entitlement.gem_balance;
+  return typeof session.emerald_balance === "number" ? session.emerald_balance : null;
+}
+
+/** One-call client helper: the signed-in visitor's current gem balance. */
+export async function fetchGemBalance(): Promise<GemBalance> {
+  return getGemBalance(await getSession());
+}
+
+export type InsufficientGemsInfo = {
+  balance: number;
+  cost: number;
+};
+
+/** True when the generate endpoint rejected the job because gems are short. */
+export function isInsufficientGemsError(err: unknown): err is ApiError {
+  return err instanceof ApiError && err.code === INSUFFICIENT_GEMS;
+}
+
+/**
+ * Typed view of an INSUFFICIENT_GEMS error: the current wallet balance and
+ * the per-custom-generation cost, with contract-safe defaults when
+ * error.details omits them.
+ */
+export function insufficientGemsInfo(err: unknown): InsufficientGemsInfo {
+  const details: Partial<InsufficientGemsDetails> =
+    err instanceof ApiError ? ((err.details ?? {}) as Partial<InsufficientGemsDetails>) : {};
+  const balance = typeof details.gem_balance === "number" && details.gem_balance >= 0 ? details.gem_balance : 0;
+  const cost =
+    typeof details.gem_cost === "number" && details.gem_cost > 0
+      ? details.gem_cost
+      : GEM_COST_PER_CUSTOM_GENERATION;
+  return { balance, cost };
 }
 
 export type { Entitlement };

@@ -1,7 +1,8 @@
 import type { Env } from "../types";
 import { EMERALD_PACKS, EMERALD_TAX_CATEGORY, type EmeraldSku } from "./catalog";
-import { previewTestCheckoutOpen, productIdForSku } from "./config";
+import { paymentMerchantId, paymentPrivateKey, previewTestCheckoutOpen, productIdForSku, waffoStoreId } from "./config";
 import { waffoSignedPost } from "./waffo-http";
+import { readSignedInUser } from "../auth";
 
 const CREATE_SESSION_PATH = "/v1/actions/checkout/create-session";
 
@@ -29,9 +30,16 @@ export async function createEmeraldCheckoutSession(
     buyerEmail: string | null;
     sku: EmeraldSku;
     successUrl: string;
+    /** Raw request; when provided the signed-in Google session is verified. */
+    request?: Request;
   },
   deps: CreateCheckoutDeps = {},
 ): Promise<CreateCheckoutResult> {
+  // Checkout gate: production (WAFFO_ENV=prod + PAYMENTS_CLOSED=false + the
+  // saved payment credentials) and the preview/test fallback both pass;
+  // everything else — including preview without full test config — stays
+  // safely closed. Checkout itself carries no production-specific blocker;
+  // missing store/product vars fail closed as payments_not_configured below.
   if (!previewTestCheckoutOpen(env)) {
     return {
       ok: false,
@@ -40,9 +48,26 @@ export async function createEmeraldCheckoutSession(
       message: "Purchases are not open on this site.",
     };
   }
+  // Login gate: gems can only be bought by a signed-in Google user. When the
+  // raw request is available, verify the session itself (not just a claimed
+  // userId); a guest or a session/user mismatch is refused with 401
+  // login_required before any order row is written. Guests keep full access
+  // to generate, preview, edit and download — this gate only blocks checkout.
+  if (args.request) {
+    const user = await readSignedInUser(env, args.request);
+    if (!user || user.userId !== args.userId) {
+      return {
+        ok: false,
+        status: 401,
+        code: "login_required",
+        message: "Sign in with Google to buy gems.",
+      };
+    }
+  }
   const pack = EMERALD_PACKS[args.sku];
   const productId = productIdForSku(env, args.sku);
-  if (!productId) {
+  const storeId = waffoStoreId(env);
+  if (!productId || !storeId) {
     return { ok: false, status: 503, code: "payments_not_configured", message: "Checkout is not configured yet." };
   }
   const now = (deps.nowIso ?? (() => new Date().toISOString()))();
@@ -59,6 +84,7 @@ export async function createEmeraldCheckoutSession(
 
   const body: Record<string, unknown> = {
     productId,
+    storeId,
     currency: "USD",
     language: "en",
     successUrl: args.successUrl,
@@ -73,7 +99,17 @@ export async function createEmeraldCheckoutSession(
   };
   if (args.buyerEmail) body.buyerEmail = args.buyerEmail;
 
-  const res = await waffoSignedPost(env, CREATE_SESSION_PATH, body, { fetch: deps.fetch });
+  // Resolve the payment platform secrets (PAYMENT_MERCHANT_ID /
+  // PAYMENT_PRIVATE_KEY, legacy WAFFO_* fallback) for the signed Waffo call.
+  const res = await waffoSignedPost(
+    {
+      WAFFO_MERCHANT_ID: paymentMerchantId(env),
+      WAFFO_PRIVATE_KEY: paymentPrivateKey(env),
+    },
+    CREATE_SESSION_PATH,
+    body,
+    { fetch: deps.fetch },
+  );
   if (!res.ok) {
     await env.DB.prepare(`UPDATE emerald_orders SET status = 'failed' WHERE order_id = ?`).bind(orderId).run();
     return {

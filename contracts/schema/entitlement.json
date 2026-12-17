@@ -110,6 +110,18 @@
     },
     "remix_consumes_quota_pending": {
       "const": true
+    },
+    "gem_balance": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "Gem (Emerald) wallet balance for signed-in users; null for guests. The one-time sign-in grant adds to this balance."
+    },
+    "gem_grant_claimed": {
+      "type": "boolean",
+      "description": "True once the one-time sign-in gem grant has been issued to this account. Idempotent per user and never re-granted."
     }
   }
 }

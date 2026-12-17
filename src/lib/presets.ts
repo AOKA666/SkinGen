@@ -79,3 +79,56 @@ export const PRESETS: PresetLook[] = [
 /** Homepage grouping: the first four looks are "Starting looks"; the rest are "Remix a look". */
 export const STARTING_LOOKS: PresetLook[] = PRESETS.slice(0, 4);
 export const REMIX_LOOKS: PresetLook[] = PRESETS.slice(4);
+
+/**
+ * Guest-allowed default parameter presets: reusable parameter/color
+ * definitions a signed-out visitor can generate from for free. Specs are
+ * plain objects on purpose — the param-skin sanitizer validates every field
+ * at apply time, so unknown keys/colors fall back to safe defaults.
+ */
+export interface ParamPreset {
+  name: string;
+  spec: Record<string, unknown>;
+}
+
+export const DEFAULT_PARAM_PRESETS: ParamPreset[] = [
+  {
+    name: "Forest ranger",
+    spec: {
+      slim: false,
+      seed: 12,
+      texture: "mid",
+      shade: "rich",
+      skin: "#e9b98f",
+      hair: { style: "short", color: "#3d2b1f" },
+      eyes: { style: "normal", color: "#2f6bb0" },
+      mouth: "smile",
+      hat: { style: "cap", color: "#4a6741", color2: "#e8dcc0" },
+      top: { style: "jacket", color: "#4a6741", accent: "#e8dcc0", detail: "stripes" },
+      bottom: { style: "jeans", color: "#3a4a63", accent: "#2b1d14" },
+      socks: { style: "ankle", color: "#e8dcc0", stripe: "#4a6741" },
+      shoes: { style: "boot", color: "#3a2a1e" },
+    },
+  },
+  {
+    name: "Star wizard",
+    spec: {
+      slim: true,
+      seed: 77,
+      texture: "mid",
+      shade: "rich",
+      skin: "#f6d3bd",
+      hair: { style: "long", color: "#d8b36a" },
+      eyes: { style: "round", color: "#4a3a8a" },
+      mouth: "smile",
+      blush: true,
+      glasses: false,
+      glassesColor: "#2a2f4a",
+      hat: { style: "beanie", color: "#3b2f7a", color2: "#f4e4a6" },
+      top: { style: "tshirt", color: "#3b2f7a", accent: "#f4e4a6", detail: "emblem", extra: "#f4e4a6" },
+      bottom: { style: "jeans", color: "#2e2a52", accent: "#f4e4a6" },
+      socks: { style: "ankle", color: "#f4e4a6", stripe: "#3b2f7a" },
+      shoes: { style: "boot", color: "#2a2220" },
+    },
+  },
+];

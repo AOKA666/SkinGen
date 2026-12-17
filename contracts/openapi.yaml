@@ -4,9 +4,15 @@ info:
   version: 0.1.0-preview
   description: |
     Machine-readable API contract for SkinGen (working folder minecraft-skin-maker).
-    Preview environment only. Payments stay closed. Guests may generate and download
-    a clean watermark-free PNG. Core generate/export APIs must not 401 merely because
-    the user is not signed in.
+    Preview stays payments-closed; production (skingenerator.site) opens real Waffo
+    checkout with WAFFO_ENV=prod and PAYMENTS_CLOSED=false (see x-payment-env).
+    Guests may generate and download a clean watermark-free PNG. Core generate/export
+    APIs must not 401 merely because the user is not signed in. Free generation
+    (built-in workshop presets, mode=free) stays guest-allowed; custom generation
+    (mode=custom on /api/generate) requires an authenticated session and gems.
+    The first sign-in grants a one-time gem (grantedGem on the JSON auth
+    response), and custom generation returns 402 insufficient_gems when the gem
+    balance is too low.
 
     Pending items are marked [待确认] and must not be treated as frozen commercial terms:
     - Free successful-generation limit (configurable; default 3 per calendar month)
@@ -18,9 +24,25 @@ x-pending:
   remix_consumes_quota: true
   max_upload_bytes: true
   retention_ttls: true
+  custom_gem_cost: true
+  sign_in_gem_grant_amount: true
   domain: true
   legal_entity: true
   editor_canonical: true
+x-payment-env:
+  description: |
+    Backend bindings for real payments. Secrets (values never committed):
+    PAYMENT_MERCHANT_ID, PAYMENT_PRIVATE_KEY, WAFFO_WEBHOOK_PUBLIC_KEY.
+    Contract vars: WAFFO_STORE_ID, WAFFO_PRODUCT_ID_EMERALD_20,
+    WAFFO_PRODUCT_ID_EMERALD_100, WAFFO_WEBHOOK_PUBLIC_KEY.
+    Production: WAFFO_ENV=prod, PAYMENTS_CLOSED=false. Preview: WAFFO_ENV=test,
+    PAYMENTS_CLOSED=true unless preview test checkout is explicitly enabled.
+  webhook_path: /api/payments/waffo-webhook
+  contract_vars:
+    - WAFFO_STORE_ID
+    - WAFFO_PRODUCT_ID_EMERALD_20
+    - WAFFO_PRODUCT_ID_EMERALD_100
+    - WAFFO_WEBHOOK_PUBLIC_KEY
 servers:
   - url: /
     description: Same-origin Worker API
@@ -32,6 +54,10 @@ paths:
         subject.display_name / email_hint never include a full email.
         entitlement.gen_unlimited is true only for a preview allowlisted
         signed-in user and does not imply an active Pro plan.
+        Gem balance: the session/account payload carries gem_balance for
+        signed-in users (additive alias of emerald_balance; number of gems,
+        null for guests). entitlement.gem_grant_claimed is true once the
+        one-time sign-in gem grant has been issued (idempotent per user).
       operationId: getSession
       responses:
         "200":
@@ -42,12 +68,35 @@ paths:
                 $ref: "./schema/session.json"
   /api/generate:
     post:
-      summary: Start a 64x64 skin generation job (guest allowed)
+      summary: Start a 64x64 skin generation job (free mode guest-allowed; custom mode requires sign-in and gems)
       operationId: postGenerate
       description: |
         Accepts text prompt and/or uploaded image, or a remix look_id.
         Abuse protection via guest cookie + IP hash (APP_IP_HASH_SALT).
+        Free vs custom generation: mode=free (default) covers the built-in
+        workshop preset skins and stays guest-allowed with no login and no
+        gems. mode=custom selects custom generation (user-authored prompt or
+        upload); it requires an authenticated session and consumes gems
+        (per-skin cost [待确认]), returns 401 auth_required when signed out,
+        and returns 402 insufficient_gems with error.details.gem_balance and
+        gem_cost when the balance is too low. The one-time sign-in gem grant
+        (grantedGem on the JSON auth response) tops the wallet up once per user.
         Returns quota_exceeded rather than 401 when the guest is over quota.
+        Guest (signed-out) free generation is additionally counted per guest
+        cookie subject (never per IP, no fingerprinting): each guest succeeds
+        at most FREE_GEN_SUCCESS_LIMIT (default 3) times per calendar month;
+        the next success attempt returns 429 guest_quota_exceeded with
+        error.details.login_url and pricing_url so the UI can show the Google
+        sign-in and gem top-up entries. Editing, 3D preview, importing, and
+        downloads never require login and are never gated by this quota.
+        Daily AI cost guardrail (guests only): every guest AI generation
+        attempt — success, failure, or retry — accumulates cost. Reaching
+        GUEST_AI_DAILY_WARN_CENTS (default 300 = ¥3) records a warning
+        (guest_ai_cost_warn measurement event); reaching
+        GUEST_AI_DAILY_PAUSE_CENTS (default 500 = ¥5) pauses guest AI
+        generation until the next UTC day with 429 guest_paused. Editing and
+        downloads are unaffected. Signed-in users are never gated by either
+        guardrail.
         Failed jobs do not consume gen_success_used.
         Manual edits, importing an existing skin, and 3D preview do not consume quota.
         Remix consumes quota when remix_consumes_quota is true [待确认].
@@ -81,6 +130,7 @@ paths:
                 model: { type: string, enum: [classic, slim] }
                 source: { type: string, enum: [text, image, remix] }
                 look_id: { type: string }
+                mode: { type: string, enum: [free, custom], default: free, description: "free = built-in presets (guest-allowed, no gems); custom = user-authored skin (requires sign-in and gems)" }
           application/json:
             schema:
               type: object
@@ -89,6 +139,7 @@ paths:
                 model: { type: string, enum: [classic, slim] }
                 source: { type: string, enum: [text, image, remix] }
                 look_id: { type: string }
+                mode: { type: string, enum: [free, custom], default: free, description: "free = built-in presets (guest-allowed, no gems); custom = user-authored skin (requires sign-in and gems)" }
       responses:
         "200":
           description: Job created (may already be succeeded in stub mode)
@@ -103,6 +154,32 @@ paths:
                   job: { $ref: "./schema/job.json" }
                   entitlement: { $ref: "./schema/entitlement.json" }
                   image_model: { type: string }
+        "401":
+          description: auth_required — custom mode (mode=custom) requires an authenticated session
+          content:
+            application/json:
+              schema: { $ref: "./schema/error.json" }
+        "402":
+          description: insufficient_gems — custom generation when the gem balance is below the cost
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, error]
+                properties:
+                  ok: { const: false }
+                  error:
+                    type: object
+                    required: [code, message]
+                    properties:
+                      code: { const: insufficient_gems }
+                      message: { type: string }
+                      details:
+                        type: object
+                        properties:
+                          gem_balance: { type: integer, minimum: 0 }
+                          gem_cost: { type: integer, minimum: 1 }
+                          pricing_url: { type: string }
         "400":
           description: invalid_input / unsupported_media / payload_too_large
           content:
@@ -114,7 +191,7 @@ paths:
             application/json:
               schema: { $ref: "./schema/error.json" }
         "429":
-          description: quota_exceeded or rate_limited (not a login wall)
+          description: quota_exceeded, guest_quota_exceeded, guest_paused, or rate_limited (not a login wall)
           content:
             application/json:
               schema: { $ref: "./schema/error.json" }
@@ -269,6 +346,9 @@ paths:
         APP_SESSION_COOKIE (skingen_session) cookie, and 303s to the safe return path.
         Missing or unknown state does not 500 and does not leak secrets or codes.
         Does not claim cloud saving is live.
+        The first successful sign-in for a user issues a one-time welcome gem
+        (idempotent per user, never re-granted); the JSON response variant
+        reports it as grantedGem.
       parameters:
         - name: code
           in: query
@@ -285,6 +365,25 @@ paths:
       responses:
         "303":
           description: Redirect to /account or /login?error=...
+        "200":
+          description: |
+            JSON sign-in outcome when the client requests JSON (Accept:
+            application/json) instead of the 303 redirect. grantedGem is true
+            only on the sign-in that newly issued the one-time welcome gem
+            (idempotent per user and never re-granted); gem_balance is the
+            wallet balance after any grant.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, signed_in, grantedGem, gem_balance]
+                properties:
+                  ok: { const: true }
+                  signed_in: { const: true }
+                  grantedGem:
+                    type: boolean
+                    description: One-time sign-in gem grant; true only on the sign-in that newly granted it.
+                  gem_balance: { type: integer, minimum: 0 }
   /api/logout:
     post:
       summary: End the optional signed-in session

@@ -1,9 +1,10 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { InnerChrome } from "../components/Layout";
 import { PixelEditor, exportEditorPng, importEditorPng } from "../components/PixelEditor";
 import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
 import { ApiError, apiErrorMessage, requestExport } from "../lib/api";
+import { useWorkbench } from "../lib/workbench-store";
 import type { SkinModel } from "@contracts/types";
 
 /**
@@ -11,12 +12,39 @@ import type { SkinModel } from "@contracts/types";
  * Index/canonical is [待确认] — this preview treats the route as noindex
  * and does not invent a canonical.
  */
+/** Built-in placeholder sheet; a skin of your own exists only after an import. */
+const BLANK_SKIN_URL = "/assets/skins/blank-classic-64.png";
+
 export default function EditorPage() {
-  const [skinUrl, setSkinUrl] = useState<string | null>("/assets/skins/blank-classic-64.png");
+  const [skinUrl, setSkinUrl] = useState<string | null>(BLANK_SKIN_URL);
   const [model, setModel] = useState<SkinModel>("classic");
   const [angle, setAngle] = useState<PreviewAngle>("front");
   const [msg, setMsg] = useState("");
+  /** Retry for the fixed error banner: re-runs the failed download or reopens the import picker. */
+  const [retryAction, setRetryAction] = useState<{ label: string; run: () => void } | null>(null);
+  const [editorFlash, setEditorFlash] = useState(false);
+  const { gate } = useWorkbench();
   const importRef = useRef<HTMLInputElement>(null);
+  const editorCardRef = useRef<HTMLDivElement>(null);
+  const editorFlashTimer = useRef<number | null>(null);
+
+  // The prominent "Edit skin" entry stays disabled until a real skin is
+  // loaded, so it never suggests editing before there is a skin to edit.
+  const hasSkin = skinUrl !== null && skinUrl !== BLANK_SKIN_URL;
+
+  useEffect(() => {
+    return () => {
+      if (editorFlashTimer.current != null) window.clearTimeout(editorFlashTimer.current);
+    };
+  }, []);
+
+  const openEditor = () => {
+    if (!hasSkin) return;
+    editorCardRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    setEditorFlash(true);
+    if (editorFlashTimer.current != null) window.clearTimeout(editorFlashTimer.current);
+    editorFlashTimer.current = window.setTimeout(() => setEditorFlash(false), 1500);
+  };
 
   const download = async (format: "png" | "mcpack") => {
     const canvas = document.querySelector(".editor-canvas-wrap canvas") as HTMLCanvasElement | null;
@@ -37,12 +65,15 @@ export default function EditorPage() {
       document.body.appendChild(a);
       a.click();
       a.remove();
+      setMsg("");
+      setRetryAction(null);
     } catch (err) {
       setMsg(
         err instanceof ApiError
           ? apiErrorMessage(err.code, err.message)
           : "The download could not be prepared. Please try again.",
       );
+      setRetryAction({ label: "Try again", run: () => void download(format) });
     }
   };
 
@@ -53,6 +84,43 @@ export default function EditorPage() {
           <p className="kicker">Same tool as the homepage</p>
           <h1>Edit and preview your skin</h1>
         </div>
+        {gate?.kind === "signin" && (
+          <div className="callout" role="status">
+            <p>
+              Guest generation is temporarily unavailable for this session (for example an expired session or the daily
+              guest budget pause). Sign in to keep generating — your first sign-in includes a free Emerald gem, and
+              every custom generation uses one gem. Editing, previewing, and downloading stay available without an
+              account.
+            </p>
+            <p>
+              <Link className="btn btn-primary" to={gate.signInHref}>
+                Sign in with Google
+              </Link>
+            </p>
+          </div>
+        )}
+        {gate?.kind === "gems" && (
+          <div className="error-banner" role="alert">
+            <div className="callout">
+            <p className="title">Not enough Emerald gems</p>
+            <p>
+              Each custom generation costs {gate.cost} Emerald gem{gate.cost === 1 ? "" : "s"}, and your wallet has{" "}
+              {gate.balance}. Top up gems to keep creating custom skins — preset skins stay free.
+            </p>
+            <div className="btn-row">
+              <Link className="btn btn-primary" to={gate.pricingHref}>
+                20 Emeralds — $5.00
+              </Link>
+              <Link className="btn btn-primary" to={gate.pricingHref}>
+                100 Emeralds — $15.00
+              </Link>
+              <Link className="btn" to={gate.pricingHref}>
+                View pricing
+              </Link>
+            </div>
+          </div>
+          </div>
+        )}
         <div className="prose">
           <p>
             Import a 64×64 skin PNG, preview it in 3D, edit pixels, then download a clean file. Importing and editing do
@@ -84,7 +152,30 @@ export default function EditorPage() {
             View pricing
           </Link>
         </aside>
-        {msg && <p className="callout callout-error">{msg}</p>}
+        {msg && (
+          <div className="error-banner" role="alert">
+            <div className="callout callout-error">
+              <p>{msg}</p>
+              <div className="btn-row">
+                {retryAction && (
+                  <button type="button" className="btn btn-primary" onClick={retryAction.run}>
+                    {retryAction.label}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setMsg("");
+                    setRetryAction(null);
+                  }}
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         <div className="studio-result">
           <div>
             <div className="toggle">
@@ -101,6 +192,32 @@ export default function EditorPage() {
                   Classic
                 </button>
               </div>
+            </div>
+            <div className="result-edit-cta-row">
+              <button
+                type="button"
+                className="btn-edit-skin"
+                aria-disabled={!hasSkin}
+                title={hasSkin ? "Open the pixel editor" : "Import a skin PNG first"}
+                onClick={openEditor}
+              >
+                <svg
+                  viewBox="0 0 16 16"
+                  width="18"
+                  height="18"
+                  aria-hidden="true"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M11.5 2.5l2 2L6 12H4v-2l7.5-7.5z" />
+                  <path d="M10.2 3.8l2 2" />
+                </svg>
+                Edit skin
+              </button>
+              {!hasSkin && <p className="helper">Import a skin PNG first, then edit its pixels here.</p>}
             </div>
           </div>
           <div className="studio-panes">
@@ -124,7 +241,7 @@ export default function EditorPage() {
                 </p>
               </div>
             </div>
-            <div className="editor-card">
+            <div className={`editor-card${editorFlash ? " edit-target-flash" : ""}`} ref={editorCardRef}>
               <div className="panel-head">
                 <span>Pixel editor</span>
                 <span>Base / Overlay</span>
@@ -146,8 +263,10 @@ export default function EditorPage() {
               await importEditorPng(canvas, file);
               setSkinUrl(URL.createObjectURL(file));
               setMsg("");
+              setRetryAction(null);
             } catch {
               setMsg("This file does not look like a standard 64×64 skin PNG.");
+              setRetryAction({ label: "Choose another file", run: () => importRef.current?.click() });
             }
           }}
         />

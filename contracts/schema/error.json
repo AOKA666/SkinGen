@@ -38,8 +38,11 @@
             "content_blocked",
             "content_review",
             "auth_required",
+            "insufficient_gems",
             "payments_not_configured",
-            "checkout_unavailable"
+            "checkout_unavailable",
+            "guest_quota_exceeded",
+            "guest_paused"
           ]
         },
         "message": {

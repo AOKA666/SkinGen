@@ -60,14 +60,18 @@ DEEPSEEK_VISION_MODEL = "deepseek-flash"
 # Preview-only Worker secret PREVIEW_UNLIMITED_GEN_EMAILS may be set on this
 # Worker (default empty: nobody is unlimited). Do not put an address here or
 # copy a filled value to production.
-# Waffo secrets / vars (names only; never put values here):
-# WAFFO_MERCHANT_ID, WAFFO_PRIVATE_KEY — Prompt Sift + checkout signing.
+# Payment secrets / vars (names only; never put values here):
+# PAYMENT_MERCHANT_ID, PAYMENT_PRIVATE_KEY — payment platform merchant id and
+# RSA checkout-signing key (worker/payments/config.ts; WAFFO_MERCHANT_ID /
+# WAFFO_PRIVATE_KEY stay as Prompt Sift + preview test fallback).
 # WAFFO_ENV=test (preview only; never prod on preview).
 # WAFFO_STORE_ID, WAFFO_PRODUCT_ID_EMERALD_20, WAFFO_PRODUCT_ID_EMERALD_100,
 # WAFFO_WEBHOOK_PUBLIC_KEY — required for preview test checkout.
 # Preview test checkout also needs PAYMENTS_CLOSED=false on THIS Worker only.
-# Production keeps PAYMENTS_CLOSED=true. Without Waffo secrets, do not deploy a
-# Prompt Sift fail-closed build that would block all text generation.
+# Production opens real payments: PAYMENTS_CLOSED=false + WAFFO_ENV=prod with
+# the same secret/var names bound on the skingen Worker. Without payment
+# secrets, do not deploy a Prompt Sift fail-closed build that would block all
+# text generation.
 
 # Preview D1 — IDs filled after the preview database is created. Never use Writey D1 IDs.
 [[d1_databases]]
@@ -109,8 +113,17 @@ html_handling = "none"
 SITE_URL = "https://skingenerator.site"
 APP_GUEST_COOKIE = "skingen_guest"
 APP_SESSION_COOKIE = "skingen_session"
+# Real payments are open on production. Payment secrets stay bound on the
+# skingen Worker only (names here, values never in this file):
+# PAYMENT_MERCHANT_ID, PAYMENT_PRIVATE_KEY, WAFFO_WEBHOOK_PUBLIC_KEY.
 PAYMENTS_CLOSED = "false"
 WAFFO_ENV = "prod"
+# Waffo store + product contract ids: plain vars, not secrets (public catalog
+# identifiers). Read via worker/payments/config.ts for checkout product lookup
+# and webhook store checks. No private key or signing secret is ever declared here.
+WAFFO_STORE_ID = "STO_5TPaAvA6uLIdCyHhrJ73nJ"
+WAFFO_PRODUCT_ID_EMERALD_20 = "PROD_2nISepNV5WJvhF1TCopmKv"
+WAFFO_PRODUCT_ID_EMERALD_100 = "PROD_44TJE0d2KoVjmhKTMohvDm"
 FREE_GEN_SUCCESS_LIMIT = "3"
 FREE_GEN_SUCCESS_LIMIT_PENDING = "true"
 REMIX_CONSUMES_QUOTA = "true"

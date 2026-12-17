@@ -27,6 +27,12 @@ export type SessionResponse = {
   entitlement: EntitlementResponse;
   current_generate: Job | null;
   emerald_balance: number | null;
+  /**
+   * Gem (Emerald) wallet balance for the signed-in subject; null for guests.
+   * Additive alias of emerald_balance for the gem entitlement contract; a
+   * backend that has not shipped it yet may omit the field.
+   */
+  gem_balance?: GemBalance;
   analytics: { ga4_configured: boolean };
   turnstile: { configured: boolean };
 };
@@ -55,6 +61,10 @@ export type EntitlementResponse = {
   payments_closed: boolean;
   remix_consumes_quota: boolean;
   remix_consumes_quota_pending: true;
+  /** Gem (Emerald) balance for signed-in users; null for guests. Optional until the backend emits it. */
+  gem_balance?: GemBalance;
+  /** True once the one-time sign-in gem grant has been issued (idempotent per user). */
+  gem_grant_claimed?: boolean;
 };
 
 export type GenerateResponse = {
@@ -227,6 +237,24 @@ export type PaymentsState = {
   mode: "test" | "prod" | null;
 };
 
+/**
+ * Payment environment contract (backend Worker bindings for real checkout).
+ * Secret bindings — values never in code, contract files, or logs:
+ *   PAYMENT_MERCHANT_ID, PAYMENT_PRIVATE_KEY, WAFFO_WEBHOOK_PUBLIC_KEY.
+ * Plain vars declared by this contract:
+ *   WAFFO_STORE_ID, WAFFO_PRODUCT_ID_EMERALD_20, WAFFO_PRODUCT_ID_EMERALD_100.
+ * Production runs WAFFO_ENV=prod with PAYMENTS_CLOSED=false; preview stays
+ * WAFFO_ENV=test and payments-closed unless test checkout is enabled.
+ */
+export const PAYMENT_ENV_VARS = [
+  "WAFFO_STORE_ID",
+  "WAFFO_PRODUCT_ID_EMERALD_20",
+  "WAFFO_PRODUCT_ID_EMERALD_100",
+  "WAFFO_WEBHOOK_PUBLIC_KEY",
+] as const;
+
+export type PaymentEnvVar = (typeof PAYMENT_ENV_VARS)[number];
+
 export type CatalogPack = EmeraldPack;
 
 export type CatalogResponse = {
@@ -250,4 +278,54 @@ export type WaffoCheckoutSession = {
   sessionId: string;
   checkoutUrl: string;
   expiresAt: string | null;
+};
+
+// ---------------------------------------------------------------------------
+// Gem entitlement contract (additive): gem balance on the session/account
+// payload, the one-time sign-in grant (grantedGem), and the INSUFFICIENT_GEMS
+// error shape for the custom generate endpoint.
+// ---------------------------------------------------------------------------
+
+/** Gem (Emerald) wallet balance for the signed-in subject; null when signed out. */
+export type GemBalance = number | null;
+
+/** True only on the sign-in that newly issued the one-time welcome gem. */
+export type GrantedGem = boolean;
+
+/** Amount granted once at first sign-in. Idempotent per user; never re-granted. */
+export const SIGN_IN_GEM_GRANT_AMOUNT = 1;
+
+/** JSON login/auth response noting the one-time sign-in gem grant. */
+export type AuthGrantResponse = {
+  ok: true;
+  signed_in: true;
+  /** True only on the sign-in that newly issued the one-time welcome gem. */
+  grantedGem: GrantedGem;
+  /** Wallet balance after any grant; always a number on a successful sign-in. */
+  gem_balance: number;
+};
+
+/** Distinguishes custom generation (sign-in + gems) from free preset generation (guest-allowed). */
+export type GenerateMode = "free" | "custom";
+
+/** Error code on the custom generate endpoint when the gem balance is too low. */
+export const INSUFFICIENT_GEMS = "insufficient_gems" as const;
+export type InsufficientGemsCode = typeof INSUFFICIENT_GEMS;
+
+export type InsufficientGemsDetails = {
+  gem_balance: number;
+  gem_cost: number;
+  /** Deep link to the pricing page for topping up gems. */
+  pricing_url?: string;
+};
+
+export type InsufficientGemsError = {
+  code: InsufficientGemsCode;
+  message: string;
+  details?: InsufficientGemsDetails;
+};
+
+export type InsufficientGemsErrorBody = {
+  ok: false;
+  error: InsufficientGemsError;
 };

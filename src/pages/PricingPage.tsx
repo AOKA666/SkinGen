@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import StaticPage from "./StaticPage";
 import pricingHtml from "../content/pricing.html?raw";
 import { getSession, safeVisitorErrorMessage } from "../lib/api";
@@ -34,11 +35,23 @@ function formatUsd(amount: string): string {
   return Number.isFinite(amountNumber) ? `${amountNumber.toFixed(2)}` : `${amount}`;
 }
 
+function sanitizeReturnTo(raw: string | null): string | null {
+  if (!raw || !raw.startsWith("/")) return null;
+  if (raw.startsWith("//") || raw.includes("://") || raw.startsWith("/api/")) return null;
+  return raw;
+}
+
 export default function PricingPage() {
+  const [params] = useSearchParams();
+  // Guests arriving from the generator's quota interception carry their
+  // original in-app path here (?next=…) so sign-in returns them to that flow
+  // instead of dropping context; default stays this page.
+  const returnTo = sanitizeReturnTo(params.get("next")) || "/pricing";
   const [status, setStatus] = useState<CheckoutStatus>("loading");
   const [packs, setPacks] = useState<CatalogPack[]>(PUBLIC_CATALOG);
   const [busy, setBusy] = useState<PackSku | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [askSignIn, setAskSignIn] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -74,8 +87,9 @@ export default function PricingPage() {
           setStatus("closed");
         }
       } catch (err) {
+        // Leave availability undecided: both pack buttons stay purchasable and
+        // the checkout endpoint itself reports any closure as a clear error.
         if (!cancelled) {
-          setStatus("closed");
           setCatalogError(safeVisitorErrorMessage(err, "The purchase catalog could not be loaded. Please try again in a moment."));
         }
       }
@@ -97,7 +111,7 @@ export default function PricingPage() {
       if (!pack || !button) return;
 
       const price = card.querySelector<HTMLElement>(".price-amount");
-      if (price) price.textContent = formatUsd(pack.amountUsd);
+      if (price) price.textContent = `${formatUsd(pack.amountUsd)}`;
       card.setAttribute("data-price", (pack.amountCents / 100).toFixed(2));
       card.setAttribute("data-product-name", pack.productName);
       card.setAttribute("aria-label", `${pack.productName} for ${formatUsd(pack.amountUsd)}`);
@@ -106,14 +120,19 @@ export default function PricingPage() {
       if (count) count.textContent = String(pack.emeralds);
 
       button.onclick = async () => {
+        if (busy) return;
         if (status === "signed_out") {
-          window.location.href = "/login?next=/pricing";
+          // Checkout is gated on Google sign-in: show the English sign-in
+          // prompt instead of starting checkout. The Google link keeps
+          // /pricing as the return path to this purchase entry.
+          setNote(null);
+          setAskSignIn(true);
           return;
         }
-        if (status !== "open" || busy) return;
 
         setBusy(pack.sku);
         setNote(null);
+        setAskSignIn(false);
         try {
           const res = await fetch("/api/payments/checkout", {
             method: "POST",
@@ -122,6 +141,13 @@ export default function PricingPage() {
             body: JSON.stringify({ sku_code: pack.sku }),
           });
           const body = (await res.json()) as { ok?: boolean; checkout_url?: string; error?: { code?: string; message?: string } };
+          if (body.error?.code === "auth_required") {
+            // The session is not a signed-in user: show the same sign-in
+            // prompt instead of continuing toward checkout.
+            setNote(null);
+            setAskSignIn(true);
+            return;
+          }
           if (!res.ok || !body.checkout_url) {
             setNote(
               body.error?.code
@@ -132,48 +158,68 @@ export default function PricingPage() {
           }
           window.location.href = body.checkout_url;
         } catch {
-          setNote("Checkout could not be started.");
+          setNote("Checkout could not be started. Please try again in a moment.");
         } finally {
           setBusy(null);
         }
       };
 
-      if (status === "open") {
-        button.disabled = false;
-        button.removeAttribute("aria-disabled");
-        button.textContent = busy === pack.sku ? "Starting checkout…" : "Buy once";
-      } else if (status === "signed_out") {
-        button.disabled = false;
-        button.removeAttribute("aria-disabled");
-        button.textContent = "Sign in to buy";
-      } else {
+      if (busy === pack.sku) {
         button.disabled = true;
         button.setAttribute("aria-disabled", "true");
-        button.textContent = status === "loading" ? "Checking availability…" : "Purchases unavailable";
+        button.textContent = "Starting checkout…";
+      } else {
+        // Packs are always purchasable from this page: signed-in visitors go
+        // straight to checkout, and any server-side closure surfaces as a
+        // clear error message instead of a permanently disabled button.
+        button.disabled = false;
+        button.removeAttribute("aria-disabled");
+        button.textContent = status === "signed_out" ? "Sign in to buy" : "Buy once";
       }
     });
 
     const cta = document.querySelector(".pricing-cta-note");
     if (cta) {
       cta.innerHTML =
-        status === "open"
-          ? "<strong>Checkout is open.</strong> Each pack is a one-time purchase with no subscription or auto-renewal."
-          : status === "signed_out"
-            ? "<strong>Sign in to buy.</strong> Checkout is open; each pack is a one-time purchase with no auto-renewal."
-            : status === "loading"
-              ? "<strong>Checking checkout availability…</strong> Packs are one-time purchases with no auto-renewal."
-              : "<strong>Checkout is currently unavailable.</strong> Packs remain one-time purchases with no auto-renewal.";
+        status === "signed_out"
+          ? "<strong>Sign in to buy.</strong> Packs are one-time purchases with no subscription or auto-renewal."
+          : status === "open"
+            ? "<strong>Checkout is open.</strong> Packs are one-time purchases with no subscription or auto-renewal."
+            : "<strong>Packs are one-time purchases</strong> with no subscription or auto-renewal.";
     }
   }, [status, busy, packs]);
 
+  // Checkout failures render above the static pricing content; bring the
+  // message into view immediately so the visitor actually sees it.
+  useEffect(() => {
+    if (note || askSignIn) document.querySelector("[role='alert']")?.scrollIntoView({ block: "center" });
+  }, [note, askSignIn]);
+
   return (
     <>
-      <StaticPage body={pricingHtml} />
       {note || catalogError ? (
         <p className="prose" style={{ margin: "0 auto 2rem", maxWidth: "40rem", color: "#a33" }} role="alert">
           {note || catalogError}
         </p>
       ) : null}
+      {askSignIn ? (
+        <div className="callout callout-warn" role="alert" style={{ margin: "0 auto 2rem", maxWidth: "40rem" }}>
+          <p className="title">Sign in to buy</p>
+          <p>
+            Google sign-in is required before checkout. After you sign in, you will return to where you left off —
+            including an interrupted generation, if you came here from the free-quota notice.
+          </p>
+          <div className="btn-row">
+            <a className="btn btn-primary" href={`/api/auth/google?next=${encodeURIComponent(returnTo)}`}>
+              Sign in with Google
+            </a>
+            <a className="btn" href={`/login?next=${encodeURIComponent(returnTo)}`}>
+              Go to sign-in
+            </a>
+          </div>
+        </div>
+      ) : null}
+      <StaticPage body={pricingHtml} />
     </>
   );
 }

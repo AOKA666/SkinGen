@@ -14,7 +14,8 @@ import {
   type Phase,
 } from "../lib/workbench-store";
 import { formatElapsed, generatingCopyForElapsed } from "../lib/generating-progress";
-import { type PresetLook } from "../lib/presets";
+import { REMIX_LOOKS, STARTING_LOOKS, type PresetLook } from "../lib/presets";
+import { SkinCardPreview3D } from "../components/SkinCardPreview3D";
 import type { Job } from "@contracts/types";
 import { HomeLower } from "./HomeLower";
 
@@ -348,7 +349,8 @@ export default function Home() {
     : hasSkin
       ? `${skinName ?? "Starting skin"} · 64×64`
       : "No skin yet · 64×64";
-  const showBanner = phase === "failure" || phase === "invalid" || phase === "quota" || phase === "download-success";
+  const showBanner =
+    phase === "failure" || phase === "invalid" || phase === "quota" || phase === "budget-paused" || phase === "download-success";
   const showStubBanner = (phase === "result" || phase === "download-success" || phase === "quota") && job?.backend === "stub" && Boolean(job.stub_label);
 
   return (
@@ -363,6 +365,7 @@ export default function Home() {
                 onGenerate,
                 setPhase,
                 onImport: () => importRef.current?.click(),
+                signedIn: session?.subject.subject_type === "user",
               })}
             </div>
           )}
@@ -698,6 +701,33 @@ export default function Home() {
               </div>
             </div>
             </div>
+            <section className="home-looks" aria-label="Example skins you can load straight into the workbench">
+              <div className="home-looks-grid">
+                <div className="looks-group" id="starting-looks">
+                  <h2 className="looks-title">Starting looks</h2>
+                  <p className="looks-lead">
+                    Click a look to load it straight into the workbench — loading never uses a generation and never
+                    needs an account.
+                  </p>
+                  <div className="remix-grid looks-compact">
+                    {STARTING_LOOKS.map((look) => (
+                      <LookCard key={look.id} look={look} cta="Load this look" onRemix={onRemix} />
+                    ))}
+                  </div>
+                </div>
+                <div className="looks-group" id="remix">
+                  <h2 className="looks-title">Remix a look</h2>
+                  <p className="looks-lead">
+                    Four more workshop looks that load the same way — one click puts the skin into the editor above.
+                  </p>
+                  <div className="remix-grid looks-compact">
+                    {REMIX_LOOKS.map((look) => (
+                      <LookCard key={look.id} look={look} cta="Remix this look" onRemix={onRemix} />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </section>
           </div>
         </main>
         <p className="wrap home-faq-line">
@@ -721,9 +751,27 @@ export default function Home() {
           if (f) void onImport(f);
         }}
       />
-      <HomeLower onRemix={onRemix} />
+      <HomeLower />
       <Footer />
     </div>
+  );
+}
+
+function LookCard({ look, cta, onRemix }: { look: PresetLook; cta: string; onRemix: (look: PresetLook) => void }) {
+  return (
+    <article className={`remix-card ${look.tint}`}>
+      <div className="remix-art">
+        <div className="remix-preview-figure">
+          <SkinCardPreview3D skinUrl={look.skin} ariaLabel={look.alt} />
+        </div>
+      </div>
+      <div className="remix-body">
+        <h3>{look.name}</h3>
+        <button type="button" className="btn" onClick={() => onRemix(look)}>
+          {cta}
+        </button>
+      </div>
+    </article>
   );
 }
 
@@ -735,6 +783,7 @@ function renderBanner(
     onGenerate: () => void;
     setPhase: (p: Phase) => void;
     onImport: () => void;
+    signedIn: boolean;
   },
 ) {
   if (phase === "failure") {
@@ -781,16 +830,50 @@ function renderBanner(
           You can buy Emeralds to keep generating: one successful generation uses one Emerald, and failed generations
           return it to your balance. You can still edit and re-download skins you already made.
         </p>
+        {actions.signedIn ? null : (
+          <p>
+            Google sign-in is required before checkout. After you sign in, you will return to the pricing page to
+            finish your purchase.
+          </p>
+        )}
         <div className="btn-row">
-          <Link className="btn btn-primary" to="/pricing">
-            Buy Emeralds
-          </Link>
+          {actions.signedIn ? (
+            <Link className="btn btn-primary" to="/pricing">
+              Buy Emeralds
+            </Link>
+          ) : (
+            <a className="btn btn-primary" href={`/api/auth/google?next=${encodeURIComponent("/pricing")}`}>
+              Sign in to buy Emeralds
+            </a>
+          )}
           <button type="button" className="btn" onClick={() => actions.setPhase(hasSkin ? "result" : "empty")}>
             Keep editing
           </button>
           <Link className="btn" to="/how-to-apply">
             How to apply
           </Link>
+        </div>
+      </div>
+    );
+  }
+  if (phase === "budget-paused") {
+    return (
+      <div className="callout callout-warn">
+        <p className="title">Guest AI generation is paused for today</p>
+        <p>
+          {errorText ||
+            "The daily guest generation budget has been reached, so new AI generations are paused right now. Editing, previewing, and downloading are not affected."}
+        </p>
+        <div className="btn-row">
+          <a className="btn btn-primary" href={`/api/auth/google?next=${encodeURIComponent("/")}`}>
+            Sign in with Google
+          </a>
+          <Link className="btn btn-primary" to="/pricing">
+            Buy Emeralds
+          </Link>
+          <button type="button" className="btn" onClick={() => actions.setPhase(hasSkin ? "result" : "empty")}>
+            Keep editing
+          </button>
         </div>
       </div>
     );
