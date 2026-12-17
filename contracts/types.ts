@@ -67,7 +67,7 @@ export type EntitlementResponse = {
   gem_grant_claimed?: boolean;
 };
 
->/** Non-blocking copyright soft notice; never interrupts the generate flow. */
+/** Non-blocking copyright soft notice; never interrupts the generate flow. */
 export type SoftNotice = {
   kind: "copyright";
   message: string;
