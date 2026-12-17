@@ -163,3 +163,15 @@ export function trackJobOutcome(result: unknown): void {
   if (status === "succeeded") track("task_complete");
   else track("task_error", { reason: reasonCode(job.error_code) });
 }
+
+/** emerald_grant: the moment a fresh Emerald grant or purchase lands (delta > 0). */
+export function trackEmeraldGrant(delta: number, balanceAfter: number | null): void {
+  const props: SiteEventProps = { delta };
+  if (typeof balanceAfter === "number") props.balance_after = balanceAfter;
+  track("emerald_grant", props);
+}
+
+/** emerald_insufficient: the moment an empty Emerald balance blocks a generate. */
+export function trackEmeraldInsufficient(): void {
+  track("emerald_insufficient");
+}
