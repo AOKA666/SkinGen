@@ -8,8 +8,8 @@ import { EmeraldIcon } from "./EmeraldIcon";
  * allowance for guests. Reads the global workbench store, so the count
  * refreshes live whenever a generate completes and the store's entitlement
  * /gem balance is updated. Styling is the existing .quota-chip in site.css.
- * When a guest's free count hits zero, the chip offers the sign-in reward
- * (1 free Emerald gem on first sign-in) alongside the buy entry.
+ * When the count hits zero the chip offers only the buy entry — there is no
+ * sign-in-for-free-quota path; quota is obtained by purchasing only.
  */
 export function QuotaBadge() {
   const { remaining } = useWorkbench();
@@ -26,16 +26,9 @@ export function QuotaBadge() {
         {remainingLabel(remaining)}
       </span>
       {isRemainingEmpty(remaining) && (
-        <>
-          {remaining.kind === "guest" && (
-            <Link className="btn quota-chip-reward" to="/login?reason=quota">
-              Sign in — get 1 free Emerald
-            </Link>
-          )}
-          <Link className="btn btn-primary quota-chip-topup" to={remaining.pricingHref}>
-            Top up Emeralds
-          </Link>
-        </>
+        <Link className="btn btn-primary quota-chip-topup" to={remaining.pricingHref}>
+          Top up Emeralds
+        </Link>
       )}
     </p>
   );

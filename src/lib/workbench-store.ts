@@ -58,6 +58,8 @@ export type WorkbenchState = {
   softNotice: SoftNotice | null;
   /** Shared醒目 error banner state: every failure path reports here. */
   globalError: { message: string; retry?: () => void } | null;
+  /** True when the centered payment reminder (quota exhausted) modal is open. */
+  paymentPrompt: boolean;
   /** Persistent remaining-generation count shown beside the generate button. */
   remaining: RemainingGenerations | null;
 };
@@ -191,7 +193,7 @@ const initialState: WorkbenchState = {
   inFlight: null,
   softNotice: null,
   globalError: null,
-  remaining: null,
+  paymentPrompt: false,
 };
 
 let state: WorkbenchState = { ...initialState };
@@ -711,37 +713,36 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
     } catch (err) {
       if (id !== runId) return;
       if (isQuota(err)) {
+        // Quota exhausted is not an error: open the centered payment reminder
+        // instead of any error banner. The attempt consumed nothing.
         clearCurrentGenerateJobId();
         const guestOut = state.session?.subject.subject_type === "guest";
-        const message = err instanceof ApiError ? apiErrorMessage(err.code, err.message) : "You have used all available generations for this period.";
         patchWorkbench({
-          errorText: message,
+          errorText: "",
           phase: "quota",
           startedAt: null,
           inFlight: null,
           remaining: guestOut
             ? { kind: "guest", value: 0, unlimited: false, pricingHref: "/pricing" }
             : remainingFromSession(state.session),
-          globalError: { message },
+          paymentPrompt: true,
         });
         return;
       }
       if (isIpQuotaExceededError(err)) {
         // Server-side IP-hash free-quota guard: clearing cookies or switching
-        // browsers cannot reset this. Show the sign-in (1 free Emerald) or buy
-        // guidance instead of a generic error. The attempt consumed nothing.
+        // browsers cannot reset this. Open the centered payment reminder (buy
+        // only — there is no sign-in-for-free-quota path). Consumed nothing.
         clearCurrentGenerateJobId();
         patchWorkbench({
-          errorText: apiErrorMessage(err.code, err.message),
+          errorText: "",
           phase: "quota",
-          gate: { kind: "signin", signInHref: workbenchSignInHref() },
+          gate: null,
           remaining: { kind: "guest", value: 0, unlimited: false, pricingHref: "/pricing" },
           startedAt: null,
           inFlight: null,
+          paymentPrompt: true,
         });
-        reportGlobalError(
-          "You've used the free generations for this network this month. Sign in to get 1 free Emerald gem, or buy gems on the pricing page to keep generating.",
-        );
         return;
       }
       if (err instanceof ApiError && GUEST_BUDGET_PAUSE_CODES.has(err.code)) {
@@ -903,6 +904,16 @@ export function reportGlobalError(message: string, retry?: () => void): void {
 
 export function clearGlobalError(): void {
   patchWorkbench({ globalError: null });
+}
+
+/** Open the centered payment reminder (quota exhausted, buy-only). */
+export function openPaymentPrompt(): void {
+  patchWorkbench({ paymentPrompt: true });
+}
+
+/** Close the centered payment reminder modal. */
+export function closePaymentPrompt(): void {
+  patchWorkbench({ paymentPrompt: false });
 }
 
 /** Run the stored retry for the banner, clearing the banner first. */
