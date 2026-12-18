@@ -42,6 +42,14 @@ const isProductionBuild =
   Boolean(env?.PROD) &&
   (env?.VITE_BUILD_ENV === "production" || Boolean(env?.VITE_SITE_URL));
 
+// Supplied production ids, used only when the settings request fails or the
+// settings hold no analyticsTags on a production build (never in dev/preview).
+// Shipsite never seeds site_settings with these; real settings always win.
+const FALLBACK_TAGS: AnalyticsTags = {
+  ga4: "G-R8BCB9HB00",
+  clarity: "zrpl185x4e",
+};
+
 // Double-injection guard: every tag carries a fixed element id and is only
 // appended when document.head does not already hold it, so a remount can
 // never add a vendor script twice.
@@ -146,10 +154,16 @@ export default function AnalyticsTags() {
     // appended to document.head.
     void (async () => {
       const loaded = await loadSiteConfig();
-      if (cancelled || !loaded) return;
-      const tags = siteConfig.analyticsTags;
-      if (!tags) return;
-      injectAnalyticsTags(tags);
+      if (cancelled) return;
+      if (loaded) {
+        const tags = siteConfig.analyticsTags;
+        if (!tags) return;
+        injectAnalyticsTags(tags);
+        return;
+      }
+      // Settings request failed or returned nothing: load the supplied
+      // production ids instead, so measurement still reaches the live page.
+      injectAnalyticsTags(FALLBACK_TAGS);
     })();
 
     return () => {
