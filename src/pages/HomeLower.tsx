@@ -53,7 +53,65 @@ export function HomeLower() {
           </p>
         </div>
       </section>
-      <section className="band band-alt" id="output-spec">
+      <section className="band band-alt" id="how-to-use">
+        <div className="wrap">
+          <p className="kicker">Three steps</p>
+          <h2>How to use it: upload → generate → download and import</h2>
+          <p className="lead-inline">
+            Three steps in this ai skin generator minecraft tool take you from your image to a file you can wear:
+          </p>
+          <ol className="steps">
+            <li className="step-card">
+              <strong>Upload.</strong> Drop in a PNG, JPEG, or WebP photo or drawing you have the right to use, or
+              switch to text mode and describe an original character.
+            </li>
+            <li className="step-card">
+              <strong>Generate.</strong> Pick Classic (4px arms) or Slim (3px arms), then generate a starting 64×64
+              skin and adjust any pixel in the built-in editor.
+            </li>
+            <li className="step-card">
+              <strong>Download and import.</strong> Save the clean 64×64 PNG (or .mcpack pack) without an account,
+              then import it through Minecraft's own skin controls on Java Edition or a Bedrock platform that
+              supports import.
+            </li>
+          </ol>
+        </div>
+      </section>
+      <section className="band band-alt" id="boundaries">
+        <div className="wrap">
+          <p className="kicker">Boundaries</p>
+          <h2>What this generator does — and what it cannot promise</h2>
+          <p className="lead-inline">
+            A photo you upload to this minecraft ai skin generator from image is used only as private input: it is
+            processed to generate your skin, never published in a gallery, and deleted on the site's short-retention
+            schedule.
+          </p>
+          <p>
+            Generation infers details rather than copying them. Anything the photo does not show — the back of the
+            head, side seams, tiny logos, gradients — is guessed from context and simplified into 64×64 blocks, so
+            the result is an interpretation in roughly the right colors and outfit, not a pixel-level reproduction of
+            your picture. Always rotate the 3D preview and fix the pixels you care about in the editor before you
+            download. Details are in the{" "}
+            <Link to="/image-to-minecraft-skin">image to minecraft skin</Link> guide.
+          </p>
+        </div>
+      </section>
+      <section className="band band-alt" id="back-to-tool">
+        <div className="wrap">
+          <p className="kicker">Your turn</p>
+          <h2>Back to the tool above — generate right on this page</h2>
+          <p className="lead-inline">
+            Everything on this page happens in the SkinGen skin generator at the top — upload, generate, preview,
+            edit, download. No separate app and no sign-up wall.
+          </p>
+          <div className="btn-row">
+            <a className="btn btn-primary" href="#main">
+              Back to the SkinGen tool
+            </a>
+          </div>
+        </div>
+      </section>
+      <section className="band" id="output-spec">
         <div className="wrap">
           <p className="kicker">The file you get</p>
           <h2>What you get: 64×64, Classic or Slim, PNG</h2>
@@ -77,30 +135,6 @@ export function HomeLower() {
             endorsed by, or connected to Mojang or Microsoft, and it cannot install skins into your game for you —
             you import the downloaded file yourself through Minecraft's own skin controls.
           </p>
-        </div>
-      </section>
-      <section className="band band-alt" id="how-to-use">
-        <div className="wrap">
-          <p className="kicker">Three steps</p>
-          <h2>How to use it: upload → generate → download and import</h2>
-          <p className="lead-inline">
-            Three steps in this ai skin generator minecraft tool take you from your image to a file you can wear:
-          </p>
-          <ol className="steps">
-            <li className="step-card">
-              <strong>Upload.</strong> Drop in a PNG, JPEG, or WebP photo or drawing you have the right to use, or
-              switch to text mode and describe an original character.
-            </li>
-            <li className="step-card">
-              <strong>Generate.</strong> Pick Classic (4px arms) or Slim (3px arms), then generate a starting 64×64
-              skin and adjust any pixel in the built-in editor.
-            </li>
-            <li className="step-card">
-              <strong>Download and import.</strong> Save the clean 64×64 PNG (or .mcpack pack) without an account,
-              then import it through Minecraft's own skin controls on Java Edition or a Bedrock platform that
-              supports import.
-            </li>
-          </ol>
         </div>
       </section>
       <section className="band" id="photo-or-hand-drawn">
@@ -129,21 +163,6 @@ export function HomeLower() {
             Most people mix both: generate from an image, then hand-fix the pixels the conversion guessed. Either
             way, the 3D preview and editor are the same tool on the same page.
           </p>
-        </div>
-      </section>
-      <section className="band band-alt" id="back-to-tool">
-        <div className="wrap">
-          <p className="kicker">Your turn</p>
-          <h2>Back to the tool above — generate right on this page</h2>
-          <p className="lead-inline">
-            Everything on this page happens in the SkinGen skin generator at the top — upload, generate, preview,
-            edit, download. No separate app and no sign-up wall.
-          </p>
-          <div className="btn-row">
-            <a className="btn btn-primary" href="#main">
-              Back to the SkinGen tool
-            </a>
-          </div>
         </div>
       </section>
       <section className="band" id="faq-pointer">
