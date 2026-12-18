@@ -1333,6 +1333,20 @@ textarea { min-height: 140px; resize: vertical; }
   .prompt-input { font-size: 14px; }
 }
 
+/* Keep the upload input and generate actions visible within a 320×568 crop:
+   tighten the generate card and drop zone at very narrow widths. */
+@media (max-width: 360px) {
+  .gen-card { padding: 14px; gap: 14px; }
+  .drop-zone { min-height: 168px; padding: 16px 12px; gap: 10px; }
+  .drop-zone-icon { width: 36px; height: 36px; }
+  .drop-zone-title { font-size: 16px; }
+  .gen-card textarea.prompt-input { min-height: 100px; }
+  .btn-generate { min-height: 50px; font-size: 17px; }
+  .model-type-tab { font-size: 13px; }
+  .gen-mode-tab { font-size: 14px; }
+  .stage-frame { min-height: 380px; }
+}
+
 /* Long-form static guides (/how-to-apply, /image-to-minecraft-skin): keep
    headings, lists, and closing link rows readable on narrow screens. */
 @media (max-width: 860px) {
