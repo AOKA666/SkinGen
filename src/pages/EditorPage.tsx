@@ -82,18 +82,16 @@ export default function EditorPage() {
           <h1>Edit and preview your skin</h1>
         </div>
         {gate?.kind === "signin" && (
-          <div className="callout" role="status">
-            <p>
-              Guest generation is temporarily unavailable for this session or network (for example the monthly free
-              limit was reached). Sign in to keep generating — your first sign-in includes 1 free Emerald gem, and
-              every custom generation uses one gem. Editing, previewing, and downloading stay available without an
-              account.
-            </p>
-            <p>
-              <Link className="btn btn-primary" to={gate.signInHref}>
-                Sign in with Google
+          <div className="callout callout-warn" role="alert">
+            <p className="title">Free generations used up — 0 left</p>
+            <div className="btn-row">
+              <Link className="btn btn-primary" to="/login?reason=quota">
+                Sign in — get 1 free Emerald
               </Link>
-            </p>
+              <Link className="btn btn-primary" to="/pricing">
+                Buy Emeralds
+              </Link>
+            </div>
           </div>
         )}
         {gate?.kind === "gems" && (
