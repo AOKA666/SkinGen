@@ -81,19 +81,8 @@ export default function EditorPage() {
           <p className="kicker">Same tool as the homepage</p>
           <h1>Edit and preview your skin</h1>
         </div>
-        {gate?.kind === "signin" && (
-          <div className="callout callout-warn" role="alert">
-            <p className="title">Free generations used up — 0 left</p>
-            <div className="btn-row">
-              <Link className="btn btn-primary" to="/login?reason=quota">
-                Sign in — get 1 free Emerald
-              </Link>
-              <Link className="btn btn-primary" to="/pricing">
-                Buy Emeralds
-              </Link>
-            </div>
-          </div>
-        )}
+        {/* Quota exhaustion opens the shared centered payment modal from the
+            workbench store — no inline gate here, and no sign-in reward. */}
         {gate?.kind === "gems" && (
           <div className="error-banner" role="alert">
             <div className="callout">

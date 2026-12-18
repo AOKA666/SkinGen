@@ -1,23 +1,24 @@
 import { Link } from "react-router-dom";
-import { clearGlobalError, isRemainingEmpty, runGlobalRetry, useWorkbench } from "../lib/workbench-store";
+import {
+  clearGlobalError,
+  closePaymentPrompt,
+  isRemainingEmpty,
+  runGlobalRetry,
+  useWorkbench,
+} from "../lib/workbench-store";
 
 /**
- * Global醒目 error banner, mounted once by InnerChrome on every page.
- * Rendered as a sticky viewport-top red strip (see .global-error-banner in
- * site.css) so it stays visible at any scroll position within 2s of a
- * failure. Driven by the shared workbench-store globalError state, so every
- * failure path (generate, upload/import, download, checkout, account load)
- * shows the same banner: large red text + one-click Retry. When the failure
- * is an identity/401 failure (auth_required or a session-expiry message), a
- * prominent Sign in action is added alongside Retry, with a short subtext
- * explaining the next step — the failure can never disappear silently.
+ * Global error banner, mounted once by InnerChrome on every page.
  *
- * Quota exhaustion is its own single, concise notice: one short line (free
- * generations used up, 0 left) plus exactly two actions (sign in for the 1
- * free Emerald, or buy Emeralds). It never shows the identity subtext,
- * Retry, or Dismiss, so the free-limit state never stacks with the checkout
- * prompt or the auth copy. Dismissing is implicit: the actions clear the
- * state, and the same quota condition does not re-raise the banner.
+ * Quota exhaustion is no longer an error at all: when the free generations
+ * are used up, a centered payment reminder modal opens instead of any error
+ * or warning strip. It carries exactly one copy line (free quota used up,
+ * paid use required) and two actions: 去购买 (to the existing /pricing
+ * checkout page) and dismiss. There is no sign-in-for-free-quota path any
+ * more — quota can only be obtained by purchasing.
+ *
+ * All other failure paths keep the sticky red banner: large text + one-click
+ * Retry (+ Sign in for real identity/401 failures only).
  *
  * The backend copyright soft_notice renders through the same prominent fixed
  * banner (never grey small text). It stays non-blocking: dismissing it does
@@ -37,24 +38,46 @@ function isAuthFailure(message: string): boolean {
 }
 
 export default function ErrorBanner() {
-  const { globalError, softNotice, remaining } = useWorkbench();
+  const { globalError, softNotice, remaining, paymentPrompt } = useWorkbench();
 
-  // Single quota-exhausted notice: replaces (never stacks with) the generic
-  // red banner, the identity subtext, and the yellow checkout callout.
-  if (globalError && isRemainingEmpty(remaining) && isQuotaExhaustedMessage(globalError.message)) {
-    const guest = remaining?.kind === "guest";
+  const quotaModal =
+    paymentPrompt ||
+    Boolean(globalError && isRemainingEmpty(remaining) && isQuotaExhaustedMessage(globalError.message));
+
+  // Centered payment reminder for exhausted quota: never an error/warning
+  // strip, never a sign-in-for-free-quota option. 去购买 goes to the
+  // existing pricing/checkout page.
+  if (quotaModal) {
     return (
-      <div className="global-error-banner is-quota" role="alert">
-        <p className="global-error-text">Your free generations are used up — 0 left.</p>
-        <div className="btn-row global-error-actions">
-          {guest && (
-            <Link className="btn btn-primary" to="/login?reason=quota" onClick={clearGlobalError}>
-              Sign in — get 1 free Emerald
+      <div className="gem-short-overlay" role="alertdialog" aria-modal="true" aria-label="Free generations used up">
+        <div className="gem-short-modal">
+          <p className="gem-short-title">免费次数已用完，想继续使用请付费</p>
+          <p>
+            Your free generations are used up. Purchase Emerald gems on the pricing page to keep generating — packs
+            are one-time purchases with no subscription.
+          </p>
+          <div className="btn-row">
+            <Link
+              className="btn btn-primary"
+              to="/pricing"
+              onClick={() => {
+                closePaymentPrompt();
+                clearGlobalError();
+              }}
+            >
+              去购买
             </Link>
-          )}
-          <Link className="btn" to="/pricing" onClick={clearGlobalError}>
-            Buy Emeralds
-          </Link>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                closePaymentPrompt();
+                clearGlobalError();
+              }}
+            >
+              Not now
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -70,7 +93,7 @@ export default function ErrorBanner() {
           {auth && (
             <p className="global-error-subtext">
               Your session could not be verified, so the request was rejected. Retry the generation, or sign in and
-              try again — guests get a refreshed free session automatically.
+              try again.
             </p>
           )}
           <div className="btn-row global-error-actions">
