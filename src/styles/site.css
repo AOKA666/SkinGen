@@ -2646,6 +2646,16 @@ body:has(.error-banner) {
   .global-error-subtext { flex: 1 1 100%; }
 }
 
+/* Quota-exhausted variant: one amber notice (not red), short line + two
+   actions (sign in for the free Emerald / buy). No Retry, no Dismiss, no
+   identity subtext — the free-limit state is a single clear prompt. */
+.global-error-banner.is-quota {
+  background: #FBF0D6;
+  border-bottom-color: #d4a017;
+  box-shadow: 0 12px 32px rgba(212, 160, 23, 0.3);
+}
+.global-error-banner.is-quota .global-error-text { color: #7A4A08; }
+
 /* Copyright soft notice reuses .global-error-banner (prominent, fixed) —
    there is deliberately no quiet grey small-text variant anywhere. */
 

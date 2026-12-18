@@ -11,6 +11,24 @@ export type ApiError = ApiErrorBody["error"];
 
 export const CONCURRENT_LIMIT_MESSAGE = "A generation is already in progress.";
 
+// Structured error category for free-quota exhaustion. Quota rejections carry
+// error.details.category = 'quota_exhausted' and remaining = 0 so clients can
+// branch on a stable code/field instead of matching message text, and quota
+// errors can never be confused with identity failures (401/auth_required).
+export const QUOTA_EXHAUSTED = "quota_exhausted" as const;
+export type QuotaExhaustedCategory = typeof QUOTA_EXHAUSTED;
+
+export type QuotaExhaustedDetails = {
+  /** Structured category tag; always "quota_exhausted" when present. */
+  category?: QuotaExhaustedCategory;
+  /** Free generations left; always 0 when the quota is exhausted. */
+  remaining?: 0;
+  gen_success_used?: number;
+  gen_success_limit?: number;
+  login_url?: string;
+  pricing_url?: string;
+};
+
 export type SubjectType = "guest" | "user";
 
 export type SessionResponse = {

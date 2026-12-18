@@ -58,6 +58,7 @@ export default function Home() {
     startedAt,
     selectedFile,
     remaining,
+    globalError,
   } = useWorkbench();
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
@@ -397,7 +398,7 @@ export default function Home() {
       <div className="first-screen">
         <Nav />
         <main id="main" className="first-tool">
-          {showBanner && (
+          {showBanner && !(phase === "quota" && globalError != null) && (
             <div className="wrap first-screen-banner">
               {renderBanner(phase, errorText, hasSkin, {
                 onGenerate,
@@ -853,34 +854,20 @@ function renderBanner(
     );
   }
   if (phase === "quota") {
+    // Single concise quota notice: one line + exactly two clear actions.
+    // Shown only when no global quota banner is mounted (the page suppresses
+    // this callout whenever globalError is set, so it never stacks).
     return (
-      <div className="callout callout-warn">
-        <p className="title">You’ve used this month’s free generations</p>
-        <p>
-          You can buy Emeralds to keep generating: one successful generation uses one Emerald, and failed generations
-          return it to your balance. You can still edit and re-download skins you already made.
-        </p>
-        {actions.signedIn ? null : (
-          <p>
-            Google sign-in is required before checkout. After you sign in, you will return to the pricing page to
-            finish your purchase.
-          </p>
-        )}
+      <div className="callout callout-warn" role="alert">
+        <p className="title">Free generations used up — 0 left this month</p>
         <div className="btn-row">
-          {actions.signedIn ? (
-            <Link className="btn btn-primary" to="/pricing">
-              Buy Emeralds
+          {actions.signedIn ? null : (
+            <Link className="btn btn-primary" to="/login?reason=quota">
+              Sign in — get 1 free Emerald
             </Link>
-          ) : (
-            <a className="btn btn-primary" href={`/api/auth/google?next=${encodeURIComponent("/pricing")}`}>
-              Sign in to buy Emeralds
-            </a>
           )}
-          <button type="button" className="btn" onClick={() => actions.setPhase(hasSkin ? "result" : "empty")}>
-            Keep editing
-          </button>
-          <Link className="btn" to="/how-to-apply">
-            How to apply
+          <Link className="btn btn-primary" to="/pricing">
+            Buy Emeralds
           </Link>
         </div>
       </div>

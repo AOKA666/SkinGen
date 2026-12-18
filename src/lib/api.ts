@@ -12,7 +12,11 @@ import type {
   SessionResponse,
   SkinModel,
 } from "@contracts/types";
-import { INSUFFICIENT_GEMS, SIGN_IN_GEM_GRANT_AMOUNT } from "@contracts/types";
+import {
+  INSUFFICIENT_GEMS,
+  QUOTA_EXHAUSTED,
+  SIGN_IN_GEM_GRANT_AMOUNT,
+} from "@contracts/types";
 
 import { notifyGemGranted, notifyGemsShort, reasonCode, track, trackJobOutcome } from "./site-events";
 
@@ -32,6 +36,7 @@ export const SERVICE_INTERRUPTED_MESSAGE = "The service was interrupted. Please 
 
 export const API_ERROR_MESSAGES: Record<string, string> = {
   quota_exceeded: "You have used all available generations for this period.",
+  quota_exhausted: "You have used all available generations for this period.",
   guest_quota_exceeded:
     "You have used this month’s free guest generations. Sign in with Google to get 1 free Emerald, or buy Emeralds on the pricing page to continue.",
   guest_paused:
@@ -140,7 +145,21 @@ export async function logoutSession(): Promise<LogoutSuccess> {
 
 /** True when the generate endpoint rejected this attempt because identity failed (401 / auth_required). */
 export function isAuthRequiredError(err: unknown): err is ApiError {
+  // Judged only on the structured status/code — never on message text — so a
+  // quota-exhaustion response can never be misread as an identity failure.
   return err instanceof ApiError && (err.status === 401 || err.code === "auth_required");
+}
+
+/**
+ * True when the generate endpoint rejected the attempt because the free quota
+ * is exhausted. Judged on the structured error code or the details.category
+ * tag (never on message text), so quota messages never match auth-failure
+ * checks. The server attaches remaining = 0 on every quota rejection.
+ */
+export function isQuotaExhaustedError(err: unknown): err is ApiError {
+  if (!(err instanceof ApiError)) return false;
+  if (err.code === QUOTA_EXHAUSTED) return true;
+  return (err.details as Record<string, unknown> | undefined)?.category === QUOTA_EXHAUSTED;
 }
 
 async function postGenerateForm(form: FormData): Promise<GenerateSuccess> {
