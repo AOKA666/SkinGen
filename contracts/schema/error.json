@@ -22,6 +22,7 @@
           "type": "string",
           "enum": [
             "quota_exceeded",
+            "quota_exhausted",
             "rate_limited",
             "invalid_input",
             "payload_too_large",

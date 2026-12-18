@@ -486,6 +486,8 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
       if (decision.reason === "monthly_quota") {
         return withCookies(
           apiError(429, "guest_quota_exceeded", "You’ve used this month’s free guest generations. Sign in with Google or top up gems to continue.", {
+            category: "quota_exhausted",
+            remaining: 0,
             gen_success_used: decision.used,
             gen_success_limit: decision.limit,
             login_url: "/login",
@@ -515,6 +517,8 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
           "guest_ip_quota_exceeded",
           "This network has used this month’s free guest generations. Sign in with Google to get 1 free gem, or buy gems on the pricing page to continue.",
           {
+            category: "quota_exhausted",
+            remaining: 0,
             ip_success_used: ipDecision.used,
             ip_success_limit: ipDecision.limit,
             login_url: "/login",
@@ -537,6 +541,8 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
         "quota_exceeded",
         `You’ve used this month’s free limit of ${entitlement.gen_success_limit} successful generation${entitlement.gen_success_limit === 1 ? "" : "s"}. Sign in with Google or buy Emeralds on the pricing page to continue.`,
         {
+          category: "quota_exhausted",
+          remaining: 0,
           gen_success_used: entitlement.gen_success_used,
           gen_success_limit: entitlement.gen_success_limit,
           gen_success_limit_pending: true,
@@ -554,6 +560,8 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
         `You’ve used this month’s free limit of ${entitlement.gen_success_limit} successful generation${entitlement.gen_success_limit === 1 ? "" : "s"}. Sign in with Google or buy Emeralds on the pricing page to continue.`,
         {
           reason: "ip_period_limit",
+          category: "quota_exhausted",
+          remaining: 0,
           gen_success_limit_pending: true,
         },
       ),
