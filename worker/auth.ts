@@ -1,4 +1,4 @@
-import { SIGN_IN_GEM_GRANT_AMOUNT, type AuthGrantResponse, type SubjectType } from "../contracts/types";
+import { type AuthGrantResponse, type SubjectType } from "../contracts/types";
 import {
   apiError,
   cookieValue,
@@ -179,34 +179,25 @@ export async function resolveSubject(env: Env, request: Request): Promise<Subjec
 }
 
 /**
- * One-time welcome gem at sign-in, keyed by user_id through the
- * sign_in_grant_claimed marker on the same emerald_wallets row
- * (migrations/0012_user_gems.sql). Gems and Emeralds share one wallet.
- * A single atomic upsert: the user's first login inserts (or credits) the
- * wallet and sets the marker; repeat logins fail the DO UPDATE WHERE guard,
- * change 0 rows, and never re-grant.
+ * Sign-in gem grant removed: free quota can only be obtained by purchase
+ * (payments/checkout + webhook). Kept as a read-only compatibility shim so
+ * existing call sites (worker/api.ts, the callback below) keep working; it
+ * never credits anything and always reports granted=false. Balances from
+ * earlier purchases are returned unchanged.
  */
 export async function grantSignInGemOnce(
   env: Env,
   userId: string,
 ): Promise<{ granted: boolean; balance: number }> {
-  const now = nowIso();
-  const credit = await env.DB.prepare(
-    `INSERT INTO emerald_wallets (user_id, balance, updated_at, sign_in_grant_claimed)
-     VALUES (?, ?, ?, 1)
-     ON CONFLICT(user_id) DO UPDATE SET
-       balance = balance + ?,
-       sign_in_grant_claimed = 1,
-       updated_at = excluded.updated_at
-     WHERE sign_in_grant_claimed = 0`,
-  )
-    .bind(userId, SIGN_IN_GEM_GRANT_AMOUNT, now, SIGN_IN_GEM_GRANT_AMOUNT)
-    .run();
-  const granted = (credit.meta?.changes ?? 0) > 0;
-  const row = await env.DB.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = ?`)
-    .bind(userId)
-    .first<{ balance: number }>();
-  return { granted, balance: row?.balance ?? 0 };
+  try {
+    const row = await env.DB.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = ?`)
+      .bind(userId)
+      .first<{ balance: number }>();
+    return { granted: false, balance: row?.balance ?? 0 };
+  } catch {
+    // Migration not applied yet: degrade to an empty wallet, never credit.
+    return { granted: false, balance: 0 };
+  }
 }
 
 function loginRedirect(url: URL, error: string): Response {
