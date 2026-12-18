@@ -194,6 +194,7 @@ const initialState: WorkbenchState = {
   softNotice: null,
   globalError: null,
   paymentPrompt: false,
+  remaining: null,
 };
 
 let state: WorkbenchState = { ...initialState };
