@@ -4,6 +4,7 @@ export function HomeLower() {
   return (
     <div className="home-lower">
       <section className="band" id="what-skingen-does">
+        <span id="what-is-skingen" aria-hidden="true"></span>
         <div className="wrap">
           <p className="kicker">The direct answer</p>
           <h2>What this tool does</h2>
@@ -35,6 +36,9 @@ export function HomeLower() {
             </div>
             <div className="support-card tint-sage">
               <h3>After — the 64×64 skin</h3>
+              <figure className="example-skin-figure">
+                <img src="/assets/skins/demo-workshop-figure-64.png" alt="The generated 64×64 Minecraft skin rendered from the fisherman photo" width="160" height="320" />
+              </figure>
               <p>
                 A Classic-model skin whose front face shows a warm skin tone with two dark-brown eye pixels under a
                 gray beard band. The torso and arms read as mustard raincoat yellow with darker seam shading on the
@@ -80,17 +84,11 @@ export function HomeLower() {
       <section className="band" id="classic-or-slim">
         <div className="wrap">
           <p className="kicker">Classic or Slim</p>
-          <h2>Classic 与 Slim 怎么选</h2>
+          <h2>Classic or Slim — the one-line answer</h2>
           <p className="lead-inline">
             Classic uses 4-pixel-wide arms; Slim uses 3-pixel-wide arms with a slightly different texture layout.
           </p>
-          <p>
-            Pick the model that matches the character you want in this minecraft ai skin generator from image: choose
-            Classic for the traditional blocky Minecraft look, or Slim for narrower arms. The important rule is to use
-            the same model when you generate and when you apply the skin, so the arms line up in game. If you are not
-            sure, Classic is the safer default; the 3D preview shows the arm width immediately, and you can switch and
-            regenerate before downloading the 64×64 PNG.
-          </p>
+
         </div>
       </section>
       <section className="band band-alt" id="boundaries">
@@ -110,21 +108,6 @@ export function HomeLower() {
             download. Details are in the{" "}
             <Link to="/image-to-minecraft-skin">image to minecraft skin</Link> guide.
           </p>
-        </div>
-      </section>
-      <section className="band band-alt" id="back-to-tool">
-        <div className="wrap">
-          <p className="kicker">Your turn</p>
-          <h2>Back to the tool above — generate right on this page</h2>
-          <p className="lead-inline">
-            Everything on this page happens in the SkinGen skin generator at the top — upload, generate, preview,
-            edit, download. No separate app and no sign-up wall.
-          </p>
-          <div className="btn-row">
-            <a className="btn btn-primary" href="#main">
-              Back to the SkinGen tool
-            </a>
-          </div>
         </div>
       </section>
       <section className="band" id="output-spec">
@@ -309,6 +292,21 @@ export function HomeLower() {
             <Link className="btn" to="/pricing">
               View pricing
             </Link>
+          </div>
+        </div>
+      </section>
+      <section className="band band-alt" id="back-to-tool">
+        <div className="wrap">
+          <p className="kicker">Your turn</p>
+          <h2>Back to the tool above — generate right on this page</h2>
+          <p className="lead-inline">
+            Everything on this page happens in the SkinGen skin generator at the top — upload a photo or type a
+            description, generate a 64×64 skin, preview and edit it in 3D, and download the PNG. No account needed.
+          </p>
+          <div className="btn-row">
+            <a className="btn btn-primary" href="#main">
+              Back to the SkinGen upload box
+            </a>
           </div>
         </div>
       </section>
