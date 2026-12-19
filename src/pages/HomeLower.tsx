@@ -77,6 +77,22 @@ export function HomeLower() {
           </ol>
         </div>
       </section>
+      <section className="band" id="classic-or-slim">
+        <div className="wrap">
+          <p className="kicker">Classic or Slim</p>
+          <h2>Classic 与 Slim 怎么选</h2>
+          <p className="lead-inline">
+            Classic uses 4-pixel-wide arms; Slim uses 3-pixel-wide arms with a slightly different texture layout.
+          </p>
+          <p>
+            Pick the model that matches the character you want in this minecraft ai skin generator from image: choose
+            Classic for the traditional blocky Minecraft look, or Slim for narrower arms. The important rule is to use
+            the same model when you generate and when you apply the skin, so the arms line up in game. If you are not
+            sure, Classic is the safer default; the 3D preview shows the arm width immediately, and you can switch and
+            regenerate before downloading the 64×64 PNG.
+          </p>
+        </div>
+      </section>
       <section className="band band-alt" id="boundaries">
         <div className="wrap">
           <p className="kicker">Boundaries</p>
@@ -177,6 +193,24 @@ export function HomeLower() {
           <div className="btn-row">
             <Link className="btn" to="/faq">
               Open the FAQ page
+            </Link>
+          </div>
+        </div>
+      </section>
+      <section className="band band-alt" id="start-from-photo">
+        <div className="wrap">
+          <p className="kicker">Start now</p>
+          <h2>从照片开始生成</h2>
+          <p className="lead-inline">
+            Ready to try it? Upload a photo you have the right to use in the tool at the top of this page, generate a
+            64×64 skin, preview and edit it in 3D, and download the PNG — all as a guest, with no account.
+          </p>
+          <div className="btn-row">
+            <a className="btn btn-primary" href="#main">
+              Start from a photo
+            </a>
+            <Link className="btn" to="/image-to-minecraft-skin">
+              Read the conversion guide
             </Link>
           </div>
         </div>
