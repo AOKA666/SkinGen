@@ -2683,6 +2683,54 @@ body:has(.error-banner) {
   border-color: var(--danger);
   background: var(--danger-bg);
   color: #5A1C16;
+  /* At 0 remaining the label and the Top up Emeralds button stack vertically
+     with clear spacing instead of squeezing onto one line. */
+  flex-direction: column;
+  align-items: stretch;
+  text-align: center;
+  gap: 8px;
+  border-radius: 16px;
+}
+.quota-chip-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.quota-chip-topup { width: 100%; }
+
+/* Quota-exhausted dialog: centered, fully English, Buy Emeralds → pricing,
+   Not now dismisses. */
+.quota-exhausted-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(30, 26, 21, 0.45);
+  padding: 20px;
+}
+.quota-exhausted-modal {
+  width: min(460px, 100%);
+  background: var(--bg-elevated);
+  border: 2px solid #d4a017;
+  border-radius: var(--radius-lg);
+  box-shadow: 0 18px 48px rgba(44, 38, 31, 0.35);
+  padding: 24px;
+}
+.quota-exhausted-title {
+  margin: 0 0 10px;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.35;
+}
+.quota-exhausted-copy {
+  margin: 0 0 14px;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.5;
 }
 .quota-chip-topup,
 .quota-chip-reward {
@@ -2695,6 +2743,6 @@ body:has(.error-banner) {
   color: #14382B;
 }
 @media (max-width: 600px) {
-  .quota-chip { width: 100%; justify-content: space-between; font-size: 14px; }
-  .quota-chip-topup { flex: 1 1 auto; }
+  .quota-chip { width: 100%; font-size: 14px; }
+  .quota-chip.is-empty { flex-direction: column; align-items: stretch; }
 }
