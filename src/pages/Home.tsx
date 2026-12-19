@@ -625,6 +625,7 @@ export default function Home() {
                             Generate skin
                           </button>
                           <QuotaBadge />
+                          <p className="quota-cost-hint">1 Emerald per generation · free for guest generations</p>
                           <p className="upload-hint">{helper}</p>
                         </>
                       );
