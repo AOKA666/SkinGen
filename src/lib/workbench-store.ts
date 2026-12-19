@@ -116,7 +116,7 @@ export function remainingLabel(remaining: RemainingGenerations | null): string {
   if (remaining.kind === "gems") {
     return `${remaining.value} Emerald${remaining.value === 1 ? "" : "s"} left`;
   }
-  return `${remaining.value} free generation${remaining.value === 1 ? "" : "s"} left`;
+  return `${remaining.value} free Emerald generation${remaining.value === 1 ? "" : "s"} left`;
 }
 
 /** True when the count hit zero: the generate button must be gated before any click. */

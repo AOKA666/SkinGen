@@ -22,7 +22,7 @@ export function QuotaBadge() {
       aria-label="Remaining generations"
     >
       <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
-        {remaining.kind === "gems" && !remaining.unlimited ? <EmeraldIcon size={16} /> : null}
+        <EmeraldIcon size={16} />
         {remainingLabel(remaining)}
       </span>
       {isRemainingEmpty(remaining) && (
