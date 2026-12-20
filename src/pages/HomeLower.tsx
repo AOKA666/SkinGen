@@ -59,24 +59,27 @@ export function HomeLower() {
       </section>
       <section className="band band-alt" id="how-to-use">
         <div className="wrap">
-          <p className="kicker">Three steps</p>
-          <h2>How to use it: upload → generate → download and import</h2>
+          <p className="kicker">Four steps</p>
+          <h2>How to use it: upload → generate → preview & edit → download PNG</h2>
           <p className="lead-inline">
-            Three steps in this ai skin generator minecraft tool take you from your image to a file you can wear:
+            Four steps in this ai minecraft skin generator from image take you from your image to a file you can
+            wear:
           </p>
           <ol className="steps">
             <li className="step-card">
-              <strong>Upload.</strong> Drop in a PNG, JPEG, or WebP photo or drawing you have the right to use, or
-              switch to text mode and describe an original character.
+              <strong>Upload.</strong> Drop in a PNG, JPEG, or WebP photo or drawing you have the right to use.
             </li>
             <li className="step-card">
               <strong>Generate.</strong> Pick Classic (4px arms) or Slim (3px arms), then generate a starting 64×64
-              skin and adjust any pixel in the built-in editor.
+              skin.
             </li>
             <li className="step-card">
-              <strong>Download and import.</strong> Save the clean 64×64 PNG (or .mcpack pack) without an account,
-              then import it through Minecraft's own skin controls on Java Edition or a Bedrock platform that
-              supports import.
+              <strong>Preview and edit.</strong> Rotate the 3D preview to check every side, then adjust any pixel in
+              the built-in editor.
+            </li>
+            <li className="step-card">
+              <strong>Download the PNG.</strong> Save the clean, watermark-free 64×64 PNG (or an optional .mcpack
+              pack) without an account.
             </li>
           </ol>
         </div>
@@ -88,7 +91,42 @@ export function HomeLower() {
           <p className="lead-inline">
             Classic uses 4-pixel-wide arms; Slim uses 3-pixel-wide arms with a slightly different texture layout.
           </p>
-
+        </div>
+      </section>
+      <section className="band band-alt" id="wear-your-skin">
+        <div className="wrap">
+          <p className="kicker">Wear it</p>
+          <h2>How to wear the skin after you download it</h2>
+          <p className="lead-inline">
+            On <strong>Java Edition</strong>, sign in at minecraft.net or use the official Minecraft Launcher, open
+            your profile's skin area, and upload the downloaded PNG. On <strong>Bedrock</strong>, open the dressing
+            room on a platform that supports custom skin import and pick the file from your device. Choose the same
+            Classic or Slim model the game asks for, and see the{" "}
+            <Link to="/how-to-apply">how to apply a minecraft skin</Link> guide for the exact steps.
+          </p>
+        </div>
+      </section>
+      <section className="band" id="no-image-text-mode">
+        <div className="wrap">
+          <p className="kicker">No picture? No problem</p>
+          <h2>Generate from a text description instead</h2>
+          <p className="lead-inline">
+            Don't have a photo? Switch the tool to <strong>From text</strong> and describe the character — for
+            example, "a pink-haired girl in a sailor uniform with striped socks" — and this minecraft skin generator
+            from image produces the same wearable 64×64 PNG you can preview, edit, and download.
+          </p>
+        </div>
+      </section>
+      <section className="band band-alt" id="related-pages">
+        <div className="wrap">
+          <p className="kicker">Related pages</p>
+          <h2>Keep reading</h2>
+          <p className="lead-inline">
+            Plan the conversion in the <Link to="/image-to-minecraft-skin">image to minecraft skin</Link> guide,
+            follow the import steps in the{" "}
+            <Link to="/how-to-apply">how to apply a minecraft skin</Link> guide, or find quick answers on the{" "}
+            <Link to="/faq">FAQ page</Link>.
+          </p>
         </div>
       </section>
       <section className="band band-alt" id="boundaries">
