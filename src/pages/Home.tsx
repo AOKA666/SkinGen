@@ -11,6 +11,7 @@ import {
   getWorkbenchState,
   isRemainingEmpty,
   patchWorkbench,
+  remainingLabel,
   reportGlobalError,
   resumeFromSession,
   startGenerate,
@@ -20,7 +21,7 @@ import {
 import { formatElapsed, generatingCopyForElapsed } from "../lib/generating-progress";
 import { PRESETS, type PresetLook } from "../lib/presets";
 import { SkinCardPreview2D } from "../components/SkinCardPreview2D";
-import { QuotaBadge } from "../components/QuotaBadge";
+import { EmeraldIcon } from "../components/EmeraldIcon";
 import type { Job } from "@contracts/types";
 import { HomeLower } from "./HomeLower";
 
@@ -617,15 +618,28 @@ export default function Home() {
                         <>
                           <button
                             type="button"
-                            className={`btn btn-generate${inputReady && canGenerate ? " is-ready" : ""}`}
+                            className={`btn btn-generate${inputReady && canGenerate ? " is-ready" : ""}${
+                              quotaExhausted ? " is-empty" : ""
+                            }`}
                             disabled={busy}
                             aria-disabled={busy}
                             onClick={onGenerate}
                           >
-                            Generate skin
+                            {remaining?.unlimited ? (
+                              "Generate skin · unlimited"
+                            ) : remaining ? (
+                              <>
+                                Generate skin · 1 <EmeraldIcon size={16} /> · {remainingLabel(remaining)}
+                              </>
+                            ) : (
+                              "Generate skin"
+                            )}
                           </button>
-                          <QuotaBadge />
-                          <p className="quota-cost-hint">1 Emerald per generation · free for guest generations</p>
+                          {quotaExhausted && (
+                            <Link className="quota-inline-topup" to={remaining?.pricingHref ?? "/pricing"}>
+                              Top up Emeralds
+                            </Link>
+                          )}
                           <p className="upload-hint">{helper}</p>
                         </>
                       );

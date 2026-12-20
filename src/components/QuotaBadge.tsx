@@ -3,33 +3,22 @@ import { isRemainingEmpty, remainingLabel, useWorkbench } from "../lib/workbench
 import { EmeraldIcon } from "./EmeraldIcon";
 
 /**
- * Persistent remaining-generations chip, shared by the homepage generate card
- * and the editor page. Emerald balance for signed-in users, free monthly
- * allowance for guests. Reads the global workbench store, so the count
- * refreshes live whenever a generate completes and the store's entitlement
- * /gem balance is updated. Styling is the existing .quota-chip in site.css.
- * When the count hits zero the chip offers only the buy entry — there is no
- * sign-in-for-free-quota path; quota is obtained by purchasing only.
+ * Minimal remaining-generations entry, shared by the homepage (unused now —
+ * the balance lives inside the Generate button) and the editor page. It only
+ * renders when the balance is empty, offering a single quiet top-up link;
+ * the old large chip (icon + long label + stacked buy button) is gone.
+ * Reads the global workbench store so it stays live.
  */
 export function QuotaBadge() {
   const { remaining } = useWorkbench();
-  if (!remaining) return null;
+  if (!remaining || !isRemainingEmpty(remaining)) return null;
   return (
-    <p
-      className={`quota-chip${isRemainingEmpty(remaining) ? " is-empty" : ""}`}
-      role="status"
-      aria-live="polite"
-      aria-label="Remaining generations"
-    >
-      <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
-        <EmeraldIcon size={16} />
-        {remainingLabel(remaining)}
-      </span>
-      {isRemainingEmpty(remaining) && (
-        <Link className="btn btn-primary quota-chip-topup" to={remaining.pricingHref}>
-          Top up Emeralds
-        </Link>
-      )}
+    <p className="quota-inline" role="status" aria-live="polite" aria-label="Remaining generations">
+      <EmeraldIcon size={14} />
+      {remainingLabel(remaining)}
+      <Link className="quota-inline-topup" to={remaining.pricingHref}>
+        Top up Emeralds
+      </Link>
     </p>
   );
 }
