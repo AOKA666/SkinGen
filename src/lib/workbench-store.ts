@@ -109,14 +109,11 @@ export function remainingFromSession(session: SessionResponse | null): Remaining
   };
 }
 
-/** Human label for the counter chip: emeralds or free generations left. */
+/** Human label for the counter: short 'you have X' inline form for the generate button. */
 export function remainingLabel(remaining: RemainingGenerations | null): string {
   if (!remaining) return "";
-  if (remaining.unlimited) return "Unlimited generations";
-  if (remaining.kind === "gems") {
-    return `${remaining.value} Emerald${remaining.value === 1 ? "" : "s"} left`;
-  }
-  return `${remaining.value} free Emerald generation${remaining.value === 1 ? "" : "s"} left`;
+  if (remaining.unlimited) return "you have unlimited";
+  return `you have ${remaining.value}`;
 }
 
 /** True when the count hit zero: the generate button must be gated before any click. */
