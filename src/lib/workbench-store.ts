@@ -651,7 +651,8 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
   // request carries the guest session cookie and the server applies the
   // monthly guest quota. Nothing redirects on load.
   const snapshot = state;
-  const file = opts.file ?? snapshot.selectedFile;
+  const file = opts.source === "image" ? (opts.file ?? snapshot.selectedFile) : null;
+  const prompt = opts.source === "text" ? snapshot.prompt.trim() : "";
   const skinName = opts.source === "remix" ? nameForLook(opts.lookId) : "Starting skin";
   const startedAt = Date.now();
   const id = ++runId;
@@ -667,7 +668,7 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
     }
     try {
       const res = await generateFn({
-        prompt: snapshot.prompt.trim(),
+        prompt,
         file,
         model: snapshot.model,
         source: opts.source,

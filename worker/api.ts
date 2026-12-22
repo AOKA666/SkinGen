@@ -639,47 +639,64 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
     // Count the guest's successful generation against both the monthly session
     // allowance and the salted IP-hash allowance once the follow-through
     // actually succeeds (never on failure, cancellation or safety block).
-    const countGuestSuccess =
+    const finalized =
       guest.subjectType !== "user" && chargeQuota
-        ? followThrough.then((res) => {
+        ? followThrough.then(async (res) => {
             if (res.action === "succeeded") {
-              return Promise.all([
+              await Promise.all([
                 recordGuestGenSuccess(env, guest.subjectId, nowIso()),
                 recordGuestIpQuotaSuccess(env, ip, nowIso()),
-              ]);
+              ]).catch(() => undefined);
             }
+            return res;
           })
-        : null;
-    if (countGuestSuccess && ctx?.waitUntil) ctx.waitUntil(countGuestSuccess.catch(() => undefined));
-    if (countGuestSuccess && !ctx?.waitUntil) await countGuestSuccess.catch(() => undefined);
+        : followThrough;
+    const safeFinalized = finalized.catch((err) => {
+      const detail = err instanceof Error ? err.message : "error";
+      if (/secret|api[_-]?key|bearer|token|password|authorization/i.test(detail)) {
+        console.error("live generate follow-through failed");
+      } else {
+        console.error("live generate follow-through failed", detail);
+      }
+      return null;
+    });
 
-    // Return the job id as soon as the running row exists and keep model +
-    // conversion alive under waitUntil so a client disconnect cannot leave a
-    // persisted raw with a stuck running row. Tests without a ctx still await.
+    // Register waitUntil so a client disconnect cannot abort follow-through,
+    // AND wait up to 75s on the active request lifecycle (safely under
+    // Cloudflare's 100s proxy timeout) so slow vision/moderation calls are not
+    // silently killed by Cloudflare Workers' 30s post-response waitUntil cap
+    // (total budget: 75s in-request + 30s waitUntil = 105s).
     if (ctx?.waitUntil) {
-      ctx.waitUntil(followThrough.then(() => undefined, (err) => {
-        const detail = err instanceof Error ? err.message : "error";
-        if (/secret|api[_-]?key|bearer|token|password|authorization/i.test(detail)) {
-          console.error("live generate follow-through failed");
-        } else {
-          console.error("live generate follow-through failed", detail);
-        }
-      }));
-      const accepted = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>();
-      const ent = await loadEntitlementForSubject(env, guest);
-      return withCookies(
-        json({
-          ok: true,
-          backend: "live",
-          job: await withRawAssetUrl(env, jobToDto(accepted || {}, "live")),
-          entitlement: ent,
-          ...(safety.softNotice ? { soft_notice: safety.softNotice } : {}),
+      ctx.waitUntil(safeFinalized.then(() => undefined));
+      const IN_REQUEST_WAIT_MS = 75_000;
+      let waitTimer: ReturnType<typeof setTimeout> | undefined;
+      const raced = await Promise.race([
+        safeFinalized.then((res) => ({ done: true as const, res })),
+        new Promise<{ done: false }>((resolve) => {
+          waitTimer = setTimeout(() => resolve({ done: false }), IN_REQUEST_WAIT_MS);
         }),
-        guest.setCookie,
-      );
+      ]);
+      if (waitTimer !== undefined) clearTimeout(waitTimer);
+      const saved = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>();
+      const ent = await loadEntitlementForSubject(env, guest);
+      const succeeded = raced.done && raced.res?.action === "succeeded";
+      const payload: Record<string, unknown> = {
+        ok: true,
+        backend: "live",
+        job: await withRawAssetUrl(env, jobToDto(saved || {}, "live"), succeeded),
+        entitlement: ent,
+      };
+      if (raced.done && raced.res?.action === "succeeded") {
+        payload.image_model = raced.res.model_id;
+        payload.conversion_method = raced.res.method;
+        if (raced.res.usage) payload.image_usage = raced.res.usage;
+        if (raced.res.fallback) payload.image_fallback = true;
+      }
+      if (safety.softNotice) payload.soft_notice = safety.softNotice;
+      return withCookies(json(payload), guest.setCookie);
     }
 
-    const finished = await followThrough;
+    const finished = await finalized;
     const saved = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ?`).bind(jobId).first<Record<string, unknown>>();
     const ent = await loadEntitlementForSubject(env, guest);
     const payload: Record<string, unknown> = {

@@ -16,6 +16,7 @@ import {
   signCanonical,
   siftRejectToApi,
 } from "../worker/content-safety/waffo-prompt-sift.ts";
+import { parseVerdictJson } from "../worker/content-safety/output-moderation.ts";
 import { screenPromptBeforeGenerate, auditFieldsFromPre } from "../worker/content-safety/index.ts";
 import { gateSkinBeforeDisplay } from "../worker/content-safety/index.ts";
 import type { Env } from "../worker/types.ts";
@@ -252,4 +253,154 @@ test("copyright lexicon list is non-empty and no longer blocks spiderman", () =>
   assert.ok(list.includes("spider-man"));
   const hit = scanLocalLexicon("spiderman classic red suit");
   assert.ok(hit.categories.includes("copyright"), "copyright category still detected for audit/soft hint");
+});
+
+test("importWaffoPrivateKey accepts raw base64 PKCS#8, raw base64 PKCS#1, base64-encoded PEM, and quoted escaped PEM", async () => {
+  const pkcs8Pair = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  });
+  const pkcs1Pair = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs1", format: "pem" },
+  });
+  const canonical = buildCanonicalRequest("POST", "/v1/actions/verification/scan-prompt", "1705312200", "abc");
+  const expectedPkcs8 = createSign("RSA-SHA256").update(canonical).end().sign(pkcs8Pair.privateKey).toString("base64");
+  const expectedPkcs1 = createSign("RSA-SHA256").update(canonical).end().sign(pkcs1Pair.privateKey).toString("base64");
+
+  const rawBase64Pkcs8 = pkcs8Pair.privateKey
+    .replace(/-----BEGIN PRIVATE KEY-----/g, "")
+    .replace(/-----END PRIVATE KEY-----/g, "")
+    .replace(/\s+/g, "");
+  const rawBase64Pkcs1 = pkcs1Pair.privateKey
+    .replace(/-----BEGIN RSA PRIVATE KEY-----/g, "")
+    .replace(/-----END RSA PRIVATE KEY-----/g, "")
+    .replace(/\s+/g, "");
+  const base64EncodedPem = Buffer.from(pkcs8Pair.privateKey, "utf8").toString("base64");
+  const quotedEscapedPem = `"${pkcs8Pair.privateKey.replace(/\n/g, "\\n")}"`;
+
+  assert.equal(await signCanonical(await importWaffoPrivateKey(rawBase64Pkcs8), canonical), expectedPkcs8);
+  assert.equal(await signCanonical(await importWaffoPrivateKey(rawBase64Pkcs1), canonical), expectedPkcs1);
+  assert.equal(await signCanonical(await importWaffoPrivateKey(base64EncodedPem), canonical), expectedPkcs8);
+  assert.equal(await signCanonical(await importWaffoPrivateKey(quotedEscapedPem), canonical), expectedPkcs8);
+});
+
+test("scanPromptWithWaffo falls back to PAYMENT_* credentials when WAFFO_* fails signing or returns 401/403, and still fails closed if both fail", async () => {
+  const { privateKey } = pemPair();
+  const seenMerchants: string[] = [];
+  const res = await scanPromptWithWaffo(
+    {
+      WAFFO_MERCHANT_ID: "MER_bad",
+      WAFFO_PRIVATE_KEY: "not-a-valid-key!!!",
+      PAYMENT_MERCHANT_ID: "MER_pay",
+      PAYMENT_PRIVATE_KEY: privateKey,
+    },
+    { prompt: "a girl with black skirt" },
+    {
+      fetch: async (_url, init) => {
+        const headers = init?.headers as Record<string, string>;
+        seenMerchants.push(headers["X-Merchant-Id"] || "");
+        return new Response(
+          JSON.stringify({ data: { action: "allow", reasonCode: "allowed", matchedCategories: [], requestId: "REQ_FALLBACK" } }),
+          { status: 200 },
+        );
+      },
+    },
+  );
+  assert.equal(res.action, "allow");
+  assert.equal(res.requestId, "REQ_FALLBACK");
+  assert.deepEqual(seenMerchants, ["MER_pay"]);
+
+  const { privateKey: keyA } = pemPair();
+  const { privateKey: keyB } = pemPair();
+  const authSeen: string[] = [];
+  const res401 = await scanPromptWithWaffo(
+    {
+      WAFFO_MERCHANT_ID: "MER_old",
+      WAFFO_PRIVATE_KEY: keyA,
+      PAYMENT_MERCHANT_ID: "MER_prod",
+      PAYMENT_PRIVATE_KEY: keyB,
+    },
+    { prompt: "a girl with black skirt" },
+    {
+      fetch: async (_url, init) => {
+        const headers = init?.headers as Record<string, string>;
+        const id = headers["X-Merchant-Id"] || "";
+        authSeen.push(id);
+        if (id === "MER_old") return new Response("unauthorized", { status: 401 });
+        return new Response(
+          JSON.stringify({ data: { action: "allow", reasonCode: "allowed", matchedCategories: [], requestId: "REQ_PROD" } }),
+          { status: 200 },
+        );
+      },
+    },
+  );
+  assert.equal(res401.action, "allow");
+  assert.deepEqual(authSeen, ["MER_old", "MER_prod"]);
+
+  const bothBad = await scanPromptWithWaffo(
+    {
+      WAFFO_MERCHANT_ID: "MER_1",
+      WAFFO_PRIVATE_KEY: "bad!",
+      PAYMENT_MERCHANT_ID: "MER_2",
+      PAYMENT_PRIVATE_KEY: "also-bad!",
+    },
+    { prompt: "a girl with black skirt" },
+  );
+  assert.equal(bothBad.action, "review");
+  assert.equal(bothBad.reasonCode, "signing_failed");
+});
+
+test("parseVerdictJson handles thinking blocks, markdown fences, preamble braces, and truncated JSON while failing closed on ambiguity", () => {
+  assert.deepEqual(
+    parseVerdictJson('<think>checking {skin}...</think>\n```json\n{"verdict":"allow","reason":"Safe pixel character",}\n```'),
+    { verdict: "allow", reason: "Safe pixel character" },
+  );
+  assert.deepEqual(
+    parseVerdictJson('Note {ignored}: {"verdict":"BLOCK","reason":"extreme gore"}'),
+    { verdict: "block", reason: "extreme gore" },
+  );
+  assert.deepEqual(
+    parseVerdictJson('{"verdict":"allow","reason":"Ordinary Minecraft character wearing black skirt'),
+    { verdict: "allow", reason: "Ordinary Minecraft character wearing black skirt" },
+  );
+  assert.equal(parseVerdictJson('{"verdict":"allow"} or {"verdict":"block"}'), null);
+  assert.equal(parseVerdictJson("looks fine to me"), null);
+  assert.equal(parseVerdictJson('{"verdict":"allow" ... "verdict":"block"'), null);
+});
+
+test("output gate parses content arrays, retries once on unparseable output, and stays fail-closed when both fail", async () => {
+  const env = { DEEPSEEK_API_KEY: "sk-test", DEEPSEEK_BASE_URL: "https://api.deepseek.com" } as Env;
+  const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+
+  let calls = 0;
+  const retried = await gateSkinBeforeDisplay(env, png, {
+    fetch: async () => {
+      calls++;
+      if (calls === 1) {
+        return new Response(JSON.stringify({ choices: [{ message: { content: "Looks okay!" } }] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: [{ type: "text", text: '{"verdict":"allow","reason":"ordinary skin"}' }] } }],
+        }),
+        { status: 200 },
+      );
+    },
+  });
+  assert.equal(calls, 2);
+  assert.equal(retried.verdict, "allow");
+
+  let failCalls = 0;
+  const stillFailed = await gateSkinBeforeDisplay(env, png, {
+    fetch: async () => {
+      failCalls++;
+      return new Response(JSON.stringify({ choices: [{ message: { content: "not json" } }] }), { status: 200 });
+    },
+  });
+  assert.equal(failCalls, 2);
+  assert.equal(stillFailed.verdict, "failed");
+  assert.equal(stillFailed.reason, "unparseable");
 });

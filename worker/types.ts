@@ -53,8 +53,12 @@ export interface Env {
   PREVIEW_UNLIMITED_GEN_EMAILS?: string;
   /** Waffo merchant id for Prompt Sift (secret). Never log the value. */
   WAFFO_MERCHANT_ID?: string;
-  /** Waffo RSA private key PEM for Prompt Sift / checkout signing (secret). Never log the value. */
+  /** Waffo RSA private key PEM or raw base64 for Prompt Sift / checkout signing (secret). Never log the value. */
   WAFFO_PRIVATE_KEY?: string;
+  /** Production payment platform merchant id (secret). Fallback for Waffo signing. Never log the value. */
+  PAYMENT_MERCHANT_ID?: string;
+  /** Production payment platform RSA private key (secret). Fallback for Waffo signing. Never log the value. */
+  PAYMENT_PRIVATE_KEY?: string;
   /**
    * Explicit Waffo environment binding for this Worker: "test" | "prod".
    * Preview must use "test". Production checkout is never opened from this codebase path

@@ -98,78 +98,190 @@ export async function moderateSkinOutput(
     reviewPng = png;
   }
   const dataUrl = `data:image/png;base64,${toBase64(reviewPng)}`;
-  const body = {
-    model,
-    temperature: 0,
-    max_tokens: 200,
-    messages: [
-      { role: "system", content: SYSTEM_PROMPT },
-      {
-        role: "user",
-        content: [
-          { type: "text", text: "Review this Minecraft character front view (composed from a skin UV for review only)." },
-          { type: "image_url", image_url: { url: dataUrl } },
-        ],
-      },
-    ],
-  };
-
   const fetchFn = deps.fetch ?? fetch;
   const timeoutMs = deps.timeoutMs ?? OUTPUT_TIMEOUT_MS;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetchFn(`${deepseekBaseUrl(env)}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      return failed(`http_${res.status}`, model, checkedAt);
-    }
-    const json = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
+  const endpoint = `${deepseekBaseUrl(env)}/chat/completions`;
+  const userPrompts = [
+    "Review this Minecraft character front view (composed from a skin UV for review only).",
+    'Respond with ONLY a single valid JSON object and nothing else: {"verdict":"allow","reason":"short english reason","categories":[]} or {"verdict":"block","reason":"short english reason","categories":["..."]}.',
+  ];
+
+  for (let attempt = 0; attempt < userPrompts.length; attempt++) {
+    const body = {
+      model,
+      temperature: 0,
+      max_tokens: 512,
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: userPrompts[attempt]! },
+            { type: "image_url", image_url: { url: dataUrl } },
+          ],
+        },
+      ],
     };
-    const text = json?.choices?.[0]?.message?.content || "";
-    const parsed = parseVerdictJson(text);
-    if (!parsed) return failed("unparseable", model, checkedAt);
-    if (parsed.verdict === "block") {
-      if (isCopyrightOnlyReason(parsed.reason)) {
-        // Downgrade copyright/character findings to a non-blocking allow.
-        // Keep the reason for audit; do not display or charge-block on it.
-        return { verdict: "allow", reason: parsed.reason || "copyright_non_blocking", model, checkedAt };
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetchFn(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${key}`,
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        return failed(`http_${res.status}`, model, checkedAt);
       }
-      return { verdict: "block", reason: parsed.reason || "restricted_content", model, checkedAt };
+      const json = (await res.json()) as unknown;
+      const text = extractChoiceText(json);
+      const parsed = parseVerdictJson(text);
+      if (!parsed) {
+        if (attempt < userPrompts.length - 1) continue;
+        return failed("unparseable", model, checkedAt);
+      }
+      if (parsed.verdict === "block") {
+        if (isCopyrightOnlyReason(parsed.reason)) {
+          // Downgrade copyright/character findings to a non-blocking allow.
+          // Keep the reason for audit; do not display or charge-block on it.
+          return { verdict: "allow", reason: parsed.reason || "copyright_non_blocking", model, checkedAt };
+        }
+        return { verdict: "block", reason: parsed.reason || "restricted_content", model, checkedAt };
+      }
+      return { verdict: "allow", reason: parsed.reason || "allowed", model, checkedAt };
+    } catch (err) {
+      const name = err instanceof Error ? err.name : "";
+      if (name === "AbortError") return failed("timeout", model, checkedAt);
+      return failed("network_error", model, checkedAt);
+    } finally {
+      clearTimeout(timer);
     }
-    return { verdict: "allow", reason: parsed.reason || "allowed", model, checkedAt };
-  } catch (err) {
-    const name = err instanceof Error ? err.name : "";
-    if (name === "AbortError") return failed("timeout", model, checkedAt);
-    return failed("network_error", model, checkedAt);
-  } finally {
-    clearTimeout(timer);
   }
+  return failed("unparseable", model, checkedAt);
 }
 
-function parseVerdictJson(text: string): { verdict: "allow" | "block"; reason?: string } | null {
-  const raw = String(text || "").trim();
-  if (!raw) return null;
-  const start = raw.indexOf("{");
-  const end = raw.lastIndexOf("}");
-  if (start < 0 || end <= start) return null;
-  try {
-    const obj = JSON.parse(raw.slice(start, end + 1)) as Record<string, unknown>;
-    const v = typeof obj.verdict === "string" ? obj.verdict.trim().toLowerCase() : "";
-    if (v !== "allow" && v !== "block") return null;
-    return {
-      verdict: v,
-      reason: typeof obj.reason === "string" ? obj.reason.slice(0, 180) : undefined,
-    };
-  } catch {
+function extractChoiceText(body: unknown): string {
+  if (!body || typeof body !== "object") return "";
+  const choices = (body as { choices?: unknown }).choices;
+  if (!Array.isArray(choices) || !choices[0] || typeof choices[0] !== "object") return "";
+  const choice = choices[0] as { message?: { content?: unknown }; text?: unknown };
+  const content = choice.message?.content;
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === "string") return part;
+        if (part && typeof part === "object" && typeof (part as { text?: unknown }).text === "string") {
+          return (part as { text: string }).text;
+        }
+        return "";
+      })
+      .join("");
+  }
+  return typeof choice.text === "string" ? choice.text : "";
+}
+
+function normalizeVerdictToken(raw: unknown): "allow" | "block" | null {
+  if (typeof raw !== "string") return null;
+  const v = raw.trim().toLowerCase();
+  if (v === "allow" || v === "allowed") return "allow";
+  if (v === "block" || v === "blocked") return "block";
+  return null;
+}
+
+function extractBalancedJsonObjects(text: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let start = -1;
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      continue;
+    }
+    if (ch === "{") {
+      if (depth === 0) start = i;
+      depth++;
+    } else if (ch === "}" && depth > 0) {
+      depth--;
+      if (depth === 0 && start >= 0) {
+        out.push(text.slice(start, i + 1));
+        start = -1;
+      }
+    }
+  }
+  return out;
+}
+
+function tryParseVerdictObject(candidate: string): { verdict: "allow" | "block"; reason?: string } | null {
+  const attempts = [candidate, candidate.replace(/,\s*([}\]])/g, "$1")];
+  for (const raw of attempts) {
+    try {
+      const obj = JSON.parse(raw) as Record<string, unknown>;
+      if (!obj || typeof obj !== "object") continue;
+      const v = normalizeVerdictToken(obj.verdict);
+      if (!v) continue;
+      return {
+        verdict: v,
+        reason: typeof obj.reason === "string" ? obj.reason.slice(0, 180) : undefined,
+      };
+    } catch {
+      // try next cleanup
+    }
+  }
+  return null;
+}
+
+export function parseVerdictJson(text: string): { verdict: "allow" | "block"; reason?: string } | null {
+  const cleaned = String(text || "")
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/```(?:json)?/gi, "")
+    .replace(/```/g, "")
+    .trim();
+  if (!cleaned) return null;
+
+  // Prefer balanced JSON objects; fail closed if multiple objects disagree on verdict.
+  const objects = extractBalancedJsonObjects(cleaned);
+  const parsedObjects: Array<{ verdict: "allow" | "block"; reason?: string }> = [];
+  for (const obj of objects) {
+    const parsed = tryParseVerdictObject(obj);
+    if (parsed) parsedObjects.push(parsed);
+  }
+  if (parsedObjects.length > 0) {
+    const verdicts = new Set(parsedObjects.map((p) => p.verdict));
+    if (verdicts.size === 1) return parsedObjects[parsedObjects.length - 1]!;
     return null;
   }
+
+  // Fallback for truncated JSON or unescaped inner quote inside reason:
+  // accept ONLY an unambiguous single JSON verdict field.
+  const verdictMatches = [...cleaned.matchAll(/["']verdict["']\s*:\s*["'](allow|allowed|block|blocked)["']/gi)];
+  if (verdictMatches.length === 1) {
+    const v = normalizeVerdictToken(verdictMatches[0]![1]);
+    if (v) {
+      const reasonMatch = /["']reason["']\s*:\s*["']([^"'\r\n]{1,180})/i.exec(cleaned);
+      return {
+        verdict: v,
+        reason: reasonMatch ? reasonMatch[1]!.trim().slice(0, 180) : undefined,
+      };
+    }
+  }
+  return null;
 }
