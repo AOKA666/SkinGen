@@ -16,6 +16,84 @@ export function HomeLower() {
           </p>
         </div>
       </section>
+      <section className="band band-alt" id="worked-example">
+        <div className="wrap">
+          <p className="kicker">Worked example</p>
+          <h2>Worked example: one photo to a wearable 64×64 skin (before/after)</h2>
+          <p className="lead-inline">
+            Take one portrait photo — say, a fisherman in a yellow raincoat. Upload it in the tool at the top of this
+            page, and the generator returns a 64×64 skin within seconds: the raincoat yellow fills the torso and arm
+            columns, the beard and beanie shade the head, and the boots go charcoal on the legs. Before, that is a
+            full-color photograph; after, it is a wearable Minecraft texture. Rotate the 3D preview beside the
+            generate button to compare every side, repaint any pixel that wrapped wrong, and download the finished
+            PNG — all on this page, with no account.
+          </p>
+        </div>
+      </section>
+      <section className="band" id="how-the-tool-reads">
+        <div className="wrap">
+          <p className="kicker">Steps and limits</p>
+          <h2>How the tool reads your photo: steps and limits</h2>
+          <p className="lead-inline">
+            This minecraft ai skin generator from image reads your photo in three passes: it finds the single main
+            subject, maps the large color regions (outfit, hair, skin tone) onto the head, torso, arms, and legs of
+            the 64×64 layout, then guesses what the camera never saw — the back of the head and the inner arm
+            faces. The limits follow from that: one subject per photo works best, fine logos and gradients get
+            simplified into blocks, and hidden faces are interpretations you may want to repaint in the editor.
+          </p>
+        </div>
+      </section>
+      <section className="band band-alt" id="classic-vs-slim">
+        <div className="wrap">
+          <p className="kicker">Model type</p>
+          <h2>Classic vs Slim: pick the right model</h2>
+          <p className="lead-inline">
+            Classic is the default Minecraft model with 4-pixel-wide arms; Slim is the narrower 3-pixel-arm variant
+            used by many of the game's default characters. Pick the one your account or platform uses, and choose
+            the same model again when you import the skin in Minecraft — mismatching shifts or erases arm pixels.
+            The model picker sits in the tool above, right under the upload area.
+          </p>
+        </div>
+      </section>
+      <section className="band" id="photo-fixes">
+        <div className="wrap">
+          <p className="kicker">Better input, better draft</p>
+          <h2>Fixes for common photos (lighting, angle, background)</h2>
+          <p className="lead-inline">
+            Three quick fixes turn a weak source photo into a strong draft. <strong>Lighting:</strong> even, front
+            light beats dramatic shadows, which the generator can read as clothing boundaries.
+            <strong> Angle:</strong> a straight-on, waist-up or full-body shot of one person converts far better
+            than a cropped or three-quarter pose. <strong> Background:</strong> a plain background helps the tool
+            separate the outfit from the surroundings — busy scenes can bleed into the texture. Fix those three and
+            the first 64×64 draft usually needs only small pixel edits.
+          </p>
+        </div>
+      </section>
+      <section className="band band-alt" id="after-generation">
+        <div className="wrap">
+          <p className="kicker">Same page, same session</p>
+          <h2>After generation: 3D preview, edit, download PNG</h2>
+          <p className="lead-inline">
+            Once the 64×64 skin appears, everything finishes on this page. Rotate the 3D preview to check front,
+            back, and arms; switch to the editor to repaint individual pixels on the unwrapped sheet; then hit
+            Download PNG to save a clean, watermark-free file — or an optional .mcpack for Bedrock. Guests can do
+            all of it without an account.
+          </p>
+        </div>
+      </section>
+      <section className="band" id="guides-and-faq-next">
+        <div className="wrap">
+          <p className="kicker">Keep going</p>
+          <h2>Guides and FAQ next (how to apply, image-to-skin, FAQ)</h2>
+          <p className="lead-inline">
+            When your PNG is saved, three pages take you the rest of the way: learn{" "}
+            <Link to="/how-to-apply">how to apply a minecraft skin</Link> in Java and Bedrock, plan a conversion
+            yourself with the <Link to="/image-to-minecraft-skin">image to minecraft skin</Link> guide, or scan
+            the <Link to="/faq">minecraft skin generator faq</Link> for short answers on accounts, free
+            generations, and console limits.
+          </p>
+        </div>
+      </section>
       <section className="band" id="cc-example">
         <div className="wrap">
           <p className="kicker">A real example</p>
