@@ -2,7 +2,7 @@
         <p class="kicker">Image-to-skin workflow</p>
         <h1>How to convert an image to a Minecraft skin</h1>
         <p class="lead">SkinGen turns an uploaded picture into a starting 64×64 Minecraft skin you can preview, edit, and download. This short guide covers how to use the tool, what kind of image works best, and where to find deeper answers on model choice and application.</p>
-        <p><small>Content updated: <time datetime="2026-12-13">December 13, 2026</time></small></p>
+        <p><small>Content updated: <time datetime="2026-12-19">December 19, 2026</time></small></p>
       </div>
       <div class="prose">
         <h2>How to use the image to Minecraft skin tool</h2>
@@ -32,7 +32,15 @@
         <p>Say you want to turn a photo into a Minecraft skin and the reference shows one person in a red hoodie and blue jeans, facing the camera. The front face keeps the red hoodie, the zipper line, and the jeans split down the legs. The back face becomes mostly hoodie red with the hood shape around the head, then a full column of jeans blue below the waist. The left and right sides split the same way — hoodie red above, jeans blue below — with sleeve red running down each arm face. In pixel terms the edits concentrate in a few spots: the hood rows on the head’s back face, the sleeve columns on both arms, and the jeans-to-shoes boundary near the feet; everything else stays close to the generated draft. That is typical: a good draft plus ten minutes of small pixel fixes.</p>
 
         <h2>Classic or Slim arms</h2>
-        <p>Classic uses 4-pixel-wide arms and Slim uses 3-pixel-wide arms with a different arm texture layout, so pick the same model when generating and when applying the skin — see the <a href="/how-to-apply">application guide</a> for the import steps.</p>
+        <p>Classic arms are 4 pixels wide and Slim arms are 3 pixels wide, and each model uses a different arm texture layout. Pick the same model when generating and when applying the skin, or the sleeve pixels land in the wrong place.</p>
+
+        <h3>Sleeve pixels look shifted: two things to check</h3>
+        <p>Take the red hoodie example above: after converting, the sleeve red on the arms sits slightly off — a few stray pixels at the wrist or along the arm’s side. Whether that is a preview problem or an import problem decides the fix:</p>
+        <ul>
+          <li><strong>Misalignment already visible in the preview:</strong> the texture itself is off, not the import. Inspect the sleeve cuff — the cuff is drawn on two layers (inner and outer), so check both — and the side faces of each arm for misplaced pixels, then repaint them directly in the editor.</li>
+          <li><strong>Misalignment only after import:</strong> the PNG was probably applied with the wrong model. First confirm the model type you chose at import (Classic or Slim) matches the model you generated with, then re-import the original unmodified file you downloaded — not a screenshot or an edited copy.</li>
+        </ul>
+        <p>For the Java and Bedrock import steps and more “skin didn’t change” checks, see the <a href="/how-to-apply">how to apply a Minecraft skin</a> import troubleshooting guide.</p>
 
         <h2>More frequently asked questions</h2>
         <p>For file formats, accounts, free generations, Emeralds, refunds, and console limitations, the full <a id="faq" href="/faq#faq">FAQ</a> has short answers to every common question.</p>
@@ -41,5 +49,5 @@
         <p>Open the <a href="/">SkinGen image tool</a>, upload one reference picture, and generate a starting skin — rotate the preview, fix the details you care about, and download the 64×64 PNG to see how close the tool gets to your image.</p>
 
         <p>Guests get 3 free successful generations per calendar month; when they run out, keep generating by buying Emeralds — see the <a href="/pricing">Emerald pricing</a> ($5.00 for 20, $15.00 for 100, one-time purchase, Google sign-in required only to buy).</p>
-        <div class="btn-row"><a class="btn btn-primary" href="/">Convert an image to a skin</a><a class="btn" href="/pricing">Buy Emeralds</a><a class="btn" href="/how-to-apply">Apply a downloaded skin</a><a class="btn" href="/faq">Read the FAQ</a></div>
+        <div class="btn-row"><a class="btn btn-primary" href="/">Convert an image to a skin</a><a class="btn" href="/pricing">Buy Emeralds</a><a class="btn" href="/faq">Read the FAQ</a></div>
       </div>
