@@ -1,3 +1,4 @@
+import { track } from "../lib/site-events";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import StaticPage from "./StaticPage";
@@ -153,6 +154,7 @@ export default function PricingPage() {
 
       const startCheckout = async (checkoutPack: CatalogPack) => {
         if (busy) return;
+        track("cta_click", { plan: checkoutPack.sku });
         if (status === "signed_out") {
           // Checkout is gated on Google sign-in: show the English sign-in
           // prompt instead of starting checkout. The Google link keeps

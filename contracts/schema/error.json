@@ -44,8 +44,7 @@
             "payments_not_configured",
             "checkout_unavailable",
             "guest_quota_exceeded",
-            "guest_ip_quota_exceeded",
-            "guest_paused"
+            "guest_ip_quota_exceeded"
           ]
         },
         "message": {

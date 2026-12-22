@@ -24,7 +24,7 @@ const WORKER_ONLY_EVENTS: ReadonlySet<string> = new Set([
   "refund",
   "checkout_started",
   "checkout_completed",
-  "guest_ai_cost_warn",
+  "login_success",
 ]);
 const RETENTION_DAYS = 90;
 const RATE_WINDOW_MS = 60_000;
@@ -39,7 +39,7 @@ export type WorkerOwnedEventName =
   | "purchase"
   | "refund"
   | "checkout_completed"
-  | "guest_ai_cost_warn";
+  | "login_success";
 
 function hexId(prefix: "evt_" | "evs_"): string {
   const bytes = new Uint8Array(8);
@@ -152,8 +152,7 @@ export async function handleSiteEventPost(
     return eventError(400, "invalid_input", "The event name is not valid.");
   }
   if (WORKER_ONLY_EVENTS.has(name)) {
-    // A payment the page reported is no payment: only the Worker's own
-    // payment handlers write these four, with "evs_" ids.
+    // Only trusted Worker handlers may report authentication and payment events.
     return eventError(400, "invalid_input", "This event is written by the site only.");
   }
   const path = typeof body.path === "string" ? body.path.slice(0, MAX_PATH_LENGTH) : "";

@@ -33,11 +33,9 @@ import {
 import {
   checkGuestGenerateQuota,
   checkGuestIpQuota,
-  recordGuestAiCost,
   recordGuestGenSuccess,
   recordGuestIpQuotaSuccess,
 } from "./guest-quota";
-import { recordWorkerEvent } from "./analytics-events";
 import { recoverStaleRunningGenerateJobs } from "./jobs-stale";
 import { completeGenerateFromRawIfNeeded } from "./complete-from-raw";
 import { runLiveGenerateFollowThrough } from "./generate-follow-through";
@@ -421,8 +419,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
 
   // Signed-in custom generation (mode=custom) spends one Emerald gem per job
   // (unless allowlisted unlimited). Signed-out guests are NOT blocked with 401
-  // here — they proceed to the monthly guest quota, salted IP-hash quota, and
-  // daily AI cost guardrails below.
+  // here — they proceed to the monthly guest quota, and salted IP-hash quota.
   const payWithGems = customMode && guest.subjectType === "user" && !unlimitedGen;
   if (payWithGems) {
     try {
@@ -476,29 +473,19 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
     );
   }
 
-  // Guest (signed-out) monthly + daily-cost guardrails. Identity is the guest
+  // Guest (signed-out) monthly quota. Identity is the guest
   // cookie subject only — no fingerprinting; IP monthly/hourly limits below are
   // untouched. Custom mode already required sign-in above, so guests here are
   // always on the free path. Edit/preview/download never consult this.
   if (guest.subjectType !== "user") {
     const decision = await checkGuestGenerateQuota(env, guest.subjectId, now, { unlimitedGen });
     if (!decision.allowed) {
-      if (decision.reason === "monthly_quota") {
-        return withCookies(
-          apiError(429, "guest_quota_exceeded", "You’ve used this month’s free guest generations. Sign in with Google or top up gems to continue.", {
-            category: "quota_exhausted",
-            remaining: 0,
-            gen_success_used: decision.used,
-            gen_success_limit: decision.limit,
-            login_url: "/login",
-            pricing_url: "/pricing",
-          }),
-          guest.setCookie,
-        );
-      }
       return withCookies(
-        apiError(429, "guest_paused", "Guest generation is paused for today due to the daily budget. Sign in or try again tomorrow. Editing and downloads are unaffected.", {
-          daily_cost_cents: decision.dailyCostCents,
+        apiError(429, "guest_quota_exceeded", "You’ve used this month’s free guest generations. Sign in with Google or top up gems to continue.", {
+          category: "quota_exhausted",
+          remaining: 0,
+          gen_success_used: decision.used,
+          gen_success_limit: decision.limit,
           login_url: "/login",
           pricing_url: "/pricing",
         }),
@@ -630,23 +617,6 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
 
     const template = await loadBlankTemplate(env, request, model);
     const remixSkin = source === "remix" && lookId ? await loadBundledSkin(env, request, lookId) : null;
-    // Every guest AI attempt — success, failure, or retry — counts toward the
-    // daily cost guardrail. Stub backend does not call a model and records no cost.
-    if (guest.subjectType !== "user") {
-      const attemptCost = num(env, "GUEST_AI_ATTEMPT_COST_CENTS", 100);
-      const costWrite = recordGuestAiCost(env, guest.subjectId, attemptCost, now).then((r) => {
-        if (r.warned) {
-          return recordWorkerEvent(env, {
-            name: "guest_ai_cost_warn",
-            path: "/api/generate",
-            props: { daily_cost_cents: r.dailyCostCents, paused: r.paused },
-          });
-        }
-      });
-      if (ctx?.waitUntil) ctx.waitUntil(costWrite.catch(() => undefined));
-      else await costWrite.catch(() => undefined);
-    }
-
     const followThroughArgs = {
       jobId,
       subjectId: guest.subjectId,

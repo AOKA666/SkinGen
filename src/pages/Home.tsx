@@ -1,3 +1,4 @@
+import { track } from "../lib/site-events";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Footer, GemToast, Nav, Skip } from "../components/Layout";
@@ -330,6 +331,7 @@ export default function Home() {
       a.download = format === "mcpack" ? "skingen-skin.mcpack" : "skingen-skin.png";
       document.body.appendChild(a);
       a.click();
+      track("download", { format, generated: Boolean(job?.job_id) });
       a.remove();
       URL.revokeObjectURL(a.href);
       setPhase("download-success");
@@ -385,7 +387,6 @@ export default function Home() {
     phase === "failure" ||
     phase === "invalid" ||
     phase === "quota" ||
-    phase === "budget-paused" ||
     phase === "signin-required" ||
     phase === "gems-required" ||
     phase === "download-success";
@@ -884,28 +885,6 @@ function renderBanner(
           <Link className="btn btn-primary" to="/pricing">
             Buy Emeralds
           </Link>
-        </div>
-      </div>
-    );
-  }
-  if (phase === "budget-paused") {
-    return (
-      <div className="callout callout-warn">
-        <p className="title">Guest AI generation is paused for today</p>
-        <p>
-          {errorText ||
-            "The daily guest generation budget has been reached, so new AI generations are paused right now. Editing, previewing, and downloading are not affected."}
-        </p>
-        <div className="btn-row">
-          <a className="btn btn-primary" href={`/api/auth/google?next=${encodeURIComponent("/")}`}>
-            Sign in with Google
-          </a>
-          <Link className="btn btn-primary" to="/pricing">
-            Buy Emeralds
-          </Link>
-          <button type="button" className="btn" onClick={() => actions.setPhase(hasSkin ? "result" : "empty")}>
-            Keep editing
-          </button>
         </div>
       </div>
     );

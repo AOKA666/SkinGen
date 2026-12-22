@@ -96,14 +96,6 @@ paths:
         and content safety blocks never consume either quota. Editing,
         3D preview, importing, and
         downloads never require login and are never gated by this quota.
-        Daily AI cost guardrail (guests only): every guest AI generation
-        attempt — success, failure, or retry — accumulates cost. Reaching
-        GUEST_AI_DAILY_WARN_CENTS (default 300 = ¥3) records a warning
-        (guest_ai_cost_warn measurement event); reaching
-        GUEST_AI_DAILY_PAUSE_CENTS (default 500 = ¥5) pauses guest AI
-        generation until the next UTC day with 429 guest_paused. Editing and
-        downloads are unaffected. Signed-in users are never gated by either
-        guardrail.
         Failed jobs do not consume gen_success_used.
         Manual edits, importing an existing skin, and 3D preview do not consume quota.
         Remix consumes quota when remix_consumes_quota is true [待确认].
@@ -198,7 +190,7 @@ paths:
             application/json:
               schema: { $ref: "./schema/error.json" }
         "429":
-          description: quota_exceeded, guest_quota_exceeded, guest_ip_quota_exceeded, guest_paused, or rate_limited (not a login wall)
+          description: quota_exceeded, guest_quota_exceeded, guest_ip_quota_exceeded, or rate_limited (not a login wall)
           content:
             application/json:
               schema: { $ref: "./schema/error.json" }

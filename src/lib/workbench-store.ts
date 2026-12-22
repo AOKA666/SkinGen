@@ -36,8 +36,7 @@ export type Phase =
   | "quota"
   | "download-success"
   | "signin-required"
-  | "gems-required"
-  | "budget-paused";
+  | "gems-required";
 
 export type WorkbenchState = {
   prompt: string;
@@ -121,13 +120,6 @@ export function isRemainingEmpty(remaining: RemainingGenerations | null): boolea
   return Boolean(remaining && !remaining.unlimited && remaining.value <= 0);
 }
 
-/** Error codes meaning the guest daily AI budget guard paused guest generation. */
-const GUEST_BUDGET_PAUSE_CODES = new Set([
-  "ai_budget_paused",
-  "budget_paused",
-  "guest_generation_paused",
-  "guest_paused",
-]);
 
 /** Kept for compatibility with existing imports; guests are no longer gated client-side. */
 export const SIGN_IN_REQUIRED_MESSAGE = `Custom skins need an account. Sign in to generate a skin of your own — your first sign-in includes ${SIGN_IN_GEM_GRANT_AMOUNT} free Emerald gem${SIGN_IN_GEM_GRANT_AMOUNT === 1 ? "" : "s"}, and every custom generation uses one.`;
@@ -657,7 +649,7 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
   }
   // Guests proceed with custom generation without a sign-in gate: the
   // request carries the guest session cookie and the server applies the
-  // monthly guest quota and daily budget guard. Nothing redirects on load.
+  // monthly guest quota. Nothing redirects on load.
   const snapshot = state;
   const file = opts.file ?? snapshot.selectedFile;
   const skinName = opts.source === "remix" ? nameForLook(opts.lookId) : "Starting skin";
@@ -669,7 +661,7 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
     // sign-in prompt for guests before any POST happens.
     if (gated) {
       // Make sure the guest session cookie exists before the POST, but do
-      // not block guests: quota and budget enforcement is server-side.
+      // not block guests: quota enforcement is server-side.
       await resolveSessionForGate();
       if (id !== runId) return;
     }
@@ -740,20 +732,6 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
           startedAt: null,
           inFlight: null,
           paymentPrompt: true,
-        });
-        return;
-      }
-      if (err instanceof ApiError && GUEST_BUDGET_PAUSE_CODES.has(err.code)) {
-        // Daily guest AI budget reached: pause new generations, but editing,
-        // preview, and download stay fully usable.
-        clearCurrentGenerateJobId();
-        const message = apiErrorMessage(err.code, err.message);
-        patchWorkbench({
-          errorText: message,
-          phase: "budget-paused",
-          startedAt: null,
-          inFlight: null,
-          globalError: { message },
         });
         return;
       }

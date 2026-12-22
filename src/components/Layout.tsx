@@ -3,7 +3,7 @@ import { Link, NavLink } from "react-router-dom";
 import { getSession } from "../lib/api";
 import { AccountMenu, navUserLabel } from "./AccountMenu";
 import { useSpaAnchorNavigation } from "../lib/spa-navigate";
-import { GEM_GRANT_EVENT, GEMS_SHORT_EVENT } from "../lib/site-events";
+import { track, GEM_GRANT_EVENT, GEMS_SHORT_EVENT } from "../lib/site-events";
 import AnalyticsTags from "./AnalyticsTags";
 import ErrorBanner from "./ErrorBanner";
 import { EmeraldIcon } from "./EmeraldIcon";
@@ -111,6 +111,7 @@ export function GemToast() {
     };
     const onShort = (event: Event) => {
       const detail = (event as CustomEvent).detail as { balance?: unknown; cost?: unknown } | undefined;
+      track("paywall_shown", { reason: "gems_short" });
       setShortInfo({
         balance: typeof detail?.balance === "number" ? detail.balance : 0,
         cost: typeof detail?.cost === "number" ? detail.cost : 1,

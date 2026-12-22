@@ -35,7 +35,7 @@ export {
   MSG_OUTPUT_FAILED,
 };
 export type { OutputModerationResult } from "./output-moderation";
-export type { SoftNotice };
+
 
 export const MSG_COPYRIGHT_SOFT_NOTICE =
   "This description may reference third-party copyrighted characters. Generation continues — please use the result for personal, non-commercial use only.";

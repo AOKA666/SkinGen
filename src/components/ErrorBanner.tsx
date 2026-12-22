@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+import { track } from "../lib/site-events";
 import { Link } from "react-router-dom";
 import {
   clearGlobalError,
@@ -44,6 +46,12 @@ export default function ErrorBanner() {
     paymentPrompt ||
     Boolean(globalError && isRemainingEmpty(remaining) && isQuotaExhaustedMessage(globalError.message));
 
+  const wasVisible = useRef(false);
+  useEffect(() => {
+    if (quotaModal && !wasVisible.current) track("paywall_shown", { reason: "quota" });
+    wasVisible.current = quotaModal;
+  }, [quotaModal]);
+
   // Centered payment reminder for exhausted quota: never an error/warning
   // strip, never a sign-in-for-free-quota option. 去购买 goes to the
   // existing pricing/checkout page.
@@ -61,6 +69,7 @@ export default function ErrorBanner() {
               className="btn btn-primary"
               to="/pricing"
               onClick={() => {
+                track("cta_click", { source: "quota" });
                 closePaymentPrompt();
                 clearGlobalError();
               }}

@@ -1,3 +1,4 @@
+import { track } from "../lib/site-events";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { InnerChrome } from "../components/Layout";
@@ -62,6 +63,7 @@ export default function EditorPage() {
       a.download = format === "mcpack" ? "skingen-skin.mcpack" : "skingen-skin.png";
       document.body.appendChild(a);
       a.click();
+      track("download", { format });
       a.remove();
       clearGlobalError();
     } catch (err) {

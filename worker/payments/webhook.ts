@@ -1,3 +1,4 @@
+import { recordWorkerEvent } from "../analytics-events";
 /**
  * Waffo HTTP webhook verification + order.completed → Emerald credit (idempotent).
  * Signature: X-Waffo-Signature = t=<ms>,v1=<base64 RSA-SHA256 of `${t}.${rawBody}`>
@@ -208,6 +209,14 @@ export async function handleWaffoWebhook(
     if (!after || String(after.status) !== "paid") {
       // Not credited and not a confirmed duplicate → ask Waffo to retry.
       return { status: 500, body: "credit_failed" };
+    }
+    // Only the verified production delivery that won the ledger claim counts.
+    if (claimed && webhookEnvironment(env) === "prod") {
+      await recordWorkerEvent(env, {
+        name: "purchase",
+        path: "/api/payments/waffo-webhook",
+        props: { plan: sku, amount_cents: pack.amountCents, currency: "USD" },
+      }).catch(() => console.warn("purchase analytics write failed"));
     }
     return claimed
       ? { status: 200, body: "ok", credited: true }

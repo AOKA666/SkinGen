@@ -90,6 +90,7 @@ const {
 const { paymentMerchantId, paymentPrivateKey } = await import("../worker/payments/config.ts");
 
 function applyMigration(db: DatabaseSync) {
+  db.exec(readFileSync(new URL("../migrations/0009_shipsite_events.sql", import.meta.url), "utf8"));
   // Minimal users table for FK
   db.exec(`CREATE TABLE IF NOT EXISTS users (user_id TEXT PRIMARY KEY, email TEXT);`);
   db.exec(readFileSync(new URL("../migrations/0007_emerald_waffo_orders.sql", import.meta.url), "utf8"));
@@ -201,6 +202,9 @@ test("production checkout gate: PAYMENT_* secrets + WAFFO_ENV=prod + PAYMENTS_CL
 
   // Legacy WAFFO_MERCHANT_ID / WAFFO_PRIVATE_KEY bindings still satisfy the gate.
   const legacy = {
+    WAFFO_STORE_ID: prod.WAFFO_STORE_ID,
+    WAFFO_PRODUCT_ID_EMERALD_20: prod.WAFFO_PRODUCT_ID_EMERALD_20,
+    WAFFO_PRODUCT_ID_EMERALD_100: prod.WAFFO_PRODUCT_ID_EMERALD_100,
     SITE_URL: "https://skingenerator.site",
     PAYMENTS_CLOSED: "false",
     WAFFO_ENV: "prod",
@@ -661,6 +665,7 @@ test("production webhook: verified prod receipt credits once, duplicate is idemp
   assert.equal(second.duplicate, true);
   const bal2 = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = 'user_prod_1'`).get() as { balance: number };
   assert.equal(bal2.balance, 100);
+  assert.equal(count(db, "SELECT COUNT(*) AS n FROM shipsite_events WHERE name='purchase'"), 1);
   assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_ledger WHERE user_id = 'user_prod_1'`), 1);
   assert.equal(count(db, `SELECT COUNT(*) AS n FROM waffo_webhook_events`), 1);
 
@@ -694,4 +699,22 @@ test("production webhook: prod-key-signed test-mode receipt is 403; test-key-sig
   assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_ledger`), 0);
   assert.equal(count(db, `SELECT COUNT(*) AS n FROM waffo_webhook_events`), 0);
   assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_wallets WHERE balance > 0`), 0);
+});
+
+test("guest quota ignores legacy cost flags, preserves usage across days and resets monthly", async () => {
+  const { checkGuestGenerateQuota } = await import("../worker/guest-quota");
+  const db = new DatabaseSync(":memory:");
+  db.exec(readFileSync(new URL("../migrations/0013_guest_quota.sql", import.meta.url), "utf8"));
+  const env = { DB: mockDb(db) } as Env;
+  const now = new Date().toISOString();
+  await checkGuestGenerateQuota(env, "guest", now);
+  db.exec("UPDATE guest_quota SET day='2000-01-01', ai_paused=1, ai_cost_cents=9999, gen_success_used=2");
+  const result = await checkGuestGenerateQuota(env, "guest", now);
+  assert.equal(result.allowed, true);
+  assert.equal(result.used, 2);
+  db.exec("UPDATE guest_quota SET gen_success_used=3");
+  assert.equal((await checkGuestGenerateQuota(env, "guest", now)).allowed, false);
+  db.exec("UPDATE guest_quota SET month_start='2000-01-01'");
+  assert.equal((await checkGuestGenerateQuota(env, "guest", now)).used, 0);
+  db.close();
 });

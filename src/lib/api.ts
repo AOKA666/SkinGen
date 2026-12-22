@@ -39,8 +39,6 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
   quota_exhausted: "You have used all available generations for this period.",
   guest_quota_exceeded:
     "You have used this month’s free guest generations. Sign in with Google to get 1 free Emerald, or buy Emeralds on the pricing page to continue.",
-  guest_paused:
-    "Guest AI generation is paused for today because the daily budget was reached. Editing, previewing, and downloading still work — sign in or top up gems to keep generating.",
   guest_ip_quota_exceeded:
     "This network has used its free generations for this month. Sign in to get 1 free Emerald gem, or buy gems on the pricing page to keep generating.",
   rate_limited: "Too many requests were made. Please wait a moment and try again.",
@@ -61,10 +59,6 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
   content_blocked: "This request cannot be processed. Please revise the description or image and try again.",
   content_review: "This request cannot be processed. Please revise the description or image and try again.",
   auth_required: "Please sign in to continue.",
-  ai_budget_paused:
-    "Guest AI generation is paused for today because the daily budget was reached. Editing, previewing, and downloading still work — sign in or top up gems to keep generating.",
-  guest_generation_paused:
-    "Guest AI generation is paused for today because the daily budget was reached. Editing, previewing, and downloading still work — sign in or top up gems to keep generating.",
   ip_quota_exceeded:
     "This network has used its free generations for this month. Sign in to get 1 free Emerald gem, or buy gems on the pricing page to keep generating.",
   payments_not_configured: "Checkout is currently unavailable.",
@@ -222,6 +216,12 @@ export async function generateSkin(opts: {
   } catch (err) {
     // task_error carries only the site's own short code, never the error text.
     track("task_error", { reason: err instanceof ApiError ? reasonCode(err.code) : "timeout" });
+    if (err instanceof ApiError) {
+      const code = err.code;
+      if (isQuotaExhaustedError(err) || ["guest_quota_exceeded", "guest_ip_quota_exceeded"].includes(code)) {
+        track("quota_reached", { reason: reasonCode(code) });
+      }
+    }
     if (isInsufficientGemsError(err)) {
       // Out of gems: broadcast the global "not enough gems" recharge overlay.
       const info = insufficientGemsInfo(err);

@@ -1,3 +1,4 @@
+import { recordWorkerEvent } from "./analytics-events";
 import { type AuthGrantResponse, type SubjectType } from "../contracts/types";
 import {
   apiError,
@@ -384,6 +385,7 @@ export async function googleAuthCallback(request: Request, env: Env, url: URL): 
     return withCookies(json(body), sessionCookie(env, token));
   }
 
+  await recordWorkerEvent(env, { name: "login_success", path: "/api/auth/google/callback" }).catch(() => undefined);
   const dest = safeReturnTo(row.return_to);
   const res = new Response(null, { status: 303, headers: { location: dest } });
   return withCookies(res, sessionCookie(env, token));
