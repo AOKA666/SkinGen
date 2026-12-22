@@ -1,6 +1,6 @@
 import { CONCURRENT_LIMIT_MESSAGE, type Entitlement, type Job, type SessionResponse, type SubjectType } from "../contracts/types";
 import { STUB_LABEL } from "../contracts/types";
-import { emailMatchesPreviewUnlimitedAllowlist, sessionGenRemaining } from "./preview-unlimited";
+import { unlimitedGenerationEmails, emailMatchesPreviewUnlimitedAllowlist, sessionGenRemaining } from "./preview-unlimited";
 import { backendMode, cookieName, flag, num, type Env } from "./types";
 import { previewTestCheckoutOpen, waffoEnvMode } from "./payments";
 
@@ -64,7 +64,7 @@ export interface SubjectCtx {
 }
 
 export function isUnlimitedGenSubject(env: Env, subject: SubjectCtx): boolean {
-  return subject.subjectType === "user" && emailMatchesPreviewUnlimitedAllowlist(env.PREVIEW_UNLIMITED_GEN_EMAILS, subject.email);
+  return subject.subjectType === "user" && emailMatchesPreviewUnlimitedAllowlist(unlimitedGenerationEmails(env), subject.email);
 }
 
 export function readGuest(env: Env, request: Request): SubjectCtx {
@@ -128,7 +128,12 @@ export async function ensureSubject(env: Env, ctx: SubjectCtx, ip: string, nowIs
 export async function loadEntitlementForSubject(env: Env, subject: SubjectCtx): Promise<Entitlement> {
   const entitlement = await loadEntitlement(env, subject.subjectId, { unlimitedGen: isUnlimitedGenSubject(env, subject) });
   if (subject.subjectType === "user") {
-    const gems = await loadGemState(env, subject.subjectId);
+    const [gems, paid] = await Promise.all([
+      loadGemState(env, subject.subjectId),
+      env.DB.prepare("SELECT 1 FROM emerald_orders WHERE user_id = ? AND status = 'paid' LIMIT 1")
+        .bind(subject.subjectId).first(),
+    ]);
+    if (paid) entitlement.gen_jobs_per_hour_limit = num(env, "PAID_GEN_JOBS_PER_HOUR_LIMIT", 60);
     entitlement.gem_balance = gems ? gems.balance : null;
     entitlement.gem_grant_claimed = Boolean(gems?.grantClaimed);
   }
@@ -213,7 +218,7 @@ export async function loadEntitlement(
       watermark_on_skin_file: number;
     }>();
 
-  const limit = row?.gen_success_limit ?? num(env, "FREE_GEN_SUCCESS_LIMIT", 1);
+  const limit = num(env, "FREE_GEN_SUCCESS_LIMIT", 1);
   const used = row?.gen_success_used ?? 0;
   const today = new Date().toISOString().slice(0, 10);
   const exportUsed = row && row.export_day === today ? row.export_jobs_today_used : 0;

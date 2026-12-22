@@ -38,9 +38,9 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
   quota_exceeded: "You have used all available generations for this period.",
   quota_exhausted: "You have used all available generations for this period.",
   guest_quota_exceeded:
-    "You have used this month’s free guest generations. Sign in with Google to get 1 free Emerald, or buy Emeralds on the pricing page to continue.",
+    "You have used this month’s free guest generation. Your first Google sign-in includes 1 free Emerald. You can also buy more Emeralds.",
   guest_ip_quota_exceeded:
-    "This network has used its free generations for this month. Sign in to get 1 free Emerald gem, or buy gems on the pricing page to keep generating.",
+    "This network has used its free generation for this month. Your first Google sign-in includes 1 free Emerald. You can also buy more Emeralds.",
   rate_limited: "Too many requests were made. Please wait a moment and try again.",
   invalid_input: "Some of the submitted information is invalid. Please check it and try again.",
   payload_too_large: "The uploaded file is too large. Choose a smaller file and try again.",
@@ -60,7 +60,7 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
   content_review: "This request cannot be processed. Please revise the description or image and try again.",
   auth_required: "Please sign in to continue.",
   ip_quota_exceeded:
-    "This network has used its free generations for this month. Sign in to get 1 free Emerald gem, or buy gems on the pricing page to keep generating.",
+    "This network has used its free generation for this month. Your first Google sign-in includes 1 free Emerald. You can also buy more Emeralds.",
   payments_not_configured: "Checkout is currently unavailable.",
   checkout_unavailable: "Checkout could not be started. Please try again in a moment.",
 };
@@ -98,35 +98,13 @@ export async function parse<T>(res: Response): Promise<T> {
   return data as T;
 }
 
-// One-time per browser: the sign-in Emerald grant toast is announced only on
-// the first session load that still shows an unclaimed welcome grant.
-const GEM_GRANT_ANNOUNCED_KEY = "skingen.gem_grant_announced";
-
 export async function getSession(): Promise<SessionResponse> {
   const session = await parse<SessionResponse>(await fetch("/api/session", { credentials: "same-origin" }));
-  if (session.subject.subject_type === "user") {
-    const balance = getGemBalance(session);
-    const grantClaimed = session.entitlement?.gem_grant_claimed;
-    if (
-      typeof balance === "number" &&
-      balance >= SIGN_IN_GEM_GRANT_AMOUNT &&
-      grantClaimed !== true
-    ) {
-      let announced = false;
-      try {
-        announced = sessionStorage.getItem(GEM_GRANT_ANNOUNCED_KEY) === "1";
-      } catch {
-        /* storage blocked: still announce once per page */
-      }
-      if (!announced) {
-        notifyGemGranted(SIGN_IN_GEM_GRANT_AMOUNT);
-        try {
-          sessionStorage.setItem(GEM_GRANT_ANNOUNCED_KEY, "1");
-        } catch {
-          /* ignore */
-        }
-      }
-    }
+  const url = new URL(window.location.href);
+  if (session.subject.subject_type === "user" && url.searchParams.get("welcomeGem") === "1") {
+    url.searchParams.delete("welcomeGem");
+    history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+    if (session.entitlement.gem_grant_claimed) notifyGemGranted(SIGN_IN_GEM_GRANT_AMOUNT);
   }
   return session;
 }

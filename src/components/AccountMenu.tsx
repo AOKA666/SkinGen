@@ -61,7 +61,7 @@ export function AccountMenu({
   // Load the gem wallet lazily the first time the menu opens, so the balance
   // is real without adding a request to every page view.
   useEffect(() => {
-    if (!visible || gems !== undefined) return;
+    if (!visible) return;
     let cancelled = false;
     getSession()
       .then((session) => {
@@ -73,7 +73,7 @@ export function AccountMenu({
     return () => {
       cancelled = true;
     };
-  }, [visible, gems]);
+  }, [visible]);
 
   async function onSignOut() {
     if (busy) return;

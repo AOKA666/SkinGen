@@ -87,7 +87,7 @@ export async function createEmeraldCheckoutSession(
     storeId,
     currency: "USD",
     language: "en",
-    successUrl: args.successUrl,
+    successUrl: args.successUrl + (args.successUrl.includes("?") ? "&" : "?") + "order=" + encodeURIComponent(orderId),
     expiresInSeconds: 3600,
     orderMerchantExternalId: orderId,
     metadata: { sku_code: pack.sku, skingen_order_id: orderId },

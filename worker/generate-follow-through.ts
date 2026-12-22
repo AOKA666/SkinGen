@@ -87,7 +87,7 @@ export async function runLiveGenerateFollowThrough(
         const failedAt = out.checkedAt || new Date().toISOString();
         const message = out.verdict === "block" ? MSG_OUTPUT_BLOCKED : MSG_OUTPUT_FAILED;
         await env.DB.prepare(
-          `UPDATE jobs SET job_status = 'failed', error_code = ?, error_message = ?, entitlement_charged = 0, updated_at = ? WHERE job_id = ?`,
+          `UPDATE jobs SET job_status = 'failed', error_code = ?, error_message = ?, entitlement_charged = 0, updated_at = ? WHERE job_id = ? AND job_status = 'running'`,
         )
           .bind(out.verdict === "block" ? "content_blocked" : "content_review", message, failedAt, jobId)
           .run();
@@ -134,7 +134,7 @@ export async function runLiveGenerateFollowThrough(
       const failedAt = new Date().toISOString();
       const message = userFacingGenerateError(err);
       await env.DB.prepare(
-        `UPDATE jobs SET job_status = 'failed', error_code = 'job_failed', error_message = ?, updated_at = ? WHERE job_id = ?`,
+        `UPDATE jobs SET job_status = 'failed', error_code = 'job_failed', error_message = ?, updated_at = ? WHERE job_id = ? AND job_status = 'running'`,
       )
         .bind(message, failedAt, jobId)
         .run();

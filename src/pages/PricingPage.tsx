@@ -80,8 +80,10 @@ export default function PricingPage() {
         ]);
         if (cancelled) return;
         clearGlobalError();
-        applySession(sessionResponse);
-        setWalletBalance(getGemBalance(sessionResponse));
+        if (!checkoutSuccess) {
+          applySession(sessionResponse);
+          setWalletBalance(getGemBalance(sessionResponse));
+        }
 
         const serverPacks = catalogResponse.packs?.filter((pack) => isPackSku(pack.sku));
         if (serverPacks?.length) setPacks(serverPacks);
@@ -108,29 +110,49 @@ export default function PricingPage() {
     };
   }, []);
 
-  // When returning from Waffo checkout (?checkout=success), re-poll session
-  // briefly so newly credited Emeralds from the webhook appear right away.
+  const orderId = params.get("order");
+  const [round, setRound] = useState(0);
+  const [receipt, setReceipt] = useState({ status: "checking", credited: 0 });
   useEffect(() => {
     if (!checkoutSuccess) return;
-    let cancelled = false;
-    const timers = [2000, 5000].map((delay) =>
-      window.setTimeout(() => {
-        getSession()
-          .then((s) => {
-            if (cancelled) return;
-            applySession(s);
-            setWalletBalance(getGemBalance(s));
-          })
-          .catch(() => {
-            /* ignore best-effort balance refresh */
-          });
-      }, delay),
-    );
-    return () => {
-      cancelled = true;
-      timers.forEach((id) => window.clearTimeout(id));
+    const controller = new AbortController();
+    let timer = 0;
+    let attempts = 0;
+    const show = (status: string, credited = 0) => {
+      if (!controller.signal.aborted) setReceipt({ status, credited });
     };
-  }, [checkoutSuccess]);
+    async function check() {
+      if (!orderId) return show("unknown");
+      try {
+        const response = await fetch("/api/payments/order?id=" + encodeURIComponent(orderId), {
+          cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
+        });
+        if (response.status === 401) return show("login");
+        if (response.status === 404) return show("unknown");
+        if (!response.ok) throw new Error("Order unavailable");
+        const result = await response.json() as { status: string; credited: number };
+        if (controller.signal.aborted) return;
+        if (result.status === "paid") {
+          show("paid", result.credited);
+          setWalletBalance(null);
+          const updated = await getSession().catch(() => null);
+          if (updated && !controller.signal.aborted) {
+            applySession(updated);
+            setWalletBalance(getGemBalance(updated));
+          }
+          return;
+        }
+        if (result.status === "failed" || result.status === "refunded") return show(result.status);
+      } catch {
+        if (controller.signal.aborted) return;
+      }
+      if (++attempts >= 14) return show("pending");
+      timer = window.setTimeout(check, attempts < 4 ? 2000 : 5000);
+    }
+    show("checking");
+    void check();
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [checkoutSuccess, orderId, round]);
 
   useEffect(() => {
     const root = document.querySelector(".pricing-grid");
@@ -203,7 +225,10 @@ export default function PricingPage() {
       };
       button.onclick = () => void startCheckout(pack);
 
-      if (busy === pack.sku) {
+      if (checkoutSuccess && ["checking", "pending"].includes(receipt.status)) {
+        button.disabled = true;
+        button.textContent = "Awaiting confirmation";
+      } else if (busy === pack.sku) {
         button.disabled = true;
         button.setAttribute("aria-disabled", "true");
         button.textContent = "Starting checkout…";
@@ -226,7 +251,7 @@ export default function PricingPage() {
             ? "<strong>Checkout is open.</strong> Packs are one-time purchases with no subscription or auto-renewal."
             : "<strong>Packs are one-time purchases</strong> with no subscription or auto-renewal.";
     }
-  }, [status, busy, packs]);
+  }, [status, busy, packs, checkoutSuccess, receipt.status]);
 
   // Checkout failures render above the static pricing content; bring the
   // message into view immediately so the visitor actually sees it.
@@ -237,20 +262,30 @@ export default function PricingPage() {
   return (
     <>
       {checkoutSuccess ? (
-        <div className="callout callout-ok" role="status" style={{ margin: "1.25rem auto 1.5rem", maxWidth: "40rem" }}>
-          <p className="title" style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <EmeraldIcon size={20} />
-            <span>Payment received</span>
+        <div className={receipt.status === "paid" ? "callout callout-ok" : "callout callout-warn"} role="status" style={{ margin: "1.25rem auto 1.5rem", maxWidth: "40rem" }}>
+          <p className="title">
+            <EmeraldIcon size={20} /> {receipt.status === "paid" ? "Payment confirmed" :
+              receipt.status === "failed" ? "Checkout failed" :
+              receipt.status === "refunded" ? "Payment refunded" :
+              receipt.status === "login" ? "Sign in to check your purchase" :
+              receipt.status === "unknown" ? "Order unavailable" :
+              receipt.status === "pending" ? "Payment not yet confirmed" : "Checking payment..."}
           </p>
           <p>
-            Thank you for your purchase! Your Emerald pack is credited automatically once payment confirmation finishes.
-            {typeof walletBalance === "number" ? (
-              <>
-                {" "}Current balance: <strong>{walletBalance} Emerald{walletBalance === 1 ? "" : "s"}</strong>.
+            {receipt.status === "paid" ? (
+              <>{receipt.credited} Emeralds added to your wallet.
+                {walletBalance !== null && <> Current balance: <strong>{walletBalance}</strong>.</>}
               </>
-            ) : null}
+            ) : receipt.status === "login" ? "Use the Google account you used at checkout."
+              : receipt.status === "unknown" ? "We could not find this order for your account. Contact support if you were charged."
+              : receipt.status === "failed" || receipt.status === "refunded" ? "Contact support if you have questions about this order."
+              : "Please do not pay again. Your Emeralds will appear automatically once payment is confirmed."}
           </p>
           <div className="btn-row">
+            {receipt.status === "paid" && walletBalance === null && <button className="btn" onClick={() => setRound(n => n + 1)}>Refresh balance</button>}
+            {receipt.status === "login" && <Link className="btn" to={"/login?next=" + encodeURIComponent("/pricing?" + params.toString())}>Sign in</Link>}
+            {["pending", "unknown"].includes(receipt.status) && <button className="btn" onClick={() => setRound(n => n + 1)}>Check again</button>}
+            {!["checking", "paid"].includes(receipt.status) && <Link className="btn" to="/contact">Contact support</Link>}
             <Link className="btn btn-primary" to="/">
               Back to the generator
             </Link>

@@ -9,23 +9,6 @@ import {
   useWorkbench,
 } from "../lib/workbench-store";
 
-/**
- * Global error banner, mounted once by InnerChrome on every page.
- *
- * Quota exhaustion is no longer an error at all: when the free generations
- * are used up, a centered payment reminder modal opens instead of any error
- * or warning strip. It carries exactly one copy line (free quota used up,
- * paid use required) and two actions: 去购买 (to the existing /pricing
- * checkout page) and dismiss. There is no sign-in-for-free-quota path any
- * more — quota can only be obtained by purchasing.
- *
- * All other failure paths keep the sticky red banner: large text + one-click
- * Retry (+ Sign in for real identity/401 failures only).
- *
- * The backend copyright soft_notice renders through the same prominent fixed
- * banner (never grey small text). It stays non-blocking: dismissing it does
- * not touch the running generation, and Retry simply dismisses the notice.
- */
 function isQuotaExhaustedMessage(message: string): boolean {
   return /used all|out of|free generation|no emeralds left|network has used|used this month|buy (gems|emeralds)|free guest/i.test(
     message,
@@ -52,29 +35,27 @@ export default function ErrorBanner() {
     wasVisible.current = quotaModal;
   }, [quotaModal]);
 
-  // Centered payment reminder for exhausted quota: never an error/warning
-  // strip, never a sign-in-for-free-quota option. 去购买 goes to the
-  // existing pricing/checkout page.
   if (quotaModal) {
+    const guest = remaining?.kind !== "gems";
     return (
-      <div className="gem-short-overlay" role="alertdialog" aria-modal="true" aria-label="Free generations used up">
+      <div className="gem-short-overlay" role="alertdialog" aria-modal="true" aria-label="Generation limit reached">
         <div className="gem-short-modal">
-          <p className="gem-short-title">免费次数已用完，想继续使用请付费</p>
+          <p className="gem-short-title">{guest ? "This month's free generation is used up" : "You're out of Emeralds"}</p>
           <p>
-            Your free generations are used up. Purchase Emerald gems on the pricing page to keep generating — packs
-            are one-time purchases with no subscription.
+            {guest ? "Get 1 free Emerald on your first Google sign-in. Each successful generation costs 1 Emerald."
+              : "Buy an Emerald pack to keep generating skins. One-time purchase, no subscription."}
           </p>
           <div className="btn-row">
             <Link
               className="btn btn-primary"
-              to="/pricing"
+              to={guest ? "/login?reason=quota" : "/pricing"}
               onClick={() => {
                 track("cta_click", { source: "quota" });
                 closePaymentPrompt();
                 clearGlobalError();
               }}
             >
-              去购买
+              {guest ? "Sign in with Google" : "Buy Emeralds"}
             </Link>
             <button
               type="button"

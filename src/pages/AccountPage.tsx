@@ -69,7 +69,7 @@ export default function AccountPage() {
             <EmeraldIcon size={18} />
             <span>
               Emerald gems: <strong>{gems === null ? "—" : gems}</strong>
-              {grantClaimed ? " — the one-time sign-in bonus gem is in your wallet." : ""}
+              {grantClaimed ? " — your one-time sign-in bonus has been credited." : ""}
             </span>
           </p>
           <p>

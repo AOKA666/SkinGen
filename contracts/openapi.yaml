@@ -15,7 +15,7 @@ info:
     balance is too low.
 
     Pending items are marked [待确认] and must not be treated as frozen commercial terms:
-    - Free successful-generation limit (configurable; default 3 per calendar month)
+    - Free successful-generation limit (configurable; default 1 per calendar month)
     - Remix consumes a successful generation (conservative default: true)
     - Upload size cap (default 8 MB)
     - Retention TTLs (uploads 24h, jobs 7d, exports 1h — shortest-time defaults consistent with the Privacy draft)
@@ -84,7 +84,7 @@ paths:
         Returns quota_exceeded rather than 401 when the guest is over quota.
         Guest (signed-out) free generation is additionally counted per guest
         cookie subject: each guest succeeds at most FREE_GEN_SUCCESS_LIMIT
-        (default 3) times per calendar month; the next success attempt returns
+        (default 1) times per calendar month; the next success attempt returns
         429 guest_quota_exceeded with error.details.login_url and pricing_url
         so the UI can show the Google sign-in and gem top-up entries. A second
         salted IP-hash layer (guest_ip_quota; only sha256 of salt + IP is

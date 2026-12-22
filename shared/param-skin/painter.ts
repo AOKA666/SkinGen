@@ -120,10 +120,13 @@ const HAIR: Record<string, { f: number[]; b: number[]; s: number[] }> = {
 function eyes(p: Painter, S: SkinSpec) {
   const ec = S.eyes.color;
   const st = S.eyes.style;
-  const W = "#f4f6fb";
+  const W = S.photo ? mix("#f4f6fb", S.skin, 0.24) : "#f4f6fb";
   const K = "#1c1b26";
   const brow = S.hair.style === "none" ? mix(S.skin, "#2a1c14", 0.55) : mul(S.hair.color, 0.75);
-  [1, 2, 5, 6].forEach((x) => p.px("head", "front", x, 3, brow, 0));
+  // A gap between a dark brow and the fringe reads as a hole in the hair.
+  if (!(S.photo?.fringe && S.hair.style === "short" && S.hat.style === "none")) {
+    [1, 2, 5, 6].forEach((x) => p.px("head", "front", x, 3, brow, 0));
+  }
   if (st === "normal") {
     ([[1, W], [2, ec], [5, ec], [6, W]] as const).forEach(([x, c]) => p.px("head", "front", x, 4, c, 0));
   } else if (st === "anime") {
@@ -144,7 +147,7 @@ function mouth(p: Painter, S: SkinSpec) {
     string
   >)[S.mouth];
   if (m) {
-    [3, 4].forEach((x) => p.px("head", "front", x, 6, m, 0));
+    [3, 4].forEach((x) => p.px("head", "front", x, 6, S.photo && S.mouth !== "open" ? mix(S.skin, m, 0.42) : m, 0));
     if (S.mouth === "open") [3, 4].forEach((x) => p.px("head", "front", x, 7, mix("#5a1d22", S.skin, 0.25), 0));
   }
   if (S.blush) [1, 6].forEach((x) => p.px("head", "front", x, 6, mix(S.skin, "#ff7a8a", 0.5), 0));
@@ -159,12 +162,16 @@ function hair(p: Painter, S: SkinSpec) {
   p.fill("head", "top", dark, 1.5);
   p.fill("headO", "top", c, 1.5);
   p.rect("headO", "top", 1, 3, 6, 1, light, 1);
-  const prof: Record<string, number[]> = { front: H.f, back: H.b, right: H.s, left: H.s.slice().reverse() };
+  const tousled = S.photo?.fringe && S.hair.style === "short" && S.hat.style === "none";
+  const prof: Record<string, number[]> = { front: tousled ? [4, 3, 3, 4, 3, 3, 3, 4] : H.f, back: H.b, right: H.s, left: H.s.slice().reverse() };
   SIDES.forEach((f) =>
     prof[f].forEach((d, x) => {
       for (let y = 0; y < d && y < 8; y++) {
         p.px("head", f, x, y, dark, 1.5);
-        p.px("headO", f, x, y, y === 0 && f === "front" ? light : c, 1.5);
+        const strand = (x + y * 2) % 5;
+        const shade = tousled ? (strand === 0 ? mix(c, light, 0.45) : strand === 2 ? dark : c)
+          : y === 0 && f === "front" ? light : c;
+        p.px("headO", f, x, y, shade, 1.5);
       }
     }),
   );
@@ -519,7 +526,7 @@ function top(p: Painter, S: SkinSpec) {
   const e = T.extra;
   torso(p, 9, m);
   if (T.style === "tshirt") {
-    sleeve(p, 4, m, mul(m, 0.82));
+    sleeve(p, S.photo?.sleeves === "long" ? 10 : S.photo?.sleeves === "elbow" ? 6 : 4, m, mul(m, 0.82));
     (["front", "back"] as const).forEach((f) => p.rect("body", f, 2, 0, 4, 1, a, 0));
     if (T.detail === "stripes") SIDES.forEach((f) => [3, 5].forEach((y) => p.rect("body", f, 0, y, 8, 1, a, 0)));
     if (T.emblem && T.emblem !== "none") paintEmblemOnBody(p, T.emblem, e, a);
@@ -641,7 +648,8 @@ function top(p: Painter, S: SkinSpec) {
     (["right", "left"] as const).forEach((f) => p.rect("body", f, 0, 0, 4, 2, a, 0));
   } else if (T.style === "jacket") {
     // Robe / long coat / open jacket: base torso + bodyO volume (collar, open front, hem, back panel).
-    sleeve(p, 9, m, a);
+    const length = S.photo?.sleeves === "short" ? 4 : S.photo?.sleeves === "elbow" ? 6 : 10;
+    sleeve(p, S.photo ? length : 9, m, S.photo ? mul(m, 0.85) : a);
     p.rect("body", "front", 3, 0, 2, 9, a, 1);
     p.rect("body", "front", 1, 0, 2, 1, mul(m, 0.8), 0);
     p.rect("body", "front", 5, 0, 2, 1, mul(m, 0.8), 0);
@@ -1080,14 +1088,152 @@ function paintPixelArt(p: Painter, S: SkinSpec) {
   }
 }
 
+// Three columns per digit leave both edge columns free for straps.
+const NUMERALS = [
+  ["111","101","101","111"], ["010","110","010","010"],
+  ["110","001","010","111"], ["111","011","001","111"],
+  ["101","101","111","001"], ["111","100","011","110"],
+  ["100","111","101","111"], ["111","001","010","010"],
+  ["111","111","101","111"], ["111","101","111","001"],
+];
+
+function paintCheckedShirt(p: Painter, S: SkinSpec) {
+  const { color, extra, accent } = S.top;
+  const cross = mix(extra, "#ffffff", 0.14);
+  const thread = mix(color, extra, 0.62);
+  const closed = color === accent;
+  for (const part of ["body", "rArm", "lArm"]) {
+    const torso = part === "body";
+    const sleeveHeight = S.photo?.sleeves === "short" ? 4 : S.photo?.sleeves === "elbow" ? 6 : 10;
+    const height = torso ? (S.photo?.waist === "belt" ? 9 : 12) : sleeveHeight;
+    p.fill(part, "top", color, 0.5);
+    for (const face of SIDES) {
+      const width = p.dims(part, face)[0];
+      if (torso) p.clear("bodyO", face);
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const vertical = width === 8 ? x === 1 || x === 6 : x === 1;
+          const horizontal = y % 4 === 2;
+          let dye = horizontal ? (vertical ? cross : extra) : vertical ? thread : color;
+          if (torso && face === "front" && !closed && (x === 3 || x === 4)) dye = accent;
+          p.px(part, face, x, y, dye, 0.5);
+        }
+      }
+      if (!torso) p.rect(part, face, 0, height - 1, width, 1, mul(color, 0.76), 0);
+    }
+    if (torso && height === 12) p.fill(part, "bottom", mul(color, 0.8), 0);
+  }
+  for (const x of [2, 5]) {
+    p.rect("bodyO", "front", x, 0, 1, 2, mul(color, 0.78), 0);
+    p.px("bodyO", "front", x, 1, thread, 0);
+  }
+  if (!closed) p.rect("body", "front", 2, 0, 4, 1, accent, 0);
+}
+
+function paintPhotoDetails(p: Painter, S: SkinSpec, d: NonNullable<SkinSpec["photo"]>) {
+  const shirt = S.top.color;
+  const white = "#f7f7fa";
+  if (S.bottom.style !== "skirt" && !["armor", "bodysuit"].includes(S.top.style)) {
+    if (d.waist !== "belt") {
+      for (const f of SIDES) p.rect("body", f, 0, 9, p.dims("body", f)[0], 1, S.bottom.color, 1);
+    }
+    if (d.waist === "loose" && S.top.style === "tshirt") {
+      for (const f of SIDES) {
+        const w = p.dims("body", f)[0];
+        p.rect("body", f, 0, 9, w, 3, shirt, 1);
+        p.rect("bodyO", f, 0, 11, w, 1, mul(shirt, 0.88), 0.5);
+        p.px("bodyO", f, 0, 10, mul(shirt, 0.83), 0);
+        p.px("bodyO", f, w - 2, 10, mul(shirt, 0.94), 0);
+      }
+      p.fill("body", "bottom", mul(shirt, 0.8), 0);
+    }
+  }
+  if (d.digits && S.top.style === "tshirt") {
+    // A four-digit print cannot fit between straps with legible spacing.
+    // Keep its color and silhouette, with unprinted fabric above and below.
+    if (d.digits.length >= 3) {
+      p.pat("body", "front", [".x.xx.", ".xx.x.", "......", "..ss.."],
+        { x: d.ink, s: mix(shirt, d.ink, 0.55) }, 0, 1, 4);
+    } else {
+      for (let i = 0; i < d.digits.length; i++) {
+        const x = d.digits.length === 1 ? 2 : i * 4 + (d.backpack && i === 0 ? 1 : 0);
+        p.pat("body", "front", NUMERALS[Number(d.digits[i])], { "1": d.ink }, 0, x, 4);
+      }
+    }
+  }
+  if (S.bottom.style === "shorts" && !["armor", "bodysuit"].includes(S.top.style)) {
+    const cloth = S.bottom.color;
+    const seam = mix(cloth, white, 0.16);
+    const shadow = mul(cloth, 0.76);
+    for (const leg of ["rLeg", "lLeg"]) {
+      const outer = leg === "rLeg" ? 0 : 3;
+      const inner = leg === "rLeg" ? 1 : 2;
+      p.px(leg, "front", inner, 0, shadow, 0);
+      p.px(leg, "front", outer, 1, shadow, 0);
+      p.px(leg, "front", inner, 1, seam, 0);
+      p.rect(leg, "back", 1, 1, 2, 2, mul(cloth, 0.88), 0.5);
+      p.rect(leg, "back", 1, 1, 2, 1, seam, 0);
+      p.rect(leg, leg === "rLeg" ? "right" : "left", 1, 0, 1, 5, mul(cloth, 0.86), 0);
+      for (const f of SIDES) p.rect(leg, f, 0, 5, 4, 1, seam, 0.5);
+    }
+  }
+  if (S.top.style === "jacket" && S.top.detail === "plaid") paintCheckedShirt(p, S);
+  if (d.backpack) {
+    const c = d.backpack;
+    const rim = mul(c, 0.68);
+    const edge = mix(c, white, 0.22);
+    const straps = d.strap === "right" ? [0] : d.strap === "left" ? [7] : [0, 7];
+    for (const x of straps) {
+      p.rect("bodyO", "top", x, 0, 1, 4, c, 0.5);
+      p.rect("bodyO", "front", x, 0, 1, 9, c, 0.5);
+      p.px("bodyO", "front", x, 5, edge, 0);
+      p.px("bodyO", "front", x, 6, rim, 0);
+      p.rect("bodyO", "back", 7 - x, 0, 1, 4, c, 0);
+    }
+    p.rect("bodyO", "back", 0, 2, 8, 8, rim, 0.5);
+    p.rect("bodyO", "back", 1, 1, 6, 10, c, 1);
+    p.rect("bodyO", "back", 1, 2, 6, 1, edge, 0);
+    p.rect("bodyO", "back", 1, 6, 6, 4, rim, 0);
+    p.rect("bodyO", "back", 2, 7, 4, 2, c, 0.5);
+    p.px("bodyO", "back", 5, 6, edge, 0);
+  }
+  if (d.necklace && !d.headphones) {
+    p.pat("bodyO", "front", ["..c..c..","..c..c..","...cc..."], { c: d.necklace }, 0);
+  }
+  if (d.headphones) {
+    const c = d.headphones;
+    // Keep the neck visible between the ear cups. Route the band behind it.
+    p.rect("bodyO", "top", 1, 0, 6, 1, mul(c, 0.8), 0);
+    for (const x of [1, 6]) p.rect("bodyO", "top", x, 1, 1, 3, c, 0);
+    if (d.necklace) p.rect("body", "front", 3, 2, 2, 1, d.necklace, 0);
+    p.pat("bodyO", "front", [".d....d.",".hc..ch.",".Dd..dD."],
+      { c, d: mul(c, 0.65), D: mul(c, 0.83), h: mix(c, white, 0.5) }, 0);
+  }
+  if (d.watch) {
+    const k = d.wrist === "left" ? "lArmO" : "rArmO";
+    for (const f of SIDES) p.rect(k, f, 0, 9, p.dims(k, f)[0], 1, d.watch, 0);
+    p.rect(k, d.wrist, 1, 8, 2, 2, "#24323e", 0);
+    p.px(k, d.wrist, 1, 8, mix(d.watch, white, 0.55), 0);
+  }
+  if (S.shoes.style === "sneaker") {
+    for (const leg of ["lLeg", "rLeg"]) {
+      for (const f of SIDES) p.rect(leg, f, 0, 9, 4, 1, mul(S.shoes.color, 0.78), 0);
+      p.rect(leg + "O", "front", 1, 9, 2, 1, mix(S.shoes.color, white, 0.75), 0);
+      p.px(leg + "O", "front", 1, 10, mix(S.shoes.color, white, 0.54), 0);
+    }
+  }
+}
+
 export function paintSkin(p: Painter, S: SkinSpec) {
   paintHead(p, S);
   (SIDES as readonly string[]).concat("top").forEach((f) => p.fill("body", f, S.top.color, 1));
   ["rArm", "lArm", "rLeg", "lLeg"].forEach((k) => FACES.forEach((f) => p.fill(k, f, S.skin, 0.6)));
-  top(p, S);
+  top(p, S.photo?.digits && S.top.style === "tshirt"
+    ? { ...S, top: { ...S.top, detail: "plain", emblem: "none" } } : S);
   bottom(p, S);
   socks(p, S);
   shoes(p, S);
+  if (S.photo) paintPhotoDetails(p, S, S.photo);
   // After clothes so hanging strands read over bodyO back / neck in 3D.
   longHairHang(p, S);
   // Direct pixel-art grids paint over the base template with full 360° wrapping.

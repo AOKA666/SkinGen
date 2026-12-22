@@ -53,16 +53,14 @@ export default function LoginPage() {
         </div>
         <div className="prose">
           <p>
-            Logging in is optional. You can generate, preview, edit, and download a clean PNG without an account. Optional
-            Google sign-in is available. Cloud saving and in-account history are not live features and are not required for
+            Logging in is optional. You can generate, preview, edit, and download a clean PNG without an account. Your first Google sign-in adds 1 free Emerald to your account, once only. Cloud saving and in-account history are not live features and are not required for
             the core path.
           </p>
           {quotaExhausted ? (
             <div className="callout callout-warn" role="alert">
-              <p className="title">You've used your 3 free guest generations this month</p>
+              <p className="title">You've used your free guest generation this month</p>
               <p>
-                Sign in with Google to keep going, or buy an emerald pack — after signing in you return exactly where you
-                left off. Editing, previewing, and downloading your existing skins never require an account.
+                You can buy more Emeralds after signing in. Editing, previewing, and downloading your existing skins never require an account.
               </p>
             </div>
           ) : null}

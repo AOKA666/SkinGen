@@ -179,26 +179,23 @@ export async function resolveSubject(env: Env, request: Request): Promise<Subjec
   return readGuest(env, request);
 }
 
-/**
- * Sign-in gem grant removed: free quota can only be obtained by purchase
- * (payments/checkout + webhook). Kept as a read-only compatibility shim so
- * existing call sites (worker/api.ts, the callback below) keep working; it
- * never credits anything and always reports granted=false. Balances from
- * earlier purchases are returned unchanged.
- */
+/** Credit once per account, including previously unclaimed wallets. */
 export async function grantSignInGemOnce(
   env: Env,
   userId: string,
 ): Promise<{ granted: boolean; balance: number }> {
-  try {
-    const row = await env.DB.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = ?`)
-      .bind(userId)
-      .first<{ balance: number }>();
-    return { granted: false, balance: row?.balance ?? 0 };
-  } catch {
-    // Migration not applied yet: degrade to an empty wallet, never credit.
-    return { granted: false, balance: 0 };
-  }
+  const grant = await env.DB.prepare(
+    `INSERT INTO emerald_wallets (user_id, balance, sign_in_grant_claimed, updated_at)
+     VALUES (?, 1, 1, ?)
+     ON CONFLICT(user_id) DO UPDATE SET balance = emerald_wallets.balance + 1,
+       sign_in_grant_claimed = 1, updated_at = excluded.updated_at
+     WHERE emerald_wallets.sign_in_grant_claimed = 0
+     RETURNING balance`,
+  ).bind(userId, nowIso()).first<{ balance: number }>();
+  if (grant) return { granted: true, balance: grant.balance };
+  const wallet = await env.DB.prepare("SELECT balance FROM emerald_wallets WHERE user_id = ?")
+    .bind(userId).first<{ balance: number }>();
+  return { granted: false, balance: wallet?.balance ?? 0 };
 }
 
 function loginRedirect(url: URL, error: string): Response {
@@ -386,7 +383,9 @@ export async function googleAuthCallback(request: Request, env: Env, url: URL): 
   }
 
   await recordWorkerEvent(env, { name: "login_success", path: "/api/auth/google/callback" }).catch(() => undefined);
-  const dest = safeReturnTo(row.return_to);
+  const target = new URL(safeReturnTo(row.return_to), url.origin);
+  if (gemGrant.granted) target.searchParams.set("welcomeGem", "1");
+  const dest = target.pathname + target.search + target.hash;
   const res = new Response(null, { status: 303, headers: { location: dest } });
   return withCookies(res, sessionCookie(env, token));
 }

@@ -1,3 +1,9 @@
+export function unlimitedGenerationEmails(env: { SITE_URL?: string; PRODUCTION_UNLIMITED_GEN_EMAILS?: string; PREVIEW_UNLIMITED_GEN_EMAILS?: string }): string | undefined {
+  return env.SITE_URL === "https://skingenerator.site"
+    ? env.PRODUCTION_UNLIMITED_GEN_EMAILS
+    : env.PREVIEW_UNLIMITED_GEN_EMAILS;
+}
+
 /**
  * Preview-only successful-generation allowlist.
  * The allowlisted address(es) must come from the Worker secret/env

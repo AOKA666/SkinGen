@@ -64,6 +64,19 @@ export type SkinSpec = {
   bottom: { style: BottomStyle; color: string; accent: string };
   socks: { style: SocksStyle; color: string; stripe: string };
   shoes: { style: ShoesStyle; color: string };
+  photo?: {
+    backpack?: string;
+    sleeves?: "short" | "elbow" | "long" | "none";
+    strap?: "left" | "right" | "both";
+    headphones?: string;
+    necklace?: string;
+    watch?: string;
+    wrist: "left" | "right";
+    waist: "loose" | "belt" | "plain";
+    fringe: boolean;
+    digits: string;
+    ink: string;
+  };
   art?: SkinPixelArt;
 };
 

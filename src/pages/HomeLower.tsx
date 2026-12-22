@@ -366,14 +366,13 @@ export function HomeLower() {
             <details>
               <summary>Do I need an account?</summary>
               <p>
-                No. Guests can upload, generate, preview, edit, and download a skin without signing in. Optional
-                Google sign-in is only needed to buy Emeralds or hold an Emerald balance.
+                No. Guests can upload, generate, preview, edit, and download a skin without signing in. Your first Google sign-in adds 1 free Emerald to your account, once only.
               </p>
             </details>
             <details>
               <summary>How many free generations do I get?</summary>
               <p>
-                Guests get 3 successful generations per calendar month. After that, each successful generation uses
+                Guests get 1 successful generation per calendar month. While signed in, each successful generation uses
                 one Emerald from your balance. Preview, pixel editing, and importing an existing skin never use a
                 generation.
               </p>

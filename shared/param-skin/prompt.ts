@@ -62,6 +62,11 @@ export function buildImagePrompt(notes: string): string {
   return `${IMAGE_PARAM_PROMPT}
 Fields and allowed values:
 slim: true or false (slim arms; often true for feminine looks)
+Always include a top-level photo object. Inspect shoulders, neckline, wrists, shirt print and hem separately. Ignore background objects. Include each accessory color as #rrggbb only when visible; omit absent accessories.
+photo: {backpack?: color of backpack straps, headphones?: color of headphones resting around neck only, necklace?: chain color, watch?: watch band color, wrist: "left" or "right" from wearer's perspective, waist: "loose" for untucked shirt covering waistband, "belt" only for visible belt, otherwise "plain", fringe: true for tousled short bangs else false, digits: string of 1-4 clearly visible shirt digits or "", ink: print color}
+For tees and overshirts include photo.sleeves ("short", "elbow" for rolled or half sleeves, "long" to the wrist). Omit if hidden. Inspect the garment under each shoulder and both sleeves. An open overshirt or flannel over a tee is top.style="jacket". For checks/tartan set detail="plaid", color=outer fabric ground, extra=contrasting check stripe, accent=actual inner shirt. Keep these three colors independent. For a closed check shirt use jacket with detail plaid and accent equal to the ground color.
+Ignore buildings, foliage, books, phones and folders when matching garment colors. If cropped at the waist, use visible trouser fabric or neutral dark jeans if unseen. Never sample the shirt or props for trousers. For a backpack set photo.strap to "left", "right" (wearer's shoulder, viewer's opposite) or "both" based on visible straps. Wired earbuds are not neck headphones.
+For numeric prints use top.detail="plain" and top.emblem="none". Never replace lettering with a shield or reactor. Separate shoe upper color from white sole and striped socks. Preserve asymmetry. Return strict JSON without optional markers.
 skin: "#rrggbb" skin tone
 hair: {style: ${ENUM.hair.join("|")}, color: "#rrggbb"}
 eyes: {style: ${ENUM.eyes.join("|")}, color: "#rrggbb"}

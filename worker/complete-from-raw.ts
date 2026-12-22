@@ -6,7 +6,7 @@ import { STALE_RUNNING_GENERATE_MESSAGE } from "./stale-generate";
 import { convertModelImageToSkin } from "./skin-uv";
 import { assembleSkinPng, looksLikeParamRaw, parseParamRaw } from "./generate-params";
 import { calendarMonthUtc, chargeSuccess } from "./session";
-import { emailMatchesPreviewUnlimitedAllowlist } from "./preview-unlimited";
+import { unlimitedGenerationEmails, emailMatchesPreviewUnlimitedAllowlist } from "./preview-unlimited";
 import { flag, type Env } from "./types";
 import {
   gateSkinBeforeDisplay,
@@ -141,7 +141,7 @@ async function resolveUnlimitedAndIp(
         if (provided?.unlimitedGen === undefined) {
           unlimitedGen =
             subject.subject_type === "user" &&
-            emailMatchesPreviewUnlimitedAllowlist(env.PREVIEW_UNLIMITED_GEN_EMAILS, subject.email);
+            emailMatchesPreviewUnlimitedAllowlist(unlimitedGenerationEmails(env), subject.email);
         }
       }
     } catch {
@@ -171,6 +171,11 @@ export async function completeGenerateFromRawIfNeeded(
     return { action: "skipped", reason: "in_flight", row };
   }
   try {
+  if (row.job_status === "failed" && await env.DB.prepare(
+    "SELECT 1 FROM emerald_ledger WHERE idempotency_key = ?",
+  ).bind("restore:" + jobId).first()) {
+    return { action: "skipped", reason: "already_finalized", row };
+  }
   const raw = await loadGeneratedRawOnly(env.BUCKET, jobId);
   if (!raw) {
     return { action: "skipped", reason: "no_generated_raw", row };
@@ -240,7 +245,9 @@ export async function completeGenerateFromRawIfNeeded(
 
   const subjectId = String(row.subject_id || "");
   const { unlimitedGen, ipHash } = await resolveUnlimitedAndIp(env, subjectId, charge);
-  const willCharge = shouldChargeCompletedGenerate(env, row, unlimitedGen);
+  const debit = await env.DB.prepare("SELECT 1 FROM emerald_ledger WHERE idempotency_key = ?")
+    .bind("generate:" + jobId).first();
+  const willCharge = !debit && shouldChargeCompletedGenerate(env, row, unlimitedGen);
   const now = new Date().toISOString();
   const updated = await env.DB.prepare(
     `UPDATE jobs
@@ -256,7 +263,8 @@ export async function completeGenerateFromRawIfNeeded(
         AND (output_asset_key IS NULL OR output_asset_key = '')
         AND (
           job_status = 'running'
-          OR (job_status = 'failed' AND error_message = ?)
+          OR (job_status = 'failed' AND error_message = ?
+              AND NOT EXISTS (SELECT 1 FROM emerald_ledger WHERE idempotency_key = 'restore:' || jobs.job_id))
         )`,
   )
     .bind(willCharge ? 1 : Number(row.entitlement_charged) ? 1 : 0, assetKey, method, now, jobId, STALE_RUNNING_GENERATE_MESSAGE)

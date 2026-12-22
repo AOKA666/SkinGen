@@ -11,8 +11,10 @@ import {
   clearGlobalError,
   getWorkbenchState,
   isRemainingEmpty,
+  openPaymentPrompt,
   patchWorkbench,
   remainingLabel,
+  resumeGenerateJob,
   reportGlobalError,
   resumeFromSession,
   startGenerate,
@@ -21,7 +23,7 @@ import {
 } from "../lib/workbench-store";
 import { formatElapsed, generatingCopyForElapsed } from "../lib/generating-progress";
 import { PRESETS, type PresetLook } from "../lib/presets";
-import { SkinCardPreview2D } from "../components/SkinCardPreview2D";
+import { GallerySkin, galleryModel } from "../components/GallerySkin";
 import { EmeraldIcon } from "../components/EmeraldIcon";
 import type { Job } from "@contracts/types";
 import { HomeLower } from "./HomeLower";
@@ -60,7 +62,6 @@ export default function Home() {
     startedAt,
     selectedFile,
     remaining,
-    globalError,
   } = useWorkbench();
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
@@ -69,6 +70,8 @@ export default function Home() {
   const [genMode, setGenMode] = useState<"image" | "text">("image");
   /** Edit skin shares the left workbench; optional after a skin exists. */
   const [leftStep, setLeftStep] = useState<"generate" | "edit">("generate");
+  const [examplePose, setExamplePose] = useState<{ back: boolean }>();
+  const [exampleSpin, setExampleSpin] = useState(() => typeof window !== "undefined" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [previewAngle, setPreviewAngle] = useState<PreviewAngle>("front");
   const [dragOver, setDragOver] = useState(false);
   /**
@@ -127,6 +130,8 @@ export default function Home() {
       : entitlement !== undefined && !entitlement.gen_unlimited && entitlement.gen_remaining <= 0);
   const hasSkin = Boolean(skinUrl);
   const showViewer = hasSkin && phase !== "generating";
+  const showingExample = !hasSkin && phase !== "generating";
+  const rotating = showingExample ? exampleSpin : spinning && showViewer;
   const busy = phase === "generating";
 
   useEffect(() => {
@@ -210,15 +215,12 @@ export default function Home() {
   };
 
   const onGenerate = () => {
-    // Quota exhausted: never a silent disabled button — show the sticky red
-    // banner explaining why and where to go (sign in / buy Emeralds).
+    if (job && (job.job_status === "running" || job.job_status === "queued")) {
+      void resumeGenerateJob(job);
+      return;
+    }
     if (quotaExhausted) {
-      const signedIn = session?.subject.subject_type === "user";
-      reportGlobalError(
-        signedIn
-          ? "You have no Emeralds left, so this generation can't start. Buy Emeralds on the pricing page to keep generating — failed generations return theirs."
-          : "You've used all your free guest generations this month, so this generation can't start. Sign in to get 1 free Emerald, or buy Emeralds on the pricing page to keep generating.",
-      );
+      openPaymentPrompt();
       return;
     }
     // Image mode must stay image even if leftover prompt text is present.
@@ -269,6 +271,7 @@ export default function Home() {
   const onRemix = (look: PresetLook) => {
     patchWorkbench({
       skinUrl: look.skin,
+      model: galleryModel(look.skin),
       skinName: look.name,
       job: null,
       dirty: true,
@@ -382,13 +385,11 @@ export default function Home() {
     ? `Generating · 64×64 · ${formatElapsed(elapsedSec)}`
     : hasSkin
       ? `${skinName ?? "Starting skin"} · 64×64`
-      : "No skin yet · 64×64";
+      : "Example skin · 64×64";
   const showBanner =
     phase === "failure" ||
     phase === "invalid" ||
-    phase === "quota" ||
     phase === "signin-required" ||
-    phase === "gems-required" ||
     phase === "download-success";
   const showStubBanner = (phase === "result" || phase === "download-success" || phase === "quota") && job?.backend === "stub" && Boolean(job.stub_label);
 
@@ -400,13 +401,12 @@ export default function Home() {
       <div className="first-screen">
         <Nav />
         <main id="main" className="first-tool">
-          {showBanner && !(phase === "quota" && globalError != null) && (
+          {showBanner && (
             <div className="wrap first-screen-banner">
-              {renderBanner(phase, errorText, hasSkin, {
+              {renderBanner(phase, errorText, {
                 onGenerate,
                 setPhase,
                 onImport: () => importRef.current?.click(),
-                signedIn: session?.subject.subject_type === "user",
               })}
             </div>
           )}
@@ -604,10 +604,11 @@ export default function Home() {
                       const inputReady =
                         genMode === "image" ? Boolean(selectedFile) : Boolean(prompt.trim());
                       // Only an in-flight generate disables the button; input and
-                      // quota blockers stay clickable and explain via the banner.
+                      // quota blockers stay clickable and open the payment dialog.
                       const canGenerate = !busy;
+                      const guest = remaining?.kind === "guest";
                       const helper = quotaExhausted
-                        ? "You're out of free generations — click Generate skin for sign-in and top-up options."
+                        ? guest ? "Your first Google sign-in includes 1 free Emerald." : "Top up your Emeralds to generate another skin."
                         : !inputReady
                           ? genMode === "image"
                             ? "Choose an image to continue. PNG, JPEG or WebP, up to 8 MB."
@@ -628,6 +629,8 @@ export default function Home() {
                           >
                             {remaining?.unlimited ? (
                               "Generate skin · unlimited"
+                            ) : guest ? (
+                              remaining.value ? "Generate skin - 1 free this month" : "Free generation used"
                             ) : remaining ? (
                               <>
                                 Generate skin · 1 <EmeraldIcon size={16} /> · {remainingLabel(remaining)}
@@ -637,8 +640,8 @@ export default function Home() {
                             )}
                           </button>
                           {quotaExhausted && (
-                            <Link className="quota-inline-topup" to={remaining?.pricingHref ?? "/pricing"}>
-                              Top up Emeralds
+                            <Link className="quota-inline-topup" to={guest ? "/login?reason=quota" : remaining?.pricingHref ?? "/pricing"}>
+                              {guest ? "Sign in with Google" : "Top up Emeralds"}
                             </Link>
                           )}
                           <p className="upload-hint">{helper}</p>
@@ -694,20 +697,17 @@ export default function Home() {
                       <span className="stage-progress-copy">{generatingCopyForElapsed(elapsedSec)}</span>
                     </div>
                   ) : (
-                    <div className="stage-empty" aria-hidden={false}>
-                      <svg className="stage-empty-figure" width="190" height="380" viewBox="0 0 160 320" role="img" aria-label="Empty character outline">
-                        <g fill="#F5F8F1" fillOpacity="0.75" stroke="#7F9275" strokeWidth="3" strokeDasharray="8 6" strokeLinejoin="round">
-                          <rect x="40" y="2" width="80" height="78" />
-                          <rect x="40" y="80" width="80" height="120" />
-                          <rect x="2" y="80" width="38" height="120" />
-                          <rect x="120" y="80" width="38" height="120" />
-                          <rect x="40" y="200" width="40" height="118" />
-                          <rect x="80" y="200" width="40" height="118" />
-                        </g>
-                      </svg>
-                      <div className="stage-empty-shadow" aria-hidden="true" />
-                      <div className="stage-empty-title">Your skin appears here</div>
-                      <div className="stage-empty-copy">Generate or import one to preview it in 3D.</div>
+                    <div className="stage-example" aria-label="Image to skin example">
+                      <figure>
+                        <img src="/assets/illustrations/teen.png" alt="Student wearing a plaid shirt and carrying books" />
+                        <figcaption>Uploaded image</figcaption>
+                      </figure>
+                      <span aria-hidden="true">→</span>
+                      <figure>
+                        <GallerySkin url="/assets/skins/teen.png" label="3D skin in a plaid shirt"
+                          spin={exampleSpin} pose={examplePose} pause={() => setExampleSpin(false)} />
+                        <figcaption>3D skin &middot; Drag to rotate</figcaption>
+                      </figure>
                     </div>
                   )}
                 </div>
@@ -717,9 +717,14 @@ export default function Home() {
                     <button
                       type="button"
                       className="btn btn-stage"
-                      disabled={!showViewer}
-                      aria-disabled={!showViewer}
+                      disabled={!showViewer && !showingExample}
+                      aria-disabled={!showViewer && !showingExample}
                       onClick={() => {
+                        if (showingExample) {
+                          setExampleSpin(false);
+                          setExamplePose({ back: false });
+                          return;
+                        }
                         setPreviewAngle("front");
                         setSpinning(true);
                       }}
@@ -729,9 +734,14 @@ export default function Home() {
                     <button
                       type="button"
                       className="btn btn-stage"
-                      disabled={!showViewer}
-                      aria-disabled={!showViewer}
+                      disabled={!showViewer && !showingExample}
+                      aria-disabled={!showViewer && !showingExample}
                       onClick={() => {
+                        if (showingExample) {
+                          setExampleSpin(false);
+                          setExamplePose({ back: true });
+                          return;
+                        }
                         setPreviewAngle("back");
                         setSpinning(true);
                       }}
@@ -740,12 +750,12 @@ export default function Home() {
                     </button>
                     <button
                       type="button"
-                      className={`btn btn-stage btn-spin${spinning && showViewer ? " is-on" : ""}`}
-                      disabled={!showViewer}
-                      aria-disabled={!showViewer}
-                      onClick={() => setSpinning(!spinning)}
+                      className={`btn btn-stage btn-spin${rotating ? " is-on" : ""}`}
+                      disabled={!showViewer && !showingExample}
+                      aria-disabled={!showViewer && !showingExample}
+                      onClick={() => showingExample ? setExampleSpin(!exampleSpin) : setSpinning(!spinning)}
                     >
-                      {spinning && showViewer ? "Pause spin" : "Spin"}
+                      {rotating ? "Pause spin" : "Spin"}
                     </button>
                     <button
                       type="button"
@@ -765,8 +775,7 @@ export default function Home() {
               <div className="looks-group" id="remix">
                 <h2 className="looks-title">Remix a look</h2>
                 <p className="looks-lead">
-                  Click a look to load it straight into the workbench — one click puts the skin into the editor
-                  above, never uses a generation, and never needs an account.
+                  Drag a skin to rotate it. Choose Remix this look to edit it for free, no account needed.
                 </p>
                 <div className="remix-grid looks-compact">
                   {PRESETS.map((look) => (
@@ -809,7 +818,7 @@ function LookCard({ look, cta, onRemix }: { look: PresetLook; cta: string; onRem
     <article className={`remix-card ${look.tint}`}>
       <div className="remix-art">
         <div className="remix-preview-figure">
-          <SkinCardPreview2D skinUrl={look.skin} ariaLabel={look.alt} />
+          <GallerySkin url={look.skin} label={look.name} />
         </div>
       </div>
       <div className="remix-body">
@@ -825,12 +834,10 @@ function LookCard({ look, cta, onRemix }: { look: PresetLook; cta: string; onRem
 function renderBanner(
   phase: Phase,
   errorText: string,
-  hasSkin: boolean,
   actions: {
     onGenerate: () => void;
     setPhase: (p: Phase) => void;
     onImport: () => void;
-    signedIn: boolean;
   },
 ) {
   if (phase === "failure") {
@@ -869,26 +876,6 @@ function renderBanner(
       </div>
     );
   }
-  if (phase === "quota") {
-    // Single concise quota notice: one line + exactly two clear actions.
-    // Shown only when no global quota banner is mounted (the page suppresses
-    // this callout whenever globalError is set, so it never stacks).
-    return (
-      <div className="callout callout-warn" role="alert">
-        <p className="title">Free generations used up — 0 left this month</p>
-        <div className="btn-row">
-          {actions.signedIn ? null : (
-            <Link className="btn btn-primary" to="/login?reason=quota">
-              Sign in — get 1 free Emerald
-            </Link>
-          )}
-          <Link className="btn btn-primary" to="/pricing">
-            Buy Emeralds
-          </Link>
-        </div>
-      </div>
-    );
-  }
   if (phase === "signin-required") {
     return (
       <div className="callout callout-error">
@@ -901,25 +888,6 @@ function renderBanner(
           <Link className="btn" to="/login?reason=auth">
             Sign in with Google
           </Link>
-        </div>
-      </div>
-    );
-  }
-  if (phase === "gems-required") {
-    return (
-      <div className="callout callout-warn">
-        <p className="title">Not enough Emerald gems</p>
-        <p>
-          {errorText ||
-            "Each custom generation uses one Emerald gem and your balance is empty. Buy a one-time Emerald pack on the pricing page to keep generating."}
-        </p>
-        <div className="btn-row">
-          <Link className="btn btn-primary" to="/pricing">
-            Buy Emeralds
-          </Link>
-          <button type="button" className="btn" onClick={() => actions.setPhase(hasSkin ? "result" : "empty")}>
-            Keep editing
-          </button>
         </div>
       </div>
     );

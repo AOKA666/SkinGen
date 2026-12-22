@@ -122,7 +122,7 @@ export function isRemainingEmpty(remaining: RemainingGenerations | null): boolea
 
 
 /** Kept for compatibility with existing imports; guests are no longer gated client-side. */
-export const SIGN_IN_REQUIRED_MESSAGE = `Custom skins need an account. Sign in to generate a skin of your own — your first sign-in includes ${SIGN_IN_GEM_GRANT_AMOUNT} free Emerald gem${SIGN_IN_GEM_GRANT_AMOUNT === 1 ? "" : "s"}, and every custom generation uses one.`;
+export const SIGN_IN_REQUIRED_MESSAGE = `Sign in to keep generating — your first sign-in includes ${SIGN_IN_GEM_GRANT_AMOUNT} free Emerald gem${SIGN_IN_GEM_GRANT_AMOUNT === 1 ? "" : "s"}, and every custom generation uses one.`;
 
 function currentPathname(): string {
   try {
@@ -418,6 +418,10 @@ export function applySession(session: SessionResponse): void {
     patchWorkbench({ session, phase: "quota", remaining });
     return;
   }
+  if (!exhausted && (phase === "quota" || phase === "gems-required")) {
+    patchWorkbench({ session, remaining, phase: state.skinUrl ? "result" : "empty", paymentPrompt: false, gate: null });
+    return;
+  }
   patchWorkbench({ session, remaining });
 }
 
@@ -443,7 +447,7 @@ function applyTerminalJob(job: Job, entitlement?: Entitlement, backend?: Session
   // Refresh the counter immediately on every job terminal state (success or failure).
   const remaining = remainingFromSession(session);
   if (job.job_status === "failed" || job.job_status === "canceled") {
-    const message = apiErrorMessage("job_failed", job.error_message);
+    const message = apiErrorMessage("job_failed", job.error_message) + " Failed generations do not cost an Emerald or use your free generation.";
     patchWorkbench({
       session,
       job,
@@ -453,7 +457,7 @@ function applyTerminalJob(job: Job, entitlement?: Entitlement, backend?: Session
       startedAt: null,
       inFlight: null,
       remaining,
-      globalError: { message },
+      globalError: null,
     });
     return;
   }
@@ -463,6 +467,7 @@ function applyTerminalJob(job: Job, entitlement?: Entitlement, backend?: Session
     patchWorkbench({
       session,
       job,
+      model: job.model,
       skinUrl: `${job.asset_url}?t=${Date.now()}`,
       dirty: false,
       spinning: true,
@@ -493,10 +498,17 @@ function applyTerminalJob(job: Job, entitlement?: Entitlement, backend?: Session
 
 async function watchGenerateJob(job: Job, id: number): Promise<void> {
   let current = job;
+  let interruptions = 0;
   try {
     while (isActiveGenerateStatus(current.job_status)) {
-      const res = await getJobFn(current.job_id);
+      const res = await getJobFn(current.job_id).catch(async (err) => {
+        if ((err instanceof ApiError && err.status < 500) || ++interruptions > 3) throw err;
+        await sleep(1000 * interruptions);
+        return null;
+      });
       if (id !== runId) return;
+      if (!res) continue;
+      interruptions = 0;
       current = res.job;
       if (!isActiveGenerateStatus(current.job_status)) {
         applyTerminalJob(current, res.entitlement, res.backend);
@@ -509,9 +521,7 @@ async function watchGenerateJob(job: Job, id: number): Promise<void> {
     applyTerminalJob(current);
   } catch (err) {
     if (id !== runId) return;
-    clearCurrentGenerateJobId();
-    const message =
-      err instanceof ApiError ? apiErrorMessage(err.code, err.message) : "We could not finish this generation.";
+    const message = "We lost contact with your generation. Check its status before starting another.";
     patchWorkbench({
       job: current,
       errorText: message,
@@ -519,7 +529,7 @@ async function watchGenerateJob(job: Job, id: number): Promise<void> {
       gate: null,
       startedAt: null,
       inFlight: null,
-      globalError: { message },
+      globalError: null,
     });
   }
 }
@@ -737,8 +747,7 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
         return;
       }
       if (isInsufficientGemsError(err)) {
-        // Out of gems for a custom skin: inline prompt with the wallet
-        // balance, the per-skin cost, and a pricing link.
+        // The API already opens the wallet dialog via GEMS_SHORT_EVENT.
         clearCurrentGenerateJobId();
         const info = insufficientGemsInfo(err);
         const message = apiErrorMessage(err.code, err.message);
@@ -749,7 +758,7 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
           remaining: { kind: "gems", value: info.balance, unlimited: false, pricingHref: "/pricing" },
           startedAt: null,
           inFlight: null,
-          globalError: { message },
+          globalError: null,
         });
         return;
       }

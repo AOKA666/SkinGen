@@ -42,6 +42,7 @@ export interface Env {
   MAX_UPLOAD_BYTES?: string;
   MAX_UPLOAD_BYTES_PENDING?: string;
   GEN_JOBS_PER_HOUR_LIMIT?: string;
+  PAID_GEN_JOBS_PER_HOUR_LIMIT?: string;
   EXPORT_JOBS_PER_DAY_LIMIT?: string;
   MAX_CONCURRENT_JOBS?: string;
   CONTACT_PER_HOUR_LIMIT?: string;
@@ -51,6 +52,7 @@ export interface Env {
    * Do not put a value in wrangler defaults or frontend JS.
    */
   PREVIEW_UNLIMITED_GEN_EMAILS?: string;
+  PRODUCTION_UNLIMITED_GEN_EMAILS?: string;
   /** Waffo merchant id for Prompt Sift (secret). Never log the value. */
   WAFFO_MERCHANT_ID?: string;
   /** Waffo RSA private key PEM or raw base64 for Prompt Sift / checkout signing (secret). Never log the value. */

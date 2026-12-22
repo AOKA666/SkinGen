@@ -146,8 +146,24 @@ export function sanitize(r: unknown): SkinSpec {
   const sk = obj(raw.socks);
   const sh = obj(raw.shoes);
   const art = sanitizeArt(raw.art);
+  const photo = obj(raw.photo);
   const out: SkinSpec = {
     slim: raw.slim === true,
+    ...(raw.photo && typeof raw.photo === "object" ? {
+      photo: {
+        sleeves: one(photo.sleeves, ["short", "elbow", "long", "none"] as const, "none"),
+        strap: one(photo.strap, ["left", "right", "both"] as const, "both"),
+        backpack: hexOk(photo.backpack) ? col(photo.backpack, "") : undefined,
+        headphones: hexOk(photo.headphones) ? col(photo.headphones, "") : undefined,
+        necklace: hexOk(photo.necklace) ? col(photo.necklace, "") : undefined,
+        watch: hexOk(photo.watch) ? col(photo.watch, "") : undefined,
+        wrist: photo.wrist === "right" ? "right" : "left",
+        waist: one(photo.waist, ["loose", "belt", "plain"] as const, "plain"),
+        fringe: photo.fringe === true,
+        digits: typeof photo.digits === "string" && /^[0-9]{1,4}$/.test(photo.digits) ? photo.digits : "",
+        ink: col(photo.ink, col(tp.accent, d.top.accent)),
+      },
+    } : {}),
     seed: Number.isInteger(raw.seed) ? Math.abs(raw.seed as number) % 100000 : d.seed,
     texture: one(raw.texture, ENUM.texture, d.texture),
     shade: one(raw.shade, ENUM.shade, d.shade),

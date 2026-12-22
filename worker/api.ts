@@ -297,6 +297,15 @@ export async function handleApi(request: Request, env: Env, url: URL, ctx?: Work
   if (path === "/api/payments/catalog" && method === "GET") {
     return json({ ok: true, packs: Object.values(EMERALD_PACKS) });
   }
+  if (path === "/api/payments/order" && method === "GET") {
+    const account = await resolveSubject(env, request);
+    if (account.subjectType !== "user") return apiError(401, "auth_required", "Sign in to view this order.");
+    const order = await env.DB.prepare(
+      "SELECT status, emeralds_granted FROM emerald_orders WHERE order_id = ? AND user_id = ?",
+    ).bind(url.searchParams.get("id") ?? "", account.subjectId).first<{ status: string; emeralds_granted: number }>();
+    if (!order) return apiError(404, "not_found", "Order not found for this account.");
+    return json({ ok: true, status: order.status, credited: order.status === "paid" ? order.emeralds_granted : 0 });
+  }
   if (path === "/api/payments/checkout" && method === "POST") return paymentsCheckout(request, env);
   if (path === "/api/payments/waffo-webhook" && method === "POST") return paymentsWaffoWebhook(request, env);
   // Site-config/settings: public owner analytics ids from the site's D1
@@ -332,6 +341,10 @@ async function session(request: Request, env: Env): Promise<Response> {
     unlimitedGen: isUnlimitedGenSubject(env, guest),
   });
   const entitlement = await loadEntitlementForSubject(env, guest);
+  if (guest.subjectType === "guest") {
+    const network = await checkGuestIpQuota(env, ip, now);
+    entitlement.gen_remaining = Math.min(entitlement.gen_remaining, Math.max(0, network.limit - network.used));
+  }
   const emerald =
     guest.subjectType === "user" ? await loadEmeraldBalance(env, guest.subjectId) : null;
   return withCookies(json(sessionPayload(env, guest, entitlement, current, emerald)), guest.setCookie);
@@ -420,7 +433,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
   // Signed-in custom generation (mode=custom) spends one Emerald gem per job
   // (unless allowlisted unlimited). Signed-out guests are NOT blocked with 401
   // here — they proceed to the monthly guest quota, and salted IP-hash quota.
-  const payWithGems = customMode && guest.subjectType === "user" && !unlimitedGen;
+  const payWithGems = (customMode || source === "image" || source === "text") && guest.subjectType === "user" && !unlimitedGen;
   if (payWithGems) {
     try {
       await grantSignInGemOnce(env, guest.subjectId);
@@ -481,7 +494,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
     const decision = await checkGuestGenerateQuota(env, guest.subjectId, now, { unlimitedGen });
     if (!decision.allowed) {
       return withCookies(
-        apiError(429, "guest_quota_exceeded", "You’ve used this month’s free guest generations. Sign in with Google or top up gems to continue.", {
+        apiError(429, "guest_quota_exceeded", "You’ve used this month’s free guest generation. Your first Google sign-in includes 1 free Emerald. You can also buy more Emeralds.", {
           category: "quota_exhausted",
           remaining: 0,
           gen_success_used: decision.used,
@@ -502,7 +515,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
         apiError(
           429,
           "guest_ip_quota_exceeded",
-          "This network has used this month’s free guest generations. Sign in with Google to get 1 free gem, or buy gems on the pricing page to continue.",
+          "This network has used this month’s free guest generation. Your first Google sign-in includes 1 free Emerald. You can also buy more Emeralds.",
           {
             category: "quota_exhausted",
             remaining: 0,
@@ -570,7 +583,12 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
     );
   }
 
-  const hourCount = await countRecent(env, ip, "generate", hoursAgoIso(1));
+  const since = hoursAgoIso(1);
+  const hourCount = guest.subjectType === "user"
+    ? (await env.DB.prepare(`SELECT COUNT(*) AS n FROM jobs WHERE subject_id = ? AND job_type = 'generate'
+         AND created_at >= ? AND job_status IN ('running','queued','succeeded')`)
+        .bind(guest.subjectId, since).first<{ n: number }>())?.n ?? 0
+    : await countRecent(env, ip, "generate", since);
   if (!unlimitedGen && hourCount >= entitlement.gen_jobs_per_hour_limit) {
     // Always attach the guest cookie so a first-time visitor's freshly issued
     // guest identity survives even an error response; dropping it here made
@@ -580,7 +598,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
       guest.setCookie,
     );
   }
-  await recordRate(env, ip, guest.subjectId, "generate", now);
+  if (guest.subjectType === "guest") await recordRate(env, ip, guest.subjectId, "generate", now);
 
   const backend = backendMode(env);
   const jobId = crypto.randomUUID();
@@ -594,6 +612,8 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
       await putObject(env, uploadKey, image, "application/octet-stream");
     }
 
+    const template = await loadBlankTemplate(env, request, model);
+    const remixSkin = source === "remix" && lookId ? await loadBundledSkin(env, request, lookId) : null;
     const insertRunningJob = env.DB.prepare(
       `INSERT INTO jobs (
          job_id, subject_id, job_type, job_status, source, model, prompt, look_id,
@@ -606,17 +626,24 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
       // job. A wallet CHECK (balance >= 0) failure rolls the job back with it,
       // so a concurrent spend can never produce a free custom job.
       try {
-        await env.DB.batch([insertRunningJob, spendGemStatement(env, guest.subjectId, now)]);
+        await env.DB.batch([
+          insertRunningJob,
+          spendGemStatement(env, guest.subjectId, now),
+          env.DB.prepare(`INSERT INTO emerald_ledger
+            (ledger_id,user_id,entry_type,delta,balance_after,job_id,idempotency_key,created_at)
+            VALUES (?, ?, 'generation_debit', -1,
+              (SELECT balance FROM emerald_wallets WHERE user_id = ?), ?, ?, ?)`)
+            .bind("generate:" + jobId, guest.subjectId, guest.subjectId, jobId, "generate:" + jobId, now),
+        ]);
       } catch {
         const gems = await loadGemState(env, guest.subjectId);
-        return withCookies(insufficientGemsResponse(gems?.balance ?? 0), guest.setCookie);
+        if (gems && gems.balance < CUSTOM_GENERATE_GEM_COST) return withCookies(insufficientGemsResponse(gems.balance), guest.setCookie);
+        return withCookies(apiError(503, "service_interrupted", "Could not start generation. No Emerald was charged. Please retry."), guest.setCookie);
       }
     } else {
       await insertRunningJob.run();
     }
 
-    const template = await loadBlankTemplate(env, request, model);
-    const remixSkin = source === "remix" && lookId ? await loadBundledSkin(env, request, lookId) : null;
     const followThroughArgs = {
       jobId,
       subjectId: guest.subjectId,

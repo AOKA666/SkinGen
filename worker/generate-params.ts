@@ -104,6 +104,7 @@ export function looksLikeParamRaw(bytes: Uint8Array): boolean {
 
 export function assembleSkinPng(spec: SkinSpec): { png: Uint8Array; image: RgbaImage; rep: ReturnType<typeof render>["rep"] } {
   const { pixels, rep } = render(spec, false);
+  if (rep.baseHole || rep.stray || rep.partial) throw new Error("Invalid skin texture coverage");
   const image: RgbaImage = { width: 64, height: 64, data: new Uint8Array(pixels) };
   return { png: encodePng(image), image, rep };
 }
@@ -462,10 +463,25 @@ async function postChatCompletions(
   return { text, model_id: usedModel, usage: extractUsage(body) };
 }
 
+// Do not charge for a generic default outfit when the model returned unrelated JSON.
+function readDesign(text: string) {
+  const data = extractJsonObject(text);
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Missing design");
+  const raw = data as Record<string, unknown>;
+  if (hasPixelArt(sanitize(raw))) return raw;
+  for (const field of ["top", "bottom"]) {
+    const garment = raw[field] as { color?: unknown } | undefined;
+    if (typeof garment?.color !== "string" || !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(garment.color)) {
+      throw new Error("Incomplete garment palette");
+    }
+  }
+  return raw;
+}
+
 export async function designSpecFromPrompt(env: Env, prompt: string): Promise<{ spec: SkinSpec; model_id: string; usage?: ImageUsage }> {
   const ran = await postChatCompletions(env, buildPrompt(prompt));
   try {
-    const spec = sanitize(extractJsonObject(ran.text));
+    const spec = sanitize(readDesign(ran.text));
     return { spec, model_id: ran.model_id, usage: ran.usage };
   } catch {
     throw new ParamRelayError(PARAM_MODEL_UNAVAILABLE, {
@@ -496,8 +512,10 @@ export async function designSpecFromImage(
   try {
     const ran = await postChatCompletions(env, content, { model: visionModel });
     try {
-      let spec = sanitize(extractJsonObject(ran.text));
-      if (!hasPixelArt(spec)) {
+      const parsed = readDesign(ran.text);
+      // Older vision responses may omit optional accessory data.
+      let spec = sanitize(parsed && typeof parsed === "object" ? { photo: {}, ...parsed } : parsed);
+      if (!hasPixelArt(spec) && spec.top.style === "armor") {
         try {
           const rgba = decodeImage(image);
           spec = refineSpecColorsFromImage(spec, rgba);
@@ -573,6 +591,9 @@ export async function generateParamSkin(env: Env, input: LiveGenerateInput): Pro
     modelId = ran.model_id;
     usage = ran.usage;
   }
+
+  // Keep the saved spec and the assembled arm UVs on the requested model.
+  if (input.spec == null) spec.slim = input.model === "slim";
 
   if (input.jobId) {
     await persistGeneratedParamSpec(env.BUCKET, input.jobId, spec);

@@ -748,6 +748,9 @@ export function refineSpecColorsFromImage(spec: SkinSpec, img: RgbaBuffer): Skin
     return out;
   }
 
+  // Fixed full-body sampling bands can hit scenery or held objects in portraits.
+  if (out.photo && out.top.style !== "armor") return out;
+
   const cues = detectArmorCues(img);
 
   if (cues.torso) {

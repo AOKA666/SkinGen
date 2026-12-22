@@ -14,7 +14,7 @@ import { type Env } from "./types";
  *
  * Gating:
  * - Monthly: the guest's (limit+1)-th successful generation is rejected.
- *   Default limit comes from FREE_GEN_SUCCESS_LIMIT (3).
+ *   Default limit comes from FREE_GEN_SUCCESS_LIMIT (1).
  * - Editing, preview and download/export are never gated or paused by this
  *   module; only guest AI generation consults it.
  */
@@ -90,7 +90,7 @@ export async function checkGuestGenerateQuota(
   opts?: { unlimitedGen?: boolean },
 ): Promise<GuestGenDecision> {
   const row = await rollGuestQuotaPeriod(env, subjectId, nowIso);
-  const limit = envNum(env, "FREE_GEN_SUCCESS_LIMIT", 3);
+  const limit = envNum(env, "FREE_GEN_SUCCESS_LIMIT", 1);
   if (!opts?.unlimitedGen) {
     if (row.gen_success_used >= limit) {
       return { allowed: false, reason: "monthly_quota", used: row.gen_success_used, limit };
@@ -137,7 +137,7 @@ async function loadGuestIpRow(env: Env, ipHash: string): Promise<{ month_start: 
  * Salted IP-hash free-quota verdict for one guest generate attempt. Guests only;
  * signed-in users must bypass this layer. Identity is sha256(salt:IP) from
  * worker/session.ts ipHash() — no plaintext IP is stored or logged. Uses the
- * same monthly FREE_GEN_SUCCESS_LIMIT (default 3) as the guest session quota.
+ * same monthly FREE_GEN_SUCCESS_LIMIT (default 1) as the guest session quota.
  * Clears browser storage or a fresh guest cookie cannot reset it.
  */
 export async function checkGuestIpQuota(env: Env, ipHash: string, nowIso: string): Promise<GuestIpQuotaDecision> {
@@ -157,7 +157,7 @@ export async function checkGuestIpQuota(env: Env, ipHash: string, nowIso: string
   }
   const row = await loadGuestIpRow(env, ipHash);
   const used = row && row.month_start === period.start ? row.gen_success_used : 0;
-  const limit = envNum(env, "FREE_GEN_SUCCESS_LIMIT", 3);
+  const limit = envNum(env, "FREE_GEN_SUCCESS_LIMIT", 1);
   return { allowed: used < limit, used, limit };
 }
 
