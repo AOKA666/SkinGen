@@ -299,7 +299,7 @@ export function HomeLower() {
       <section className="band band-alt" id="start-from-photo">
         <div className="wrap">
           <p className="kicker">Start now</p>
-          <h2>从照片开始生成</h2>
+          <h2>Turn your photo into a Minecraft skin</h2>
           <p className="lead-inline">
             Ready to try it? Upload a photo you have the right to use in the tool at the top of this page, generate a
             64×64 skin, preview and edit it in 3D, and download the PNG — all as a guest, with no account.

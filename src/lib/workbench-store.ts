@@ -15,6 +15,7 @@ import {
   GEM_COST_PER_CUSTOM_GENERATION,
   SERVICE_INTERRUPTED_MESSAGE,
   apiErrorMessage,
+  safeVisitorErrorMessage,
   generateSkin,
   getGemBalance,
   getJob,
@@ -826,12 +827,7 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
         if (id !== runId) return;
         if (recovered) return;
         clearCurrentGenerateJobId();
-        const message =
-          err instanceof ApiError && err.code === "service_interrupted"
-            ? err.message
-            : err instanceof Error && err.message
-              ? err.message
-              : SERVICE_INTERRUPTED_MESSAGE;
+        const message = safeVisitorErrorMessage(err, SERVICE_INTERRUPTED_MESSAGE);
         patchWorkbench({
           errorText: message,
           phase: "failure",
@@ -842,12 +838,7 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
         return;
       }
       clearCurrentGenerateJobId();
-      const message =
-        err instanceof ApiError
-          ? apiErrorMessage(err.code, err.message)
-          : err instanceof Error && err.message
-            ? err.message
-            : "We could not finish this generation.";
+      const message = safeVisitorErrorMessage(err, "We could not finish this generation.");
       patchWorkbench({
         errorText: message,
         phase: "failure",
