@@ -369,13 +369,13 @@ export function SkinPreview3D({
 
   if (fallback2D) {
     return (
-      <div className={figureClass}>
+      <div className={`${figureClass} is-fallback-2d`}>
         <canvas
           ref={canvasRef}
           className="skin-card-canvas"
           width={16}
           height={32}
-          style={{ width: "min(100%, 320px)", imageRendering: "pixelated" }}
+          style={{ imageRendering: "pixelated" }}
           aria-label={ariaLabel || "Static 2D skin preview (3D rendering is unavailable in this browser)."}
           role="img"
         />

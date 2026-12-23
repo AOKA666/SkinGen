@@ -293,18 +293,20 @@ test("Home mount / resumeFromSession restores a running job into the generating 
   resetWorkbenchForTests();
 });
 
-test("resumeFromSession on an empty workbench restores an already-succeeded skin, not an empty stage", async () => {
+test("resumeFromSession on a cold load does not restore an already-succeeded skin, keeping the original homepage stage", async () => {
   resetWorkbenchForTests();
   const done = job({
     job_id: "job-done",
     job_status: "succeeded",
     asset_url: "/api/jobs/job-done/asset",
   });
+  globalThis.sessionStorage.setItem(CURRENT_GENERATE_JOB_STORAGE_KEY, "job-done");
   await resumeFromSession(session(done));
   const after = getWorkbenchState();
-  assert.equal(after.phase, "result");
-  assert.ok(after.skinUrl?.includes("/api/jobs/job-done/asset"));
-  assert.equal(after.job?.job_id, "job-done");
+  assert.notEqual(after.phase, "result");
+  assert.equal(after.skinUrl, null);
+  assert.equal(after.job, null);
+  assert.equal(readCurrentGenerateJobId(), null);
   resetWorkbenchForTests();
 });
 
@@ -409,7 +411,7 @@ test("resumeGenerateJob polls a zombie running row until a terminal failure", as
   resetWorkbenchForTests();
 });
 
-test("stored mid-flight job id is used when session has no current_generate", async () => {
+test("stored job id that is already succeeded is cleared on cold load instead of restoring the old skin", async () => {
   resetWorkbenchForTests();
   setWorkbenchPollIntervalForTests(0);
   globalThis.sessionStorage.setItem(CURRENT_GENERATE_JOB_STORAGE_KEY, "job-stored");
@@ -424,8 +426,9 @@ test("stored mid-flight job id is used when session has no current_generate", as
   });
   await resumeFromSession(session(null));
   const after = getWorkbenchState();
-  assert.equal(after.phase, "result");
-  assert.ok(after.skinUrl?.includes("/api/jobs/job-stored/asset"));
+  assert.notEqual(after.phase, "result");
+  assert.equal(after.skinUrl, null);
+  assert.equal(readCurrentGenerateJobId(), null);
   resetWorkbenchForTests();
 });
 

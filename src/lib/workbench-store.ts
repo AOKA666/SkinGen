@@ -594,9 +594,10 @@ function activeJobFromState(): Job | null {
 }
 
 /**
- * On Home mount or after /api/session: restore a running/queued generate or
- * a succeeded skin with an asset. A cold load must not paint an already-
- * terminal failure banner just because the latest generate failed recently.
+ * On Home mount or after /api/session: resume only an active (running/queued)
+ * generate so an in-flight job is not lost on refresh. Already-finished jobs
+ * (succeeded, failed, canceled) are NOT restored into the stage — refreshing
+ * always shows the original homepage example.
  * Does not start a new POST.
  */
 export async function resumeFromSession(session: SessionResponse): Promise<void> {
@@ -615,12 +616,7 @@ export async function resumeFromSession(session: SessionResponse): Promise<void>
       await resumeGenerateJob(job);
       return;
     }
-    const hasSkin = Boolean(state.skinUrl);
-    if (job.job_status === "succeeded" && job.asset_url && !hasSkin) {
-      applyTerminalJob(job, session.entitlement, session.backend);
-      return;
-    }
-    // Failed/canceled current_generate is not applied on a cold empty stage.
+    // Terminal current_generate (succeeded/failed/canceled) is not restored on a fresh load.
     if (job.job_id && readCurrentGenerateJobId() === job.job_id) {
       clearCurrentGenerateJobId();
     }
@@ -634,11 +630,7 @@ export async function resumeFromSession(session: SessionResponse): Promise<void>
       await resumeGenerateJob(res.job);
       return;
     }
-    if (res.job.job_status === "succeeded" && res.job.asset_url && !state.skinUrl) {
-      applyTerminalJob(res.job, res.entitlement, res.backend);
-      return;
-    }
-    // Already-terminal failure on a cold load: drop the hint, stay empty.
+    // Already-terminal job on a cold load: drop the hint, show original homepage.
     clearCurrentGenerateJobId();
   } catch {
     clearCurrentGenerateJobId();
