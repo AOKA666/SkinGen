@@ -40,6 +40,7 @@ const ANALYTICS_SCRIPT_SOURCES = [
   "blob:",
   "https://www.googletagmanager.com",
   "https://www.clarity.ms",
+  "https://*.clarity.ms",
   "https://static.cloudflareinsights.com",
   "https://plausible.shipsolo.io",
 ].join(" ");
@@ -52,6 +53,7 @@ const ANALYTICS_CONNECT_SOURCES = [
   "https://analytics.google.com",
   "https://www.clarity.ms",
   "https://*.clarity.ms",
+  "https://c.bing.com",
   "https://plausible.shipsolo.io",
   "https://static.cloudflareinsights.com",
   "https://cloudflareinsights.com",
