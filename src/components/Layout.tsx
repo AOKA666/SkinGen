@@ -66,6 +66,8 @@ export function Footer() {
           <Link to="/cookies">Cookies</Link>
           <Link to="/acceptable-use">Acceptable use</Link>
           <Link to="/pricing">Pricing</Link>
+          <Link to="/how-to-apply">How to apply</Link>
+          <Link to="/faq">FAQ</Link>
           <Link to="/contact">Contact</Link>
           <Link to="/about">About</Link>
         </div>
