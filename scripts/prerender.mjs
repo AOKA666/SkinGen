@@ -98,6 +98,7 @@ const homeBody = `
   </main>
 </div>
 <p class="keyword-lead">SkinGen is a minecraft ai skin generator from image. You upload a photo or drawing, get a starting 64×64 wearable skin, then preview and edit it in the same tool before you download a clean PNG. No account is required.</p>
+<p class="keyword-lead">Read the <a href="/how-to-apply">how to apply a minecraft skin</a> guide for Java and Bedrock import steps, or get short answers on the <a href="/faq">Minecraft Skin Generator FAQ</a> page.</p>
 `.trim();
 
 const pages = [
@@ -250,6 +251,8 @@ const FOOTER = `
       <a href="/acceptable-use">Acceptable use</a>
       <a href="/refund">Refund</a>
       <a href="/pricing">Pricing</a>
+      <a href="/how-to-apply">How to apply</a>
+      <a href="/faq">FAQ</a>
       <a href="/contact">Contact</a>
       <a href="/about">About</a>
     </div>
