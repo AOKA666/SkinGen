@@ -93,20 +93,31 @@ export function galleryModel(url: string) {
 
 function applyWalkPose(scene: SkinViewer, walkPhase: number, walking: boolean) {
   const skin = scene.playerObject.skin;
+  // Keep vertical position locked to 0 (matching skinview3d's WalkingAnimation);
+  // rectified vertical bobbing causes sharp upward/downward jitter on every step.
+  scene.playerObject.position.y = 0;
   if (!walking) {
-    skin.leftArm.rotation.x = 0;
-    skin.rightArm.rotation.x = 0;
     skin.leftLeg.rotation.x = 0;
     skin.rightLeg.rotation.x = 0;
-    scene.playerObject.position.y = 0;
+    skin.leftArm.rotation.x = 0;
+    skin.rightArm.rotation.x = 0;
+    skin.leftArm.rotation.z = 0;
+    skin.rightArm.rotation.z = 0;
+    skin.head.rotation.x = 0;
+    skin.head.rotation.y = 0;
     return;
   }
-  const swing = Math.sin(walkPhase) * 0.55;
-  skin.leftArm.rotation.x = swing;
-  skin.rightArm.rotation.x = -swing;
-  skin.leftLeg.rotation.x = -swing;
-  skin.rightLeg.rotation.x = swing;
-  scene.playerObject.position.y = Math.abs(Math.cos(walkPhase)) * 0.45;
+  const legSwing = Math.sin(walkPhase) * 0.5;
+  const armSwing = Math.sin(walkPhase + Math.PI) * 0.5;
+  const basicArmZ = Math.PI * 0.02;
+  skin.leftLeg.rotation.x = legSwing;
+  skin.rightLeg.rotation.x = -legSwing;
+  skin.leftArm.rotation.x = armSwing;
+  skin.rightArm.rotation.x = -armSwing;
+  skin.leftArm.rotation.z = Math.cos(walkPhase) * 0.03 + basicArmZ;
+  skin.rightArm.rotation.z = Math.cos(walkPhase + Math.PI) * 0.03 - basicArmZ;
+  skin.head.rotation.y = Math.sin(walkPhase / 4) * 0.12;
+  skin.head.rotation.x = Math.sin(walkPhase / 5) * 0.05;
 }
 
 function draw(

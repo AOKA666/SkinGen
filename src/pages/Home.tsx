@@ -75,7 +75,20 @@ export default function Home() {
   const [leftStep, setLeftStep] = useState<"generate" | "edit">("generate");
   const [preparingFile, setPreparingFile] = useState(false);
   const [examplePose, setExamplePose] = useState<{ back: boolean }>();
-  const [exampleSpin, setExampleSpin] = useState(() => typeof window !== "undefined" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [reducedMotion, setReducedMotion] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      : false,
+  );
+  const [exampleSpin, setExampleSpin] = useState(() => !reducedMotion);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onChange = () => setReducedMotion(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  const exampleWalk = !reducedMotion;
   const activeStyle = getSkinStyle(style);
   const [previewAngle, setPreviewAngle] = useState<PreviewAngle>("front");
   const [dragOver, setDragOver] = useState(false);
@@ -813,7 +826,7 @@ export default function Home() {
                             url={activeStyle.skin}
                             label={`${activeStyle.label} 3D skin example`}
                             spin={exampleSpin}
-                            walking={exampleSpin}
+                            walking={exampleWalk}
                             pose={examplePose}
                             pause={() => setExampleSpin(false)}
                           />
