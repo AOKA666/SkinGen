@@ -59,8 +59,16 @@ const ANALYTICS_CONNECT_SOURCES = [
   "https://cloudflareinsights.com",
 ].join(" ");
 
+const ANALYTICS_IMAGE_SOURCES = [
+  "'self'",
+  "data:",
+  "blob:",
+  "https://plausible.shipsolo.io/api/event",
+  "https://cloudflareinsights.com",
+].join(" ");
+
 function analyticsCsp(): string {
-  return `script-src ${ANALYTICS_SCRIPT_SOURCES}; connect-src ${ANALYTICS_CONNECT_SOURCES}`;
+  return `script-src ${ANALYTICS_SCRIPT_SOURCES}; connect-src ${ANALYTICS_CONNECT_SOURCES}; img-src ${ANALYTICS_IMAGE_SOURCES}`;
 }
 
 function htmlShouldNoindex(env: Env, path: string, status: number, host: string): boolean {
