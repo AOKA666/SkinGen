@@ -19,6 +19,7 @@ import {
 } from "@contracts/types";
 
 import { notifyGemGranted, notifyGemsShort, reasonCode, track, trackJobOutcome } from "./site-events";
+import type { SkinStyleId } from "@shared/skin-styles";
 
 export class ApiError extends Error {
   code: string;
@@ -144,15 +145,17 @@ export async function generateSkin(opts: {
   prompt?: string;
   file?: File | null;
   model: SkinModel;
+  style?: SkinStyleId;
   source: "text" | "image" | "remix";
   lookId?: string;
   mode?: GenerateMode;
 }): Promise<GenerateSuccess> {
   // task_start: the visitor starts the core action, at the moment it starts.
-  track("task_start", { source: opts.source, model: opts.model });
+  track("task_start", { source: opts.source, model: opts.model, style: opts.style ?? "classic" });
   const form = new FormData();
   if (opts.prompt) form.set("prompt", opts.prompt);
   form.set("model", opts.model);
+  if (opts.style) form.set("style", opts.style);
   form.set("source", opts.source);
   // free = built-in presets (guest-allowed); custom = user-authored skin.
   if (opts.mode) form.set("mode", opts.mode);

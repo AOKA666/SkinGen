@@ -1,4 +1,5 @@
 import type { GenerateSource, SkinModel } from "../contracts/types";
+import type { SkinStyleId } from "../shared/skin-styles";
 import {
   type RgbaImage,
   decodePng,
@@ -30,6 +31,7 @@ export interface LiveGenerateInput {
   source: GenerateSource;
   prompt: string;
   model: SkinModel;
+  style?: SkinStyleId;
   upload?: Uint8Array | null;
   remixSkin?: Uint8Array | null;
   template?: Uint8Array | null;

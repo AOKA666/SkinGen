@@ -1,4 +1,5 @@
 import { ENUM } from "./types";
+import { getSkinStyle, type SkinStyleId } from "../skin-styles";
 
 /** Shared likeness rules for text + image param prompts (Chinese). */
 const LIKENESS_RULES_ZH = `像度规则（官方 64×64 UV，不要编造新字段）：
@@ -31,7 +32,8 @@ const LIKENESS_RULES_EN = `Likeness rules (official 64×64 UV only; do not inven
 - Prefer shade: "rich". Do NOT output an "art" pixel array — the renderer paints crisp symmetrical pixel art directly from these semantic fields.`;
 
 /** AI is a Minecraft skin designer; output only one JSON object; no explanation; no code fence. */
-export function buildPrompt(t: string): string {
+export function buildPrompt(t: string, style?: SkinStyleId): string {
+  const styleHint = style ? getSkinStyle(style).promptHintZh : "";
   return `你是专业 Minecraft 64×64 像素皮肤设计师。根据用户描述，只输出一个 JSON 对象，不要解释，不要代码块。
 字段与可选值：
 slim: true 或 false（纤细手臂，女性角色常用）
@@ -49,7 +51,7 @@ shoes: {style: ${ENUM.shoes.join("|")}, color: "#rrggbb"}
 texture: ${ENUM.texture.join("|")}（可选；默认 fine）
 shade: ${ENUM.shade.join("|")}（可选；烘焙光影强度，默认 rich=立体；不要强制 none）
 配色要协调，上衣、下装、鞋之间保持明暗对比。立体感靠 shade=rich + art 像素明暗层次，不要把皮肤画成平涂。
-${LIKENESS_RULES_ZH}
+${LIKENESS_RULES_ZH}${styleHint ? `\n${styleHint}` : ""}
 用户描述：${t}`;
 }
 
@@ -57,8 +59,9 @@ export const IMAGE_PARAM_PROMPT =
   "Look carefully at the attached reference image and design a high-likeness 64x64 Minecraft skin as a single JSON object (no explanation, no code fence). Study the character's exact colors, mask/face, eye shape, hair silhouette, clothing cut, color-blocking, emblems, webbing/patterns, gloves, and boots. Preserve distinctive silhouette cues: long/twin-tail hair must stay hair.style long; robes/coats must map to jacket (or hoodie if hooded); fabric masked suits must map to top.style bodysuit + hat.style mask (never metal armor); metal armor/mechs must map to top.style armor with hat.helmet when a helmet/faceplate is visible, and chest glow as detail emblem + extra; never collapse armor into a plain tshirt, and never collapse long hair/robes into short hair + tshirt.";
 
 /** Same field contract as text design; used with a vision model and an attached image. */
-export function buildImagePrompt(notes: string): string {
+export function buildImagePrompt(notes: string, style?: SkinStyleId): string {
   const n = String(notes || "").trim();
+  const styleHint = style ? getSkinStyle(style).promptHintEn : "";
   return `${IMAGE_PARAM_PROMPT}
 Fields and allowed values:
 slim: true or false (slim arms; often true for feminine looks)
@@ -81,7 +84,7 @@ shoes: {style: ${ENUM.shoes.join("|")}, color: "#rrggbb"}
 texture: ${ENUM.texture.join("|")} (optional; default fine)
 shade: ${ENUM.shade.join("|")} (optional baked lighting; default rich for depth; do not force none)
 Keep colors coordinated with contrast between top, bottom, and shoes. Prefer shade=rich so the skin is not flat.
-${LIKENESS_RULES_EN}
+${LIKENESS_RULES_EN}${styleHint ? `\n${styleHint}` : ""}
 ${n ? `User notes: ${n}` : "No extra user notes."}`;
 }
 

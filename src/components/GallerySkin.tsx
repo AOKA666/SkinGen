@@ -91,7 +91,32 @@ export function galleryModel(url: string) {
   return models.get(url) ?? "classic";
 }
 
-function draw(canvas: HTMLCanvasElement, image: HTMLImageElement, yaw: number, pitch: number) {
+function applyWalkPose(scene: SkinViewer, walkPhase: number, walking: boolean) {
+  const skin = scene.playerObject.skin;
+  if (!walking) {
+    skin.leftArm.rotation.x = 0;
+    skin.rightArm.rotation.x = 0;
+    skin.leftLeg.rotation.x = 0;
+    skin.rightLeg.rotation.x = 0;
+    scene.playerObject.position.y = 0;
+    return;
+  }
+  const swing = Math.sin(walkPhase) * 0.55;
+  skin.leftArm.rotation.x = swing;
+  skin.rightArm.rotation.x = -swing;
+  skin.leftLeg.rotation.x = -swing;
+  skin.rightLeg.rotation.x = swing;
+  scene.playerObject.position.y = Math.abs(Math.cos(walkPhase)) * 0.45;
+}
+
+function draw(
+  canvas: HTMLCanvasElement,
+  image: HTMLImageElement,
+  yaw: number,
+  pitch: number,
+  walkPhase = 0,
+  walking = false,
+) {
   const scale = Math.min(2, window.devicePixelRatio || 1);
   const w = Math.round(canvas.clientWidth * scale);
   const h = Math.round(canvas.clientHeight * scale);
@@ -120,6 +145,7 @@ function draw(canvas: HTMLCanvasElement, image: HTMLImageElement, yaw: number, p
       models.set(new URL(image.src).pathname, scene.playerObject.skin.modelType === "slim" ? "slim" : "classic");
     }
     scene.zoom = Math.min(0.93, (1.55 * w) / h);
+    applyWalkPose(scene, walkPhase, walking);
     scene.playerObject.rotation.set(pitch, yaw, 0, "XYZ");
     scene.render();
     if (canvas.width !== w || canvas.height !== h) {
@@ -139,16 +165,17 @@ function draw(canvas: HTMLCanvasElement, image: HTMLImageElement, yaw: number, p
   }
 }
 
-export function GallerySkin({ url, label, spin = false, pose, pause }: {
-  url: string; label: string; spin?: boolean; pose?: { back: boolean }; pause?: () => void;
+export function GallerySkin({ url, label, spin = false, walking = false, pose, pause }: {
+  url: string; label: string; spin?: boolean; walking?: boolean; pose?: { back: boolean }; pause?: () => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const state = useRef({ yaw: -0.38, pitch: 0.09, spin, refresh: () => {} });
+  const state = useRef({ yaw: -0.38, pitch: 0.09, spin, walking, walkPhase: 0, refresh: () => {} });
   useEffect(() => {
     const s = state.current;
     s.spin = spin;
+    s.walking = walking;
     s.refresh();
-  }, [spin]);
+  }, [spin, walking]);
   useEffect(() => {
     if (!pose) return;
     const s = state.current;
@@ -167,10 +194,12 @@ export function GallerySkin({ url, label, spin = false, pose, pause }: {
       frame = requestAnimationFrame(time => {
         frame = 0;
         if (!visible) return;
-        if (s.spin && last) s.yaw += Math.min(50, time - last) * 0.00065;
+        const dt = last ? Math.min(50, time - last) : 0;
+        if (s.spin && dt) s.yaw += dt * 0.00065;
+        if (s.walking && dt) s.walkPhase += dt * 0.0052;
         last = time;
-        draw(canvas, image, s.yaw, s.pitch);
-        if (s.spin) refresh();
+        draw(canvas, image, s.yaw, s.pitch, s.walkPhase, s.walking);
+        if (s.spin || s.walking) refresh();
       });
     }
     s.refresh = refresh;

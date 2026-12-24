@@ -1,4 +1,5 @@
 import { INSUFFICIENT_GEMS, PRESET_LOOK_IDS, STUB_LABEL, type GenerateSource, type Job, type SkinModel } from "../contracts/types";
+import { parseSkinStyle, type SkinStyleId } from "../shared/skin-styles";
 import { buildMcpack } from "./mcpack";
 import { prepareReference } from "./generate-live";
 import { decodePng } from "./image-codec";
@@ -361,6 +362,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
   const ct = request.headers.get("content-type") || "";
   let prompt = "";
   let model: SkinModel = "classic";
+  let style: SkinStyleId = "classic";
   let source: GenerateSource = "text";
   let lookId: string | null = null;
   let image: Uint8Array | null = null;
@@ -372,6 +374,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
       prompt = String(form.get("prompt") || "").trim();
       const m = String(form.get("model") || "classic");
       model = m === "slim" ? "slim" : "classic";
+      style = parseSkinStyle(form.get("style"));
       const s = String(form.get("source") || "");
       customMode = String(form.get("mode") || "").trim() === "custom";
       lookId = String(form.get("look_id") || "").trim() || null;
@@ -396,6 +399,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
       const body = (await request.json()) as Record<string, unknown>;
       prompt = String(body.prompt || "").trim();
       model = body.model === "slim" ? "slim" : "classic";
+      style = parseSkinStyle(body.style);
       customMode = typeof body.mode === "string" && body.mode.trim() === "custom";
       lookId = typeof body.look_id === "string" && body.look_id.trim() ? body.look_id.trim() : null;
       if (body.source === "remix" || lookId) source = "remix";
@@ -655,6 +659,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
         source,
         prompt,
         model,
+        style,
         upload: image,
         remixSkin,
         template,

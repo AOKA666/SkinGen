@@ -8,6 +8,7 @@ import {
   generatingStatusCopy,
   type GeneratingSource,
 } from "../lib/generating-progress";
+import { getSkinStyle, type SkinStyleId } from "@shared/skin-styles";
 
 const TIP_ROTATE_MS = 7000;
 const TIP_PAUSE_AFTER_CLICK_MS = 14000;
@@ -38,12 +39,15 @@ const SILHOUETTE_CELLS: ReadonlyArray<{ col: number; row: number; delay: number 
 export function GeneratingStage({
   elapsedSec,
   source,
+  style = "classic",
 }: {
   elapsedSec: number;
   source: GeneratingSource;
+  style?: SkinStyleId;
 }) {
   const stages = generatingStagesForSource(source);
   const activeStage = generatingStageIndex(elapsedSec, source);
+  const styleDef = getSkinStyle(style);
   const [tipIndex, setTipIndex] = useState(0);
   const [pausedUntil, setPausedUntil] = useState(0);
 
@@ -75,6 +79,9 @@ export function GeneratingStage({
 
       <div className="gen-stage-head">
         <span className="stage-elapsed">{formatElapsed(elapsedSec)}</span>
+        {styleDef.id !== "classic" && (
+          <span className="gen-style-pill">{styleDef.label} style</span>
+        )}
         <p className="stage-progress-copy">{generatingStatusCopy(elapsedSec, source)}</p>
       </div>
 

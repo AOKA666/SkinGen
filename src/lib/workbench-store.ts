@@ -27,6 +27,7 @@ import {
 } from "./api";
 import { PRESETS } from "./presets";
 import { safeReturnTo } from "./safe-return";
+import { DEFAULT_SKIN_STYLE, type SkinStyleId } from "@shared/skin-styles";
 
 export type Phase =
   | "empty"
@@ -42,6 +43,7 @@ export type Phase =
 export type WorkbenchState = {
   prompt: string;
   model: SkinModel;
+  style: SkinStyleId;
   phase: Phase;
   errorText: string;
   job: Job | null;
@@ -148,6 +150,7 @@ export type WorkbenchGenerateFn = (opts: {
   prompt?: string;
   file?: File | null;
   model: SkinModel;
+  style?: SkinStyleId;
   source: "text" | "image" | "remix";
   lookId?: string;
   mode?: GenerateMode;
@@ -169,6 +172,7 @@ const DEFAULT_POLL_INTERVAL_MS = 2000;
 const initialState: WorkbenchState = {
   prompt: "",
   model: "classic",
+  style: DEFAULT_SKIN_STYLE,
   phase: "empty",
   errorText: "",
   job: null,
@@ -674,6 +678,7 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
         prompt,
         file,
         model: snapshot.model,
+        style: snapshot.style,
         source: opts.source,
         lookId: opts.lookId,
         mode: gated ? "custom" : "free",
