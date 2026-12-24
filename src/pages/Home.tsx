@@ -21,7 +21,8 @@ import {
   useWorkbench,
   type Phase,
 } from "../lib/workbench-store";
-import { formatElapsed, generatingCopyForElapsed } from "../lib/generating-progress";
+import { formatElapsed } from "../lib/generating-progress";
+import { GeneratingStage } from "../components/GeneratingStage";
 import { PRESETS, type PresetLook } from "../lib/presets";
 import { GallerySkin, galleryModel } from "../components/GallerySkin";
 import { EmeraldIcon } from "../components/EmeraldIcon";
@@ -112,6 +113,56 @@ export default function Home() {
     const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
   }, [phase, startedAt]);
+
+  // Tab title notification: when a generation finishes while the user is in
+  // another tab, update the title so they notice and come back to download.
+  const prevPhaseRef = useRef<Phase>(phase);
+  const baseTitleRef = useRef<string>("");
+  const pendingTitleAlertRef = useRef(false);
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (!baseTitleRef.current) baseTitleRef.current = document.title;
+    const restoreTitle = () => {
+      pendingTitleAlertRef.current = false;
+      if (baseTitleRef.current && document.title !== baseTitleRef.current) {
+        document.title = baseTitleRef.current;
+      }
+    };
+    const prev = prevPhaseRef.current;
+    prevPhaseRef.current = phase;
+    if (phase === "generating") {
+      pendingTitleAlertRef.current = false;
+      document.title = `Generating… · SkinGen`;
+    } else if (prev === "generating") {
+      const succeeded = Boolean(skinUrl) && (phase === "result" || phase === "quota");
+      const failed = phase === "failure";
+      if (document.hidden && (succeeded || failed)) {
+        pendingTitleAlertRef.current = true;
+        document.title = succeeded ? "✓ Skin ready! — SkinGen" : "Generation stopped — SkinGen";
+      } else {
+        restoreTitle();
+      }
+    } else if (!pendingTitleAlertRef.current) {
+      restoreTitle();
+    }
+    const onVisible = () => {
+      if (!document.hidden && pendingTitleAlertRef.current) restoreTitle();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
+  }, [phase, skinUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (typeof document !== "undefined" && baseTitleRef.current) {
+        document.title = baseTitleRef.current;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     getSession()
@@ -692,10 +743,7 @@ export default function Home() {
                       onUserPause={() => setSpinning(false)}
                     />
                   ) : phase === "generating" ? (
-                    <div className="stage-hint is-generating-hint" role="status" aria-live="polite">
-                      <span className="stage-elapsed">{formatElapsed(elapsedSec)}</span>
-                      <span className="stage-progress-copy">{generatingCopyForElapsed(elapsedSec)}</span>
-                    </div>
+                    <GeneratingStage elapsedSec={elapsedSec} source={job?.source ?? genMode} />
                   ) : (
                     <div className="stage-example" aria-label="Image to skin example">
                       <figure>
