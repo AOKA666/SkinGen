@@ -48,6 +48,11 @@ const isProductionBuild =
 const FALLBACK_TAGS: AnalyticsTags = {
   ga4: "G-R8BCB9HB00",
   clarity: "zrpl185x4e",
+  cloudflare: "b096911c91c94f6fbcb9bb6c66dde45b",
+  plausible: {
+    src: "https://plausible.shipsolo.io/js/script.js",
+    domain: "skingenerator.site",
+  },
 };
 
 // Double-injection guard: every tag carries a fixed element id and is only
