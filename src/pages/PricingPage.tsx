@@ -35,7 +35,7 @@ function isPackSku(value: string): value is PackSku {
 
 function formatUsd(amount: string): string {
   const amountNumber = Number(amount);
-  return Number.isFinite(amountNumber) ? `${amountNumber.toFixed(2)}` : `${amount}`;
+  return Number.isFinite(amountNumber) ? `$${amountNumber.toFixed(2)}` : `$${amount}`;
 }
 
 function sanitizeReturnTo(raw: string | null): string | null {
