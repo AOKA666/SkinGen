@@ -838,66 +838,70 @@ export default function Home() {
                     </div>
                   )}
                 </div>
-                <div className="stage-bar">
-                  <span className="stage-name">{stageLabel}</span>
-                  <span className="stage-actions">
-                    <button
-                      type="button"
-                      className="btn btn-stage"
-                      disabled={!showViewer && !showingExample}
-                      aria-disabled={!showViewer && !showingExample}
-                      onClick={() => {
-                        if (showingExample) {
-                          setExampleSpin(false);
-                          setExamplePose({ back: false });
-                          return;
-                        }
-                        setPreviewAngle("front");
-                        setSpinning(true);
-                      }}
-                    >
-                      Front
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-stage"
-                      disabled={!showViewer && !showingExample}
-                      aria-disabled={!showViewer && !showingExample}
-                      onClick={() => {
-                        if (showingExample) {
-                          setExampleSpin(false);
-                          setExamplePose({ back: true });
-                          return;
-                        }
-                        setPreviewAngle("back");
-                        setSpinning(true);
-                      }}
-                    >
-                      Back
-                    </button>
-                    <button
-                      type="button"
-                      className={`btn btn-stage btn-spin${rotating ? " is-on" : ""}`}
-                      disabled={!showViewer && !showingExample}
-                      aria-disabled={!showViewer && !showingExample}
-                      onClick={() => showingExample ? setExampleSpin(!exampleSpin) : setSpinning(!spinning)}
-                    >
-                      {rotating ? "Pause spin" : "Spin"}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-stage-download"
-                      disabled={!showViewer}
-                      aria-disabled={!showViewer}
-                      onClick={() => void download("png")}
-                    >
-                      Download PNG
-                    </button>
-                  </span>
+                <div className="stage-dock">
+                  <div className="stage-bar">
+                    <span className="stage-name">{stageLabel}</span>
+                    <div className="stage-actions">
+                      <div className="stage-actions-row">
+                        <button
+                          type="button"
+                          className="btn btn-stage"
+                          disabled={!showViewer && !showingExample}
+                          aria-disabled={!showViewer && !showingExample}
+                          onClick={() => {
+                            if (showingExample) {
+                              setExampleSpin(false);
+                              setExamplePose({ back: false });
+                              return;
+                            }
+                            setPreviewAngle("front");
+                            setSpinning(true);
+                          }}
+                        >
+                          Front
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-stage"
+                          disabled={!showViewer && !showingExample}
+                          aria-disabled={!showViewer && !showingExample}
+                          onClick={() => {
+                            if (showingExample) {
+                              setExampleSpin(false);
+                              setExamplePose({ back: true });
+                              return;
+                            }
+                            setPreviewAngle("back");
+                            setSpinning(true);
+                          }}
+                        >
+                          Back
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        className={`btn btn-stage btn-spin${rotating ? " is-on" : ""}`}
+                        disabled={!showViewer && !showingExample}
+                        aria-disabled={!showViewer && !showingExample}
+                        onClick={() => showingExample ? setExampleSpin(!exampleSpin) : setSpinning(!spinning)}
+                      >
+                        {rotating ? "Pause spin" : "Spin"}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-stage-download"
+                        disabled={!showViewer}
+                        aria-disabled={!showViewer}
+                        onClick={() => void download("png")}
+                      >
+                        Download PNG
+                      </button>
+                    </div>
+                  </div>
+                  {showResultFeedback && job ? (
+                    <ResultFeedback key={job.job_id} jobId={job.job_id} />
+                  ) : null}
                 </div>
-                {showResultFeedback && job ? (
-                  <ResultFeedback key={job.job_id} jobId={job.job_id} />
-                ) : null}
               </div>
             </div>
             </div>
