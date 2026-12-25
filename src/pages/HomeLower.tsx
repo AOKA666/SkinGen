@@ -1,12 +1,190 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { GallerySkin } from "../components/GallerySkin";
 
 const photo = "/assets/illustrations/teen.png";
+const photoBad = "/assets/illustrations/teen-dark-crop.jpg";
+const photoGood = "/assets/illustrations/teen-good-crop.jpg";
 const skin = "/assets/skins/teen.png";
 
-export function HomeLower() {
+type InspirationItem = {
+  id: string;
+  title: string;
+  tag: string;
+  tint: "peach" | "sage" | "sky" | "lilac" | "gold";
+  skin: string;
+  prompt: string;
+};
+
+const INSPIRATION_SKINS: readonly InspirationItem[] = [
+  {
+    id: "crowned-knight",
+    title: "Crowned knight",
+    tag: "Fantasy",
+    tint: "sky",
+    skin: "/assets/skins/remix/remix-crowned-knight-64.png",
+    prompt: "A knight wearing steel plate armor, dark gauntlets, and a golden crown with a red gem",
+  },
+  {
+    id: "crimson-gold-mech",
+    title: "Crimson gold mech",
+    tag: "Sci-Fi",
+    tint: "peach",
+    skin: "/assets/skins/remix/remix-crimson-gold-mech-64.png",
+    prompt: "A futuristic red and gold mech suit with glowing cyan eyes and a chest core",
+  },
+  {
+    id: "sailor-uniform",
+    title: "Sailor uniform",
+    tag: "Anime",
+    tint: "lilac",
+    skin: "/assets/skins/remix/remix-sailor-uniform-64.png",
+    prompt: "A brown-haired girl in a classic navy and white sailor uniform with a red cap and striped socks",
+  },
+  {
+    id: "orange-hoodie",
+    title: "Orange hoodie",
+    tag: "Casual",
+    tint: "gold",
+    skin: "/assets/skins/remix/remix-orange-hoodie-64.png",
+    prompt: "A casual character wearing an orange hoodie with white drawstrings, dark jeans, and sneakers",
+  },
+  {
+    id: "scarf-sweater",
+    title: "Scarf sweater",
+    tag: "Cozy",
+    tint: "sage",
+    skin: "/assets/skins/remix/remix-scarf-sweater-64.png",
+    prompt: "A cozy traveler wearing a cream knit sweater, red scarf, dark pants, and brown lace-up boots",
+  },
+  {
+    id: "trail-backpacker",
+    title: "Trail backpacker",
+    tag: "Adventure",
+    tint: "sage",
+    skin: "/assets/skins/remix/remix-trail-backpacker-64.png",
+    prompt: "An explorer in a brown leather jacket, olive backpack straps, jeans, and hiking boots",
+  },
+  {
+    id: "heart-tee-scholar",
+    title: "Heart tee scholar",
+    tag: "Everyday",
+    tint: "sky",
+    skin: "/assets/skins/remix/remix-heart-tee-scholar-64.png",
+    prompt: "A student wearing glasses, a white t-shirt with a red heart motif, and dark shorts",
+  },
+  {
+    id: "crimson-tie-coat",
+    title: "Crimson tie coat",
+    tag: "Formal",
+    tint: "lilac",
+    skin: "/assets/skins/remix/remix-crimson-tie-coat-64.png",
+    prompt: "A sharp dark suit coat with a deep crimson tie, cuff trim, and tall black boots",
+  },
+];
+
+export function HomeLower({
+  isGenerating = false,
+  onTryIdea,
+}: {
+  isGenerating?: boolean;
+  onTryIdea?: (prompt: string) => "applied" | "copied";
+}) {
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [importTab, setImportTab] = useState<"java" | "bedrock" | "mobile">("java");
+
+  const importGuides: Record<
+    "java" | "bedrock" | "mobile",
+    { label: string; badge: string; steps: readonly string[] }
+  > = {
+    java: {
+      label: "Java Edition",
+      badge: "PC · Mac · Linux",
+      steps: [
+        "Download your 64×64 PNG file at full original resolution.",
+        "Open Minecraft Launcher → Java Edition → Skins → New Skin.",
+        "Pick Classic (4px) or Slim (3px) to match, browse for the PNG, and click Save & Use.",
+      ],
+    },
+    bedrock: {
+      label: "Bedrock (PC)",
+      badge: "Windows 10 / 11",
+      steps: [
+        "Download the PNG (or optional .mcpack skin pack) from the preview bar.",
+        "Launch Minecraft → Dressing Room → Edit Character → Owned Skins.",
+        "Choose Classic Skins → Choose New Skin, select your PNG, and pick the matching arm model.",
+      ],
+    },
+    mobile: {
+      label: "Mobile",
+      badge: "iOS · Android",
+      steps: [
+        "Save the 64×64 PNG directly to your Photos or Files app.",
+        "Open Minecraft → Dressing Room → Owned Skins → Choose New Skin.",
+        "Allow photo access if prompted, select the PNG file, and confirm Classic or Slim.",
+      ],
+    },
+  };
+  const currentImport = importGuides[importTab];
+
+  const handleIdea = (item: InspirationItem) => {
+    const result = onTryIdea?.(item.prompt);
+    if (result === "copied") {
+      setCopiedId(item.id);
+      window.setTimeout(() => {
+        setCopiedId((current) => (current === item.id ? null : current));
+      }, 2400);
+    }
+  };
+
   return (
     <div className="home-lower">
+      <section className="band" id="inspiration">
+        <div className="wrap">
+          <div className="inspiration-head">
+            <div>
+              <p className="kicker">Inspiration gallery</p>
+              <h2>What you can make next</h2>
+              <p className="inspiration-lead">
+                Drag any skin to inspect it in 3D. Pick an outfit idea to load the prompt for your next generation — or upload your own photo above.
+              </p>
+            </div>
+            <span className="inspiration-note">
+              {isGenerating ? "Waiting? Copy an idea for your next skin." : "Preview and edit stay free."}
+            </span>
+          </div>
+          <div className="inspiration-grid" role="list">
+            {INSPIRATION_SKINS.map((item) => {
+              const isCopied = copiedId === item.id;
+              return (
+                <article key={item.id} className={`insp-card tint-${item.tint}`} role="listitem">
+                  <div className="insp-art">
+                    <span className="insp-tag">{item.tag}</span>
+                    <GallerySkin
+                      url={item.skin}
+                      label={`${item.title} 3D skin example`}
+                    />
+                  </div>
+                  <div className="insp-body">
+                    <h3>{item.title}</h3>
+                    <button
+                      type="button"
+                      className={`btn insp-btn${isCopied ? " is-copied" : ""}`}
+                      onClick={() => handleIdea(item)}
+                    >
+                      {isCopied
+                        ? "Copied ✓"
+                        : isGenerating
+                          ? "Copy idea"
+                          : "Try this idea"}
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      </section>
       <section className="band" id="how-it-works">
         <div className="wrap" id="how-to-use">
           <p className="kicker">How it works</p>
@@ -39,17 +217,114 @@ export function HomeLower() {
             <Link to="/image-to-minecraft-skin">Read the image to Minecraft skin guide →</Link>
           </div>
           <div className="photo-pair">
-            <figure><img loading="lazy" src={photo} alt="A dark crop showing only the face" /><figcaption>Too dark and tight</figcaption></figure>
-            <figure><img loading="lazy" src={photo} alt="Evenly lit portrait showing hair and clothing" /><figcaption>Clear face and outfit</figcaption></figure>
+            <figure>
+              <img loading="lazy" src={photoBad} alt="Underexposed tight crop showing only the face with no shoulders or clothing" width={420} height={420} />
+              <figcaption>✕ Too dark and tight</figcaption>
+            </figure>
+            <figure>
+              <img loading="lazy" src={photoGood} alt="Evenly lit front portrait showing hair, face, and red plaid shirt" width={420} height={420} />
+              <figcaption>✓ Clear face and outfit</figcaption>
+            </figure>
           </div>
         </div>
       </section>
       <section className="band" id="related-pages">
         <div className="wrap">
-          <p className="kicker">In game</p>
-          <h2>How to apply a Minecraft skin</h2>
-          <p>In Java Edition, open Skins in the Minecraft Launcher and choose New Skin. On supported Bedrock devices, open the Dressing Room and import the PNG under Classic Skins.</p>
-          <Link to="/how-to-apply">See the Java and Bedrock import instructions →</Link>
+          <div className="import-head">
+            <div>
+              <p className="kicker">In game</p>
+              <h2>How to apply a Minecraft skin</h2>
+              <p className="inspiration-lead">Pick your platform for quick import steps. Your download keeps both the base and outer 3D layers intact.</p>
+            </div>
+            <Link className="btn" to="/how-to-apply">Full import guide →</Link>
+          </div>
+          <div className="import-grid">
+            <div className="import-card">
+              <div className="import-tabs" role="tablist" aria-label="Minecraft platform">
+                {(["java", "bedrock", "mobile"] as const).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={importTab === key}
+                    className={`import-tab${importTab === key ? " is-on" : ""}`}
+                    onClick={() => setImportTab(key)}
+                  >
+                    {importGuides[key].label}
+                  </button>
+                ))}
+              </div>
+              <p className="import-badge">{currentImport.badge}</p>
+              <ol className="import-steps">
+                {currentImport.steps.map((text, idx) => (
+                  <li key={idx}>
+                    <span className="import-step-num" aria-hidden="true">{idx + 1}</span>
+                    <span>{text}</span>
+                  </li>
+                ))}
+              </ol>
+              <p className="import-note">Note: Xbox, PlayStation, and Switch do not support custom PNG skin imports.</p>
+            </div>
+            <div className="layer-mini-card" aria-label="Base and overlay skin layers">
+              <p className="layer-mini-title">Why our PNG looks 3D in game</p>
+              <div className="layer-mini-row">
+                <figure>
+                  <img loading="lazy" src="/assets/skins/layers/layer-base.png" alt="Base skin layer" />
+                  <figcaption>Base</figcaption>
+                </figure>
+                <span className="layer-mini-op" aria-hidden="true">+</span>
+                <figure>
+                  <img loading="lazy" src="/assets/skins/layers/layer-overlay.png" alt="Outer 3D overlay layer" />
+                  <figcaption>Overlay</figcaption>
+                </figure>
+                <span className="layer-mini-op" aria-hidden="true">=</span>
+                <figure>
+                  <img loading="lazy" src="/assets/skins/layers/layer-together.png" alt="Combined wearable Minecraft skin" />
+                  <figcaption>In game</figcaption>
+                </figure>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section className="band" id="why-skingen">
+        <div className="wrap">
+          <div className="import-head">
+            <div>
+              <p className="kicker">Simple pricing</p>
+              <h2>Pay per skin — never a monthly subscription</h2>
+              <p className="inspiration-lead">Prepaid Emeralds stay in your account forever. Only pay when you actually want more skins.</p>
+            </div>
+            <Link className="btn btn-primary" to="/pricing">View pricing</Link>
+          </div>
+          <div className="compare-grid">
+            <article className="compare-card is-highlight">
+              <div className="compare-head">
+                <span className="compare-pill">SkinGen</span>
+                <span className="compare-price">$0.15–$0.25 <small>/ skin</small></span>
+              </div>
+              <ul className="compare-list">
+                <li><strong>One-time packs</strong> — $5 for 20 or $15 for 100</li>
+                <li><strong>No subscription</strong>, no auto-renewal, ever</li>
+                <li><strong>Credits never expire</strong></li>
+                <li><strong>Failed generations refunded</strong> automatically</li>
+                <li><strong>Free</strong> 3D preview &amp; pixel editor</li>
+              </ul>
+            </article>
+            <article className="compare-card">
+              <div className="compare-head">
+                <span className="compare-pill is-muted">Typical subscription sites</span>
+                <span className="compare-price is-muted">$0.53–$1.08 <small>/ skin</small></span>
+              </div>
+              <ul className="compare-list is-muted">
+                <li>Monthly or annual billing ($12.99/mo – $39.99/yr)</li>
+                <li>Auto-renews until manually canceled</li>
+                <li>Unused monthly credits expire each cycle</li>
+                <li>Fewer retries or support tickets for failed jobs</li>
+                <li>Editing or re-exporting often gated behind plans</li>
+              </ul>
+            </article>
+          </div>
         </div>
       </section>
       <section className="band band-alt" id="faq">

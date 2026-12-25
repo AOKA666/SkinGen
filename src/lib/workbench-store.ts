@@ -877,7 +877,25 @@ export function reportGlobalError(message: string, retry?: () => void): void {
 }
 
 export function clearGlobalError(): void {
-  patchWorkbench({ globalError: null });
+  patchWorkbench({ globalError: null, softNotice: null });
+}
+
+/**
+ * Dismiss every active error/notice banner together (global banner + phase
+ * callout + soft notice) so users never have to close stacked alerts one by one.
+ */
+export function dismissErrorBanner(): void {
+  const isErrPhase =
+    state.phase === "failure" ||
+    state.phase === "invalid" ||
+    state.phase === "signin-required" ||
+    state.phase === "download-success";
+  const fallbackPhase: Phase = state.skinUrl ? "result" : "empty";
+  patchWorkbench({
+    globalError: null,
+    softNotice: null,
+    ...(isErrPhase ? { phase: fallbackPhase, errorText: "" } : {}),
+  });
 }
 
 /** Open the centered payment reminder (quota exhausted, buy-only). */
@@ -893,6 +911,10 @@ export function closePaymentPrompt(): void {
 /** Run the stored retry for the banner, clearing the banner first. */
 export function runGlobalRetry(): void {
   const retry = state.globalError?.retry;
-  patchWorkbench({ globalError: null });
-  retry?.();
+  if (retry) {
+    patchWorkbench({ globalError: null, softNotice: null });
+    retry();
+    return;
+  }
+  dismissErrorBanner();
 }

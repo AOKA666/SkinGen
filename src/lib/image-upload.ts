@@ -6,7 +6,10 @@
 
 export const MAX_CLIENT_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB user-facing limit
 export const WORKER_UPLOAD_CAP_BYTES = 8 * 1024 * 1024; // 8 MB Worker cap
-const MAX_UPLOAD_DIMENSION = 1600;
+// Minecraft skins are 64×64 (8×8 face). Capping photos at 1024px cuts upload,
+// base64, and vision-model latency while preserving every outfit detail.
+const MAX_UPLOAD_DIMENSION = 1024;
+const PASSTHROUGH_BYTES = 512 * 1024;
 
 export function isHeicFile(file: File): boolean {
   const type = (file.type || "").toLowerCase();
@@ -123,11 +126,12 @@ export async function prepareImageForUpload(file: File, serverCapBytes = WORKER_
     }
   }
 
-  // Standard PNG/JPEG/WebP: pass through untouched if comfortably under the Worker cap.
-  const targetBytes = Math.min(serverCapBytes, 4 * 1024 * 1024);
+  // Standard PNG/JPEG/WebP: skip re-encoding only when already compact;
+  // otherwise resize down to MAX_UPLOAD_DIMENSION (1024px) to speed up
+  // upload and vision-model inference without losing Minecraft skin detail.
+  const targetBytes = Math.min(serverCapBytes, PASSTHROUGH_BYTES);
   if (file.size <= targetBytes) return file;
 
-  // Auto-compress large photos client-side so 8–20 MB phone photos work seamlessly.
   const canvas = await decodeToCanvas(file);
   let out = await canvasToJpegFile(canvas, file.name, 0.86);
   if (out.size > serverCapBytes) {

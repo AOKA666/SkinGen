@@ -2,8 +2,8 @@ import { useEffect, useRef } from "react";
 import { track } from "../lib/site-events";
 import { Link } from "react-router-dom";
 import {
-  clearGlobalError,
   closePaymentPrompt,
+  dismissErrorBanner,
   isRemainingEmpty,
   runGlobalRetry,
   useWorkbench,
@@ -60,7 +60,7 @@ export default function ErrorBanner() {
                   guest,
                 });
                 closePaymentPrompt();
-                clearGlobalError();
+                dismissErrorBanner();
               }}
             >
               {guest ? "Sign in with Google" : "Buy Emeralds"}
@@ -70,7 +70,7 @@ export default function ErrorBanner() {
               className="btn"
               onClick={() => {
                 closePaymentPrompt();
-                clearGlobalError();
+                dismissErrorBanner();
               }}
             >
               Not now
@@ -81,7 +81,7 @@ export default function ErrorBanner() {
     );
   }
 
-  const notice = globalError ?? (softNotice ? { message: softNotice.message, retry: () => clearGlobalError() } : null);
+  const notice = globalError ?? (softNotice ? { message: softNotice.message, retry: undefined } : null);
   const auth = notice != null && globalError != null && isAuthFailure(notice.message);
   return (
     <>
@@ -95,15 +95,17 @@ export default function ErrorBanner() {
             </p>
           )}
           <div className="btn-row global-error-actions">
-            <button type="button" className="btn btn-primary" onClick={runGlobalRetry}>
-              Retry
-            </button>
+            {globalError?.retry && (
+              <button type="button" className="btn btn-primary" onClick={runGlobalRetry}>
+                Retry
+              </button>
+            )}
             {auth && (
-              <Link className="btn btn-signin" to="/login?reason=auth" onClick={clearGlobalError}>
+              <Link className="btn btn-signin" to="/login?reason=auth" onClick={dismissErrorBanner}>
                 Sign in
               </Link>
             )}
-            <button type="button" className="btn" onClick={clearGlobalError}>
+            <button type="button" className="btn" onClick={dismissErrorBanner}>
               Dismiss
             </button>
           </div>

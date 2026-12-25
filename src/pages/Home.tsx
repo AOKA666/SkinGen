@@ -9,6 +9,7 @@ import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
 import { getSession, requestExport, safeVisitorErrorMessage, type Entitlement } from "../lib/api";
 import {
   clearGlobalError,
+  dismissErrorBanner,
   getWorkbenchState,
   isRemainingEmpty,
   openPaymentPrompt,
@@ -66,10 +67,15 @@ export default function Home() {
     startedAt,
     selectedFile,
     remaining,
+    globalError,
+    softNotice,
   } = useWorkbench();
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const editorCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const workbenchRef = useRef<HTMLElement>(null);
+  const [stageInView, setStageInView] = useState(true);
+  const [readyBannerPending, setReadyBannerPending] = useState(false);
   /** Default generate mode is image-to-skin; text is a secondary switch. */
   const [genMode, setGenMode] = useState<"image" | "text">("image");
   /** Edit skin shares the left workbench; optional after a skin exists. */
@@ -164,10 +170,14 @@ export default function Home() {
     prevPhaseRef.current = phase;
     if (phase === "generating") {
       pendingTitleAlertRef.current = false;
+      setReadyBannerPending(false);
       document.title = `Generating… · SkinGen`;
     } else if (prev === "generating") {
       const succeeded = Boolean(skinUrl) && (phase === "result" || phase === "quota");
       const failed = phase === "failure";
+      if (succeeded) {
+        setReadyBannerPending(true);
+      }
       if (document.hidden && (succeeded || failed)) {
         pendingTitleAlertRef.current = true;
         document.title = succeeded ? "✓ Skin ready! — SkinGen" : "Generation stopped — SkinGen";
@@ -187,6 +197,49 @@ export default function Home() {
       window.removeEventListener("focus", onVisible);
     };
   }, [phase, skinUrl]);
+
+  useEffect(() => {
+    const el = workbenchRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        const visible = Boolean(entry?.isIntersecting);
+        setStageInView(visible);
+      },
+      { threshold: 0.12 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (stageInView && readyBannerPending) {
+      setReadyBannerPending(false);
+    }
+  }, [stageInView, readyBannerPending]);
+
+  const scrollToWorkbench = (dismissReady = false) => {
+    if (dismissReady) setReadyBannerPending(false);
+    const el = workbenchRef.current ?? document.getElementById("main");
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const handleTryIdea = (ideaPrompt: string): "applied" | "copied" => {
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(ideaPrompt).catch(() => {});
+    }
+    if (phase === "generating") {
+      return "copied";
+    }
+    setGenMode("text");
+    setLeftStep("generate");
+    setPrompt(ideaPrompt);
+    scrollToWorkbench(false);
+    window.setTimeout(() => {
+      document.getElementById("skin-prompt")?.focus({ preventScroll: true });
+    }, 350);
+    return "applied";
+  };
 
   useEffect(() => {
     return () => {
@@ -477,12 +530,14 @@ export default function Home() {
     : hasSkin
       ? `${skinName ?? "Starting skin"} · 64×64`
       : "Example skin · 64×64";
+  const hasTopErrorBanner = Boolean(globalError || softNotice);
   const showBanner =
-    phase === "failure" ||
-    phase === "invalid" ||
-    phase === "signin-required" ||
-    phase === "download-success";
-  const showStubBanner = (phase === "result" || phase === "download-success" || phase === "quota") && job?.backend === "stub" && Boolean(job.stub_label);
+    !hasTopErrorBanner &&
+    (phase === "failure" ||
+      phase === "invalid" ||
+      phase === "signin-required" ||
+      phase === "download-success");
+  const showStubBanner = !hasTopErrorBanner && (phase === "result" || phase === "download-success" || phase === "quota") && job?.backend === "stub" && Boolean(job.stub_label);
 
   const inputReady = genMode === "image" ? Boolean(selectedFile) : Boolean(prompt.trim());
   // Only an in-flight generate disables the button; input and
@@ -546,15 +601,56 @@ export default function Home() {
       <ErrorBanner />
       <GemToast />
       <Skip />
+      {!hasTopErrorBanner && !stageInView && busy && (
+        <div className="gen-float-bar is-working" role="status" aria-live="polite">
+          <span className="gen-float-dot" aria-hidden="true" />
+          <span className="gen-float-text">
+            Generating your skin… <strong>{formatElapsed(elapsedSec)}</strong>
+          </span>
+          <button
+            type="button"
+            className="btn gen-float-btn"
+            onClick={() => scrollToWorkbench(false)}
+          >
+            View progress ↑
+          </button>
+        </div>
+      )}
+      {!hasTopErrorBanner && !stageInView && !busy && readyBannerPending && showViewer && (
+        <div className="gen-float-bar is-ready" role="status" aria-live="polite">
+          <span className="gen-float-check" aria-hidden="true">✓</span>
+          <span className="gen-float-text">
+            <strong>Your skin is ready!</strong> Scroll back to preview and download.
+          </span>
+          <div className="gen-float-actions">
+            <button
+              type="button"
+              className="btn btn-primary gen-float-btn"
+              onClick={() => scrollToWorkbench(true)}
+            >
+              View &amp; download ↑
+            </button>
+            <button
+              type="button"
+              className="gen-float-close"
+              aria-label="Dismiss ready notice"
+              onClick={() => setReadyBannerPending(false)}
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
       <div className="first-screen">
         <Nav />
-        <main id="main" className="first-tool">
+        <main id="main" ref={workbenchRef} className="first-tool">
           {showBanner && (
             <div className="wrap first-screen-banner">
               {renderBanner(phase, errorText, {
                 onGenerate,
                 setPhase,
                 onImport: () => importRef.current?.click(),
+                onDismiss: dismissErrorBanner,
               })}
             </div>
           )}
@@ -838,7 +934,12 @@ export default function Home() {
                       onUserPause={() => setSpinning(false)}
                     />
                   ) : phase === "generating" ? (
-                    <GeneratingStage elapsedSec={elapsedSec} source={job?.source ?? genMode} style={style} />
+                    <GeneratingStage
+                      elapsedSec={elapsedSec}
+                      source={job?.source ?? genMode}
+                      style={style}
+                      isGuest={remaining?.kind === "guest"}
+                    />
                   ) : (
                     <div className="stage-example-wrap" aria-label="Image to skin style preview">
                       <div className="stage-example">
@@ -955,7 +1056,7 @@ export default function Home() {
           if (f) void onImport(f);
         }}
       />
-      <HomeLower />
+      <HomeLower isGenerating={busy} onTryIdea={handleTryIdea} />
       <Footer />
     </div>
   );
@@ -968,6 +1069,7 @@ function renderBanner(
     onGenerate: () => void;
     setPhase: (p: Phase) => void;
     onImport: () => void;
+    onDismiss: () => void;
   },
 ) {
   if (phase === "failure") {
@@ -987,6 +1089,9 @@ function renderBanner(
           <Link className="btn" to="/contact">
             Contact
           </Link>
+          <button type="button" className="btn" onClick={actions.onDismiss}>
+            Dismiss
+          </button>
         </div>
       </div>
     );
@@ -1001,6 +1106,9 @@ function renderBanner(
         <div className="btn-row">
           <button type="button" className="btn btn-primary" onClick={() => actions.setPhase("empty")}>
             Choose a different file
+          </button>
+          <button type="button" className="btn" onClick={actions.onDismiss}>
+            Dismiss
           </button>
         </div>
       </div>
@@ -1018,6 +1126,9 @@ function renderBanner(
           <Link className="btn" to="/login?reason=auth">
             Sign in with Google
           </Link>
+          <button type="button" className="btn" onClick={actions.onDismiss}>
+            Dismiss
+          </button>
         </div>
       </div>
     );
@@ -1030,6 +1141,9 @@ function renderBanner(
           <Link className="btn btn-primary" to="/how-to-apply">
             How to apply
           </Link>
+          <button type="button" className="btn" onClick={actions.onDismiss}>
+            Dismiss
+          </button>
         </div>
       </div>
     );

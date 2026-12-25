@@ -27,16 +27,16 @@ export const GENERATING_REFUND_NOTE =
 
 export const GENERATING_STAGES_TEXT: readonly GeneratingStage[] = [
   { label: "Safety check", at: 0 },
-  { label: "Designing outfit & colors", at: 2 },
-  { label: "Building 64×64 skin map", at: 6 },
-  { label: "Final review", at: 10 },
+  { label: "Designing outfit & colors", at: 1 },
+  { label: "Building 64×64 skin map", at: 3 },
+  { label: "Final review", at: 6 },
 ];
 
 export const GENERATING_STAGES_IMAGE: readonly GeneratingStage[] = [
   { label: "Preparing your image", at: 0 },
-  { label: "Reading colors & outfit", at: 3 },
-  { label: "Building 64×64 skin map", at: 25 },
-  { label: "Final review", at: 50 },
+  { label: "Reading colors & outfit", at: 2 },
+  { label: "Building 64×64 skin map", at: 10 },
+  { label: "Final review", at: 18 },
 ];
 
 export const GENERATING_TIPS: readonly GeneratingTip[] = [
@@ -75,18 +75,18 @@ export function generatingStageIndex(seconds: number, source: GeneratingSource):
 export function generatingStatusCopy(seconds: number, source: GeneratingSource): string {
   const s = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
   if (source === "text") {
-    if (s >= 45) return "Taking longer than usual. You can switch tabs — we’ll mark this tab when your skin is ready.";
-    if (s >= 2) return "Usually takes 10–20 seconds. We’ll mark this tab when your skin is ready.";
+    if (s >= 20) return "Taking longer than usual. You can switch tabs — we’ll mark this tab when your skin is ready.";
+    if (s >= 1) return "Usually takes 5–10 seconds. We’ll mark this tab when your skin is ready.";
     return "Checking your description…";
   }
   if (s >= GENERATING_COPY_LONGER_AT) {
     return "Taking longer than usual. You can switch tabs — we’ll mark this tab when your skin is ready.";
   }
   if (s >= GENERATING_COPY_STILL_WORKING_AT) {
-    return "Almost there. You can switch tabs — we’ll mark this tab when your skin is ready.";
+    return "Taking a bit longer than usual — you can switch tabs and we’ll mark this tab when it’s ready.";
   }
   if (s >= GENERATING_COPY_WAITING_AT) {
-    return "Usually takes about a minute. You can switch tabs — we’ll mark this tab when your skin is ready.";
+    return "Usually takes 15–25 seconds. You can switch tabs — we’ll mark this tab when your skin is ready.";
   }
   return "Uploading and preparing your image…";
 }
