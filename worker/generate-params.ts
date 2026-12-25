@@ -9,6 +9,7 @@ import {
   type LiveGenerateInput,
   type LiveGenerateResult,
 } from "./generate-live";
+import type { SkinStyleId } from "../shared/skin-styles";
 import { hasDeepSeek, type Env } from "./types";
 import {
   buildImagePrompt,
@@ -478,8 +479,12 @@ function readDesign(text: string) {
   return raw;
 }
 
-export async function designSpecFromPrompt(env: Env, prompt: string): Promise<{ spec: SkinSpec; model_id: string; usage?: ImageUsage }> {
-  const ran = await postChatCompletions(env, buildPrompt(prompt));
+export async function designSpecFromPrompt(
+  env: Env,
+  prompt: string,
+  style?: SkinStyleId,
+): Promise<{ spec: SkinSpec; model_id: string; usage?: ImageUsage }> {
+  const ran = await postChatCompletions(env, buildPrompt(prompt, style));
   try {
     const spec = sanitize(readDesign(ran.text));
     return { spec, model_id: ran.model_id, usage: ran.usage };
@@ -497,6 +502,7 @@ export async function designSpecFromImage(
   env: Env,
   prompt: string,
   image: Uint8Array,
+  style?: SkinStyleId,
 ): Promise<{ spec: SkinSpec; model_id: string; usage?: ImageUsage }> {
   const kind = sniffImage(image);
   if (kind === "unknown") {
@@ -505,7 +511,7 @@ export async function designSpecFromImage(
   const mime = kind === "jpeg" ? "image/jpeg" : kind === "webp" ? "image/webp" : "image/png";
   const dataUrl = `data:${mime};base64,${toBase64(image)}`;
   const content: ChatContentPart[] = [
-    { type: "text", text: buildImagePrompt(prompt || "") },
+    { type: "text", text: buildImagePrompt(prompt || "", style) },
     { type: "image_url", image_url: { url: dataUrl } },
   ];
   const visionModel = deepseekVisionModel(env);
@@ -578,7 +584,7 @@ export async function generateParamSkin(env: Env, input: LiveGenerateInput): Pro
     spec = sanitize(input.spec);
   } else if (input.source === "image") {
     if (!input.upload) throw new Error("Choose a supported image before you generate.");
-    const ran = await designSpecFromImage(env, input.prompt || "", input.upload);
+    const ran = await designSpecFromImage(env, input.prompt || "", input.upload, input.style);
     spec = ran.spec;
     modelId = ran.model_id;
     usage = ran.usage;
@@ -586,7 +592,7 @@ export async function generateParamSkin(env: Env, input: LiveGenerateInput): Pro
     if (!input.prompt.trim()) {
       throw new Error("Describe a character you have the right to request, or choose a file.");
     }
-    const ran = await designSpecFromPrompt(env, input.prompt);
+    const ran = await designSpecFromPrompt(env, input.prompt, input.style);
     spec = ran.spec;
     modelId = ran.model_id;
     usage = ran.usage;

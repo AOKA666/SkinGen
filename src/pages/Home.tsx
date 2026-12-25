@@ -23,9 +23,10 @@ import {
 } from "../lib/workbench-store";
 import { formatElapsed } from "../lib/generating-progress";
 import { GeneratingStage } from "../components/GeneratingStage";
-import { PRESETS, type PresetLook } from "../lib/presets";
-import { GallerySkin, galleryModel } from "../components/GallerySkin";
+import { GallerySkin } from "../components/GallerySkin";
 import { EmeraldIcon } from "../components/EmeraldIcon";
+import { SKIN_STYLES, getSkinStyle, type SkinStyleId } from "@shared/skin-styles";
+import { MAX_CLIENT_UPLOAD_BYTES, isSupportedUploadFile, prepareImageForUpload } from "../lib/image-upload";
 import type { Job } from "@contracts/types";
 import { HomeLower } from "./HomeLower";
 
@@ -53,6 +54,7 @@ export default function Home() {
     session,
     prompt,
     model,
+    style,
     phase,
     errorText,
     job,
@@ -71,8 +73,23 @@ export default function Home() {
   const [genMode, setGenMode] = useState<"image" | "text">("image");
   /** Edit skin shares the left workbench; optional after a skin exists. */
   const [leftStep, setLeftStep] = useState<"generate" | "edit">("generate");
+  const [preparingFile, setPreparingFile] = useState(false);
   const [examplePose, setExamplePose] = useState<{ back: boolean }>();
-  const [exampleSpin, setExampleSpin] = useState(() => typeof window !== "undefined" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [reducedMotion, setReducedMotion] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      : false,
+  );
+  const [exampleSpin, setExampleSpin] = useState(() => !reducedMotion);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onChange = () => setReducedMotion(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  const exampleWalk = !reducedMotion;
+  const activeStyle = getSkinStyle(style);
   const [previewAngle, setPreviewAngle] = useState<PreviewAngle>("front");
   const [dragOver, setDragOver] = useState(false);
   /**
@@ -93,6 +110,7 @@ export default function Home() {
     }
     return 0;
   });
+  const setStyle = (value: SkinStyleId) => patchWorkbench({ style: value });
   const setPrompt = (value: string) => patchWorkbench({ prompt: value });
   const setModel = (value: "classic" | "slim") => patchWorkbench({ model: value });
   const setPhase = (value: Phase) => patchWorkbench({ phase: value });
@@ -162,6 +180,15 @@ export default function Home() {
         document.title = baseTitleRef.current;
       }
     };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const param = new URLSearchParams(window.location.search).get("style");
+    if (param && SKIN_STYLES.some((s) => s.id === param)) {
+      setStyle(param as SkinStyleId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -276,9 +303,10 @@ export default function Home() {
     }
     // Image mode must stay image even if leftover prompt text is present.
     if (genMode === "image") {
+      if (preparingFile) return;
       const file = getWorkbenchState().selectedFile;
       if (!file) {
-        reportGlobalError("Choose a supported image before you generate: PNG, JPEG, or WebP, up to 8 MB.", () =>
+        reportGlobalError("Choose a supported image before you generate: PNG, JPEG, WebP, or HEIC, up to 20 MB.", () =>
           fileRef.current?.click(),
         );
         return;
@@ -293,44 +321,41 @@ export default function Home() {
     reportGlobalError("Describe a character to generate, or switch to From image.");
   };
 
-  const onChooseFile = (file: File | null) => {
-    patchWorkbench({ selectedFile: file });
-    if (!file) return;
-    const type = file.type;
-    const ok = type === "image/png" || type === "image/jpeg" || type === "image/webp" || type === "image/jpg";
-    const cap = entitlement?.max_upload_bytes ?? 8388608;
-    const rejectFile = (message: string) => {
+  const onChooseFile = async (file: File | null) => {
+    if (!file) {
       patchWorkbench({ selectedFile: null });
-      reportGlobalError(message, () => fileRef.current?.click());
-    };
-    if (!ok) {
-      rejectFile("Choose a supported image: PNG, JPEG, or WebP, up to 8 MB.");
       return;
     }
-    if (file.size > cap) {
-      rejectFile("This file is larger than the 8 MB upload cap. Choose a smaller PNG, JPEG, or WebP.");
+    const rejectFile = (message: string) => {
+      setPreparingFile(false);
+      patchWorkbench({ selectedFile: null });
+      if (fileRef.current) fileRef.current.value = "";
+      reportGlobalError(message, () => fileRef.current?.click());
+    };
+    if (!isSupportedUploadFile(file)) {
+      rejectFile("Choose a supported image: PNG, JPEG, WebP, or HEIC, up to 20 MB.");
+      return;
+    }
+    if (file.size > MAX_CLIENT_UPLOAD_BYTES) {
+      rejectFile("This file is larger than 20 MB. Choose a smaller PNG, JPEG, WebP, or HEIC photo.");
       return;
     }
     setGenMode("image");
     clearGlobalError();
-    if (phase === "invalid" || phase === "failure") setPhase(hasSkin ? "result" : "empty");
-  };
-
-  // Remix a look loads the bundled preset skin straight into the workbench,
-  // the same path as importing a skin PNG. It does not POST /api/generate, so
-  // a card click cannot fail on the backend and consumes no generation quota.
-  const onRemix = (look: PresetLook) => {
-    patchWorkbench({
-      skinUrl: look.skin,
-      model: galleryModel(look.skin),
-      skinName: look.name,
-      job: null,
-      dirty: true,
-      spinning: true,
-      errorText: "",
-      phase: "result",
-    });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setPreparingFile(true);
+    try {
+      const prepared = await prepareImageForUpload(file, entitlement?.max_upload_bytes ?? 8388608);
+      patchWorkbench({ selectedFile: prepared });
+      if (phase === "invalid" || phase === "failure") setPhase(hasSkin ? "result" : "empty");
+    } catch (err) {
+      rejectFile(
+        err instanceof Error
+          ? err.message
+          : "Could not read this photo. Try a PNG, JPEG, WebP, or HEIC image up to 20 MB.",
+      );
+    } finally {
+      setPreparingFile(false);
+    }
   };
 
   /** Last resort for export: read the current skin file itself (preset or imported skin with no editor cache yet). */
@@ -542,7 +567,12 @@ export default function Home() {
                   {genMode === "image" ? (
                     <div className="gen-field">
                       <div className="gen-field-label">Photo or drawing</div>
-                      {selectedFile ? (
+                      {preparingFile ? (
+                        <div className="drop-zone is-selected" aria-live="polite">
+                          <div className="drop-zone-title">Preparing photo…</div>
+                          <div className="drop-zone-meta">Converting HEIC / optimizing size</div>
+                        </div>
+                      ) : selectedFile ? (
                         <div className="drop-zone is-selected" aria-live="polite">
                           <svg className="drop-zone-icon" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                             <circle cx="12" cy="12" r="9" />
@@ -604,7 +634,7 @@ export default function Home() {
                           >
                             Choose a file
                           </button>
-                          <div className="drop-zone-meta">PNG, JPEG or WebP, up to 8 MB</div>
+                          <div className="drop-zone-meta">PNG, JPEG, WebP or HEIC, up to 20 MB</div>
                         </div>
                       )}
                     </div>
@@ -626,6 +656,40 @@ export default function Home() {
                       />
                     </div>
                   )}
+                  <div className="style-picker" role="group" aria-label="Generation style">
+                    <div className="style-picker-head">
+                      <span className="gen-field-label">Style</span>
+                      <span className="style-picker-hint">{activeStyle.tagline}</span>
+                    </div>
+                    <div className="style-picker-grid">
+                      {SKIN_STYLES.map((item) => {
+                        const active = style === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className={`style-chip${active ? " is-on" : ""}${item.id === "christmas" ? " is-festive" : ""}`}
+                            aria-pressed={active}
+                            disabled={busy}
+                            title={item.tagline}
+                            onClick={() => {
+                              setStyle(item.id);
+                              if (!hasSkin && phase !== "generating") {
+                                setExamplePose(undefined);
+                                setExampleSpin(true);
+                              }
+                            }}
+                          >
+                            {item.badge && <span className="style-chip-badge">{item.badge}</span>}
+                            <span className="style-chip-art" aria-hidden="true">
+                              <GallerySkin url={item.skin} label={`${item.label} style`} />
+                            </span>
+                            <span className="style-chip-label">{item.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                   <div className="model-type" role="group" aria-label="Arm width">
                     <div className="gen-field-label">Model type</div>
                     <div className="model-type-tabs">
@@ -656,17 +720,19 @@ export default function Home() {
                         genMode === "image" ? Boolean(selectedFile) : Boolean(prompt.trim());
                       // Only an in-flight generate disables the button; input and
                       // quota blockers stay clickable and open the payment dialog.
-                      const canGenerate = !busy;
+                      const canGenerate = !busy && !preparingFile;
                       const guest = remaining?.kind === "guest";
                       const helper = quotaExhausted
                         ? guest ? "Your first Google sign-in includes 1 free Emerald." : "Top up your Emeralds to generate another skin."
-                        : !inputReady
-                          ? genMode === "image"
-                            ? "Choose an image to continue. PNG, JPEG or WebP, up to 8 MB."
-                            : "Write a short description to continue."
-                          : genMode === "image"
-                            ? "PNG, JPEG or WebP, up to 8 MB."
-                            : "Text mode sends source text only. Switch to From image to use a photo.";
+                        : preparingFile
+                          ? "Preparing your photo for upload…"
+                          : !inputReady
+                            ? genMode === "image"
+                              ? "Choose an image to continue. PNG, JPEG, WebP or HEIC, up to 20 MB."
+                              : "Write a short description to continue."
+                            : genMode === "image"
+                              ? "PNG, JPEG, WebP or HEIC, up to 20 MB."
+                              : "Text mode sends source text only. Switch to From image to use a photo.";
                       return (
                         <>
                           <button
@@ -696,6 +762,9 @@ export default function Home() {
                             </Link>
                           )}
                           <p className="upload-hint">{helper}</p>
+                          <p className="value-strip">
+                            No subscription · <strong>$0.15–$0.25/skin</strong> · Free 1st try
+                          </p>
                         </>
                       );
                     })()}
@@ -743,19 +812,27 @@ export default function Home() {
                       onUserPause={() => setSpinning(false)}
                     />
                   ) : phase === "generating" ? (
-                    <GeneratingStage elapsedSec={elapsedSec} source={job?.source ?? genMode} />
+                    <GeneratingStage elapsedSec={elapsedSec} source={job?.source ?? genMode} style={style} />
                   ) : (
-                    <div className="stage-example" aria-label="Image to skin example">
-                      <figure>
-                        <img src="/assets/illustrations/teen.png" alt="Student wearing a plaid shirt and carrying books" />
-                        <figcaption>Uploaded image</figcaption>
-                      </figure>
-                      <span aria-hidden="true">→</span>
-                      <figure>
-                        <GallerySkin url="/assets/skins/teen.png" label="3D skin in a plaid shirt"
-                          spin={exampleSpin} pose={examplePose} pause={() => setExampleSpin(false)} />
-                        <figcaption>3D skin &middot; Drag to rotate</figcaption>
-                      </figure>
+                    <div className="stage-example-wrap" aria-label="Image to skin style preview">
+                      <div className="stage-example">
+                        <figure>
+                          <img src="/assets/illustrations/teen.png" alt="Student wearing a plaid shirt and carrying books" />
+                          <figcaption>Uploaded photo</figcaption>
+                        </figure>
+                        <span className="stage-example-arrow" aria-hidden="true">→</span>
+                        <figure>
+                          <GallerySkin
+                            url={activeStyle.skin}
+                            label={`${activeStyle.label} 3D skin example`}
+                            spin={exampleSpin}
+                            walking={exampleWalk}
+                            pose={examplePose}
+                            pause={() => setExampleSpin(false)}
+                          />
+                          <figcaption>{activeStyle.label} style &middot; Drag to rotate</figcaption>
+                        </figure>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -819,19 +896,6 @@ export default function Home() {
               </div>
             </div>
             </div>
-            <section className="home-looks" aria-label="Example skins you can load straight into the workbench">
-              <div className="looks-group" id="remix">
-                <h2 className="looks-title">Remix a look</h2>
-                <p className="looks-lead">
-                  Drag a skin to rotate it. Choose Remix this look to edit it for free, no account needed.
-                </p>
-                <div className="remix-grid looks-compact">
-                  {PRESETS.map((look) => (
-                    <LookCard key={look.id} look={look} cta="Remix this look" onRemix={onRemix} />
-                  ))}
-                </div>
-              </div>
-            </section>
           </div>
         </main>
         <p className="wrap home-faq-line">
@@ -841,7 +905,7 @@ export default function Home() {
       <input
         ref={fileRef}
         type="file"
-        accept="image/png,image/jpeg,image/webp"
+        accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif"
         hidden
         onChange={(e) => onChooseFile(e.target.files?.[0] ?? null)}
       />
@@ -858,24 +922,6 @@ export default function Home() {
       <HomeLower />
       <Footer />
     </div>
-  );
-}
-
-function LookCard({ look, cta, onRemix }: { look: PresetLook; cta: string; onRemix: (look: PresetLook) => void }) {
-  return (
-    <article className={`remix-card ${look.tint}`}>
-      <div className="remix-art">
-        <div className="remix-preview-figure">
-          <GallerySkin url={look.skin} label={look.name} />
-        </div>
-      </div>
-      <div className="remix-body">
-        <h3>{look.name}</h3>
-        <button type="button" className="btn" onClick={() => onRemix(look)}>
-          {cta}
-        </button>
-      </div>
-    </article>
   );
 }
 

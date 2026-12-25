@@ -16,6 +16,7 @@
     "@jsquash/webp": "^1.5.0",
     "@waffo/pancake-ts": "latest",
     "fflate": "^0.8.2",
+    "heic2any": "^0.0.4",
     "hono": "^4.7.11",
     "jpeg-js": "^0.4.4",
     "react": "^18.3.1",
