@@ -204,6 +204,9 @@ const pages = [
     description:
       "Emerald returns for failed generations and purchase refund rules for prepaid Emerald packs.",
     indexableLater: false,
+    // Even though /refund stays noindex, its canonical / og:url must still
+    // point at the confirmed official origin so the URL signal is consistent.
+    canonicalEvenNoindex: true,
     body: loadBody("refund.html"),
   },
   {
@@ -286,7 +289,7 @@ for (const page of pages) {
   // Emit canonical / og:url only with a confirmed official SITE_URL.
   html = html.replace(/<link[^>]*rel=["']canonical["'][^>]*>/gi, "");
   html = html.replace(/<meta[^>]*property=["']og:url["'][^>]*>/gi, "");
-  if (confirmed && page.indexableLater) {
+  if (confirmed && (page.indexableLater || page.canonicalEvenNoindex)) {
     const canon = page.path === "/" ? `${siteUrl}/` : `${siteUrl}${page.path}`;
     html = html.replace("</head>", `  <link rel="canonical" href="${canon}" />\n  <meta property="og:url" content="${canon}" />\n  </head>`);
   }
