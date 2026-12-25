@@ -87,24 +87,11 @@ export default function Home() {
       ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
       : false,
   );
-  const [isDesktop, setIsDesktop] = useState(() =>
-    typeof window !== "undefined" && typeof window.matchMedia === "function"
-      ? window.matchMedia("(min-width: 901px)").matches
-      : true,
-  );
   const [exampleSpin, setExampleSpin] = useState(() => !reducedMotion);
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     const onChange = () => setReducedMotion(mq.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const mq = window.matchMedia("(min-width: 901px)");
-    const onChange = () => setIsDesktop(mq.matches);
-    setIsDesktop(mq.matches);
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, []);
@@ -132,7 +119,6 @@ export default function Home() {
   });
   const setStyle = (value: SkinStyleId) => patchWorkbench({ style: value });
   const setPrompt = (value: string) => patchWorkbench({ prompt: value });
-  const setModel = (value: "classic" | "slim") => patchWorkbench({ model: value });
   const setPhase = (value: Phase) => patchWorkbench({ phase: value });
   const setDirty = (value: boolean) => patchWorkbench({ dirty: value });
   const setSpinning = (value: boolean) => patchWorkbench({ spinning: value });
@@ -862,35 +848,8 @@ export default function Home() {
                       })}
                     </div>
                   </div>
-                  <div className="model-type" role="group" aria-label="Arm width">
-                    <div className="gen-field-label">Model type</div>
-                    <div className="model-type-tabs">
-                      <button
-                        type="button"
-                        className={`model-type-tab${model === "classic" ? " is-on" : ""}`}
-                        aria-pressed={model === "classic"}
-                        disabled={busy}
-                        onClick={() => setModel("classic")}
-                      >
-                        Classic · 4px arms
-                      </button>
-                      <button
-                        type="button"
-                        className={`model-type-tab${model === "slim" ? " is-on" : ""}`}
-                        aria-pressed={model === "slim"}
-                        disabled={busy}
-                        onClick={() => setModel("slim")}
-                      >
-                        Slim · 3px arms
-                      </button>
-                    </div>
-                  </div>
-                  {!isDesktop && (
-                    <>
-                      <div className="gen-card-spacer" aria-hidden="true" />
-                      <div className="gen-card-footer">{renderGenerateActions(false)}</div>
-                    </>
-                  )}
+                  <div className="gen-card-spacer" aria-hidden="true" />
+                  <div className="gen-card-footer">{renderGenerateActions(false)}</div>
                 </form>
               ) : (
                 <div className="bench-edit" id="studio-edit">
@@ -964,9 +923,6 @@ export default function Home() {
                   )}
                 </div>
                 <div className="stage-dock">
-                  {isDesktop && (
-                    <div className="stage-dock-generate">{renderGenerateActions(true)}</div>
-                  )}
                   <div className="stage-bar">
                     <span className="stage-name">{stageLabel}</span>
                     <div className="stage-actions">
