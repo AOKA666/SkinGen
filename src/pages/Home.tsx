@@ -25,6 +25,7 @@ import { formatElapsed } from "../lib/generating-progress";
 import { GeneratingStage } from "../components/GeneratingStage";
 import { GallerySkin } from "../components/GallerySkin";
 import { EmeraldIcon } from "../components/EmeraldIcon";
+import { ResultFeedback } from "../components/ResultFeedback";
 import { SKIN_STYLES, getSkinStyle, type SkinStyleId } from "@shared/skin-styles";
 import { MAX_CLIENT_UPLOAD_BYTES, isSupportedUploadFile, prepareImageForUpload } from "../lib/image-upload";
 import type { Job } from "@contracts/types";
@@ -208,6 +209,7 @@ export default function Home() {
       : entitlement !== undefined && !entitlement.gen_unlimited && entitlement.gen_remaining <= 0);
   const hasSkin = Boolean(skinUrl);
   const showViewer = hasSkin && phase !== "generating";
+  const showResultFeedback = Boolean(showViewer && job?.job_id && job.job_status === "succeeded");
   const showingExample = !hasSkin && phase !== "generating";
   const rotating = showingExample ? exampleSpin : spinning && showViewer;
   const busy = phase === "generating";
@@ -893,6 +895,9 @@ export default function Home() {
                     </button>
                   </span>
                 </div>
+                {showResultFeedback && job ? (
+                  <ResultFeedback key={job.job_id} jobId={job.job_id} />
+                ) : null}
               </div>
             </div>
             </div>

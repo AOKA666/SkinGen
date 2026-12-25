@@ -2228,6 +2228,69 @@ textarea { min-height: 140px; resize: vertical; }
 }
 .btn-spin { cursor: pointer; border: 2px solid #1E1A15; background: #FFFFFF; }
 .btn-spin.is-on { background: #1E1A15; color: #FFFFFF; }
+.result-feedback {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-elevated);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.result-feedback-label {
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.result-feedback-thanks {
+  font-weight: 500;
+  color: var(--ok);
+}
+.result-feedback-actions,
+.result-feedback-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.result-feedback-btn,
+.result-feedback-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: #FFFFFF;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.result-feedback-btn {
+  min-width: 36px;
+  font-size: 14px;
+}
+.result-feedback-btn:hover,
+.result-feedback-chip:hover {
+  background: var(--bg-hover);
+  border-color: var(--text-muted);
+}
+.result-feedback-btn:focus-visible,
+.result-feedback-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 640px) {
+  .result-feedback {
+    padding: 8px 14px;
+  }
+}
 .stage-example-wrap {
   position: absolute;
   inset: 0;
