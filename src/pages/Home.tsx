@@ -81,11 +81,24 @@ export default function Home() {
       ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
       : false,
   );
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(min-width: 901px)").matches
+      : true,
+  );
   const [exampleSpin, setExampleSpin] = useState(() => !reducedMotion);
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     const onChange = () => setReducedMotion(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(min-width: 901px)");
+    const onChange = () => setIsDesktop(mq.matches);
+    setIsDesktop(mq.matches);
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, []);
@@ -471,6 +484,63 @@ export default function Home() {
     phase === "download-success";
   const showStubBanner = (phase === "result" || phase === "download-success" || phase === "quota") && job?.backend === "stub" && Boolean(job.stub_label);
 
+  const inputReady = genMode === "image" ? Boolean(selectedFile) : Boolean(prompt.trim());
+  // Only an in-flight generate disables the button; input and
+  // quota blockers stay clickable and open the payment dialog.
+  const canGenerate = !busy && !preparingFile;
+  const isGuestRemaining = remaining?.kind === "guest";
+  const generateHelper = quotaExhausted
+    ? isGuestRemaining
+      ? "Your first Google sign-in includes 1 free Emerald."
+      : "Top up your Emeralds to generate another skin."
+    : preparingFile
+      ? "Preparing your photo for upload…"
+      : !inputReady
+        ? genMode === "image"
+          ? "Choose an image to continue. PNG, JPEG, WebP or HEIC, up to 20 MB."
+          : "Write a short description to continue."
+        : genMode === "image"
+          ? "PNG, JPEG, WebP or HEIC, up to 20 MB."
+          : "Text mode sends source text only. Switch to From image to use a photo.";
+
+  const renderGenerateActions = (compact = false) => (
+    <>
+      <button
+        type={leftStep === "generate" ? "submit" : "button"}
+        form={leftStep === "generate" ? "skin-generate-form" : undefined}
+        className={`btn btn-generate${inputReady && canGenerate ? " is-ready" : ""}${
+          quotaExhausted ? " is-empty" : ""
+        }`}
+        disabled={busy}
+        aria-disabled={busy}
+        onClick={leftStep === "generate" ? undefined : onGenerate}
+      >
+        {remaining?.unlimited ? (
+          "Generate skin · unlimited"
+        ) : isGuestRemaining ? (
+          remaining.value ? "Generate skin - 1 free this month" : "Free generation used"
+        ) : remaining ? (
+          <>
+            Generate skin · 1 <EmeraldIcon size={16} /> · {remainingLabel(remaining)}
+          </>
+        ) : (
+          "Generate skin"
+        )}
+      </button>
+      {quotaExhausted && (
+        <Link className="quota-inline-topup" to={isGuestRemaining ? "/login?reason=quota" : remaining?.pricingHref ?? "/pricing"}>
+          {isGuestRemaining ? "Sign in with Google" : "Top up Emeralds"}
+        </Link>
+      )}
+      <p className="upload-hint">{generateHelper}</p>
+      {!compact && (
+        <p className="value-strip">
+          No subscription · <strong>$0.15–$0.25/skin</strong> · Free 1st try
+        </p>
+      )}
+    </>
+  );
+
   return (
     <div className={bodyClass}>
       <ErrorBanner />
@@ -540,9 +610,13 @@ export default function Home() {
             <div className="bench-left">
               {leftStep === "generate" ? (
                 <form
+                  id="skin-generate-form"
                   className="gen-card"
                   aria-label="Image to skin and text to skin"
-                  onSubmit={(e) => e.preventDefault()}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    onGenerate();
+                  }}
                 >
                   <div className="gen-mode-tabs" role="tablist" aria-label="Generate mode">
                     <button
@@ -715,62 +789,12 @@ export default function Home() {
                       </button>
                     </div>
                   </div>
-                  <div className="gen-card-spacer" aria-hidden="true" />
-                  <div className="gen-card-footer">
-                    {(() => {
-                      const inputReady =
-                        genMode === "image" ? Boolean(selectedFile) : Boolean(prompt.trim());
-                      // Only an in-flight generate disables the button; input and
-                      // quota blockers stay clickable and open the payment dialog.
-                      const canGenerate = !busy && !preparingFile;
-                      const guest = remaining?.kind === "guest";
-                      const helper = quotaExhausted
-                        ? guest ? "Your first Google sign-in includes 1 free Emerald." : "Top up your Emeralds to generate another skin."
-                        : preparingFile
-                          ? "Preparing your photo for upload…"
-                          : !inputReady
-                            ? genMode === "image"
-                              ? "Choose an image to continue. PNG, JPEG, WebP or HEIC, up to 20 MB."
-                              : "Write a short description to continue."
-                            : genMode === "image"
-                              ? "PNG, JPEG, WebP or HEIC, up to 20 MB."
-                              : "Text mode sends source text only. Switch to From image to use a photo.";
-                      return (
-                        <>
-                          <button
-                            type="button"
-                            className={`btn btn-generate${inputReady && canGenerate ? " is-ready" : ""}${
-                              quotaExhausted ? " is-empty" : ""
-                            }`}
-                            disabled={busy}
-                            aria-disabled={busy}
-                            onClick={onGenerate}
-                          >
-                            {remaining?.unlimited ? (
-                              "Generate skin · unlimited"
-                            ) : guest ? (
-                              remaining.value ? "Generate skin - 1 free this month" : "Free generation used"
-                            ) : remaining ? (
-                              <>
-                                Generate skin · 1 <EmeraldIcon size={16} /> · {remainingLabel(remaining)}
-                              </>
-                            ) : (
-                              "Generate skin"
-                            )}
-                          </button>
-                          {quotaExhausted && (
-                            <Link className="quota-inline-topup" to={guest ? "/login?reason=quota" : remaining?.pricingHref ?? "/pricing"}>
-                              {guest ? "Sign in with Google" : "Top up Emeralds"}
-                            </Link>
-                          )}
-                          <p className="upload-hint">{helper}</p>
-                          <p className="value-strip">
-                            No subscription · <strong>$0.15–$0.25/skin</strong> · Free 1st try
-                          </p>
-                        </>
-                      );
-                    })()}
-                  </div>
+                  {!isDesktop && (
+                    <>
+                      <div className="gen-card-spacer" aria-hidden="true" />
+                      <div className="gen-card-footer">{renderGenerateActions(false)}</div>
+                    </>
+                  )}
                 </form>
               ) : (
                 <div className="bench-edit" id="studio-edit">
@@ -839,6 +863,9 @@ export default function Home() {
                   )}
                 </div>
                 <div className="stage-dock">
+                  {isDesktop && (
+                    <div className="stage-dock-generate">{renderGenerateActions(true)}</div>
+                  )}
                   <div className="stage-bar">
                     <span className="stage-name">{stageLabel}</span>
                     <div className="stage-actions">
