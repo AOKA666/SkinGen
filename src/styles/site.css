@@ -3517,7 +3517,7 @@ body:has(.error-banner) {
 .skin-steps p { margin:0; }
 .photo-advice,.photo-pair { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:center; }
 .photo-pair { gap:14px; }
-.photo-pair img { aspect-ratio:1; height:auto; }
+.photo-pair img { aspect-ratio: 3 / 4; height: auto; object-position: 50% 20%; }
 .photo-pair figcaption { position:relative; background:#e4ecdb; text-align:center; font-size:14px; padding:10px 4px; font-weight:700; }
 .photo-pair figure:first-child figcaption { background:#f4dfc6; }
 .home-lower #back-to-tool { text-align:center; }

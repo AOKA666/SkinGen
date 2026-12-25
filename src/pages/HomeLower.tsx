@@ -218,11 +218,11 @@ export function HomeLower({
           </div>
           <div className="photo-pair">
             <figure>
-              <img loading="lazy" src={photoBad} alt="Underexposed tight crop showing only the face with no shoulders or clothing" width={420} height={420} />
+              <img loading="lazy" src={photoBad} alt="Underexposed tight crop showing only the face with no shoulders or clothing" width={420} height={560} />
               <figcaption>✕ Too dark and tight</figcaption>
             </figure>
             <figure>
-              <img loading="lazy" src={photoGood} alt="Evenly lit front portrait showing hair, face, and red plaid shirt" width={420} height={420} />
+              <img loading="lazy" src={photoGood} alt="Evenly lit upper-body portrait showing hair, face, shoulders, and full red plaid shirt" width={420} height={560} />
               <figcaption>✓ Clear face and outfit</figcaption>
             </figure>
           </div>
