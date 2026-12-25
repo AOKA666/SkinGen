@@ -15,14 +15,19 @@
  */
 
 import type { Env } from "./types";
+import { parseEmeraldSku } from "./payments/catalog";
 
 const EVENT_NAME_RE = /^[a-z][a-z0-9_]{1,39}$/;
 const SID_RE = /^[0-9a-f]{16}$/;
-/** Written only by the Worker's own payment code; the page route refuses them. */
+const ERROR_CODE_RE = /^[A-Za-z0-9_.:-]{1,40}$/;
+const ORDER_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const CHECKOUT_PROVIDER = "waffo_pancake";
+/** Written only by the Worker's own payment/auth code; the page route refuses them. */
 const WORKER_ONLY_EVENTS: ReadonlySet<string> = new Set([
   "purchase",
   "refund",
   "checkout_started",
+  "checkout_failed",
   "checkout_completed",
   "login_success",
 ]);
@@ -36,6 +41,7 @@ export type WorkerEventContext = { waitUntil(promise: Promise<unknown>): void };
 
 export type WorkerOwnedEventName =
   | "checkout_started"
+  | "checkout_failed"
   | "purchase"
   | "refund"
   | "checkout_completed"
@@ -234,11 +240,29 @@ export async function recordPageView(
   });
 }
 
+function parseCheckoutErrorCode(data: unknown): string {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return "http_error";
+  const obj = data as { error?: unknown; code?: unknown };
+  const errObj =
+    obj.error && typeof obj.error === "object" && !Array.isArray(obj.error)
+      ? (obj.error as { code?: unknown })
+      : null;
+  const raw =
+    typeof errObj?.code === "string"
+      ? errObj.code
+      : typeof obj.code === "string"
+        ? obj.code
+        : "";
+  const trimmed = raw.trim().slice(0, 40);
+  if (trimmed && ERROR_CODE_RE.test(trimmed)) return trimmed;
+  return "http_error";
+}
+
 /**
  * Wraps the checkout route's 200 response: once the provider checkout was
- * actually created, write checkout_started {plan} with an "evs_" id. A probe
- * request (x-shipsite-probe: 1) adds probe: 1 to the props. Measurement
- * never breaks checkout.
+ * actually created, write checkout_started {plan, plan_id, offer_id, order_id,
+ * provider} with an "evs_" id. A probe request (x-shipsite-probe: 1) adds
+ * probe: 1 to the props. Measurement never breaks checkout.
  */
 export async function reportCheckoutStartedFromResponse(
   request: Request,
@@ -248,10 +272,23 @@ export async function reportCheckoutStartedFromResponse(
   path: string,
 ): Promise<Response> {
   try {
-    const data = (await res.clone().json()) as { sku?: unknown };
+    const data = (await res.clone().json()) as { sku?: unknown; order_id?: unknown; orderId?: unknown };
     const sku = typeof data.sku === "string" ? data.sku.slice(0, 40) : "";
     if (sku) {
-      const props: Record<string, string | number> = { plan: sku };
+      const props: Record<string, string | number> = {
+        plan: sku,
+        plan_id: sku,
+        offer_id: sku,
+        provider: CHECKOUT_PROVIDER,
+      };
+      const rawOrderId =
+        typeof data.order_id === "string"
+          ? data.order_id
+          : typeof data.orderId === "string"
+            ? data.orderId
+            : "";
+      const orderId = rawOrderId.trim();
+      if (orderId && ORDER_ID_RE.test(orderId)) props.order_id = orderId;
       if ((request.headers.get("x-shipsite-probe") || "").trim() === "1") props.probe = 1;
       const write = recordWorkerEvent(env, { name: "checkout_started", path, props });
       if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(write.catch(() => undefined));
@@ -259,6 +296,79 @@ export async function reportCheckoutStartedFromResponse(
     }
   } catch {
     /* measurement must never break checkout */
+  }
+  return res;
+}
+
+/**
+ * Wraps any non-200 response from POST /api/payments/checkout: writes a
+ * worker-owned checkout_failed event with only safe short scalar props
+ * (status, code, provider, optional known plan/plan_id, optional probe: 1).
+ * Measurement never breaks or alters the checkout response.
+ */
+export async function reportCheckoutFailedFromResponse(
+  request: Request,
+  env: Env,
+  ctx: WorkerEventContext | undefined,
+  res: Response,
+  path: string,
+  requestClone?: Request,
+): Promise<Response> {
+  try {
+    let resBody: unknown = null;
+    try {
+      resBody = await res.clone().json();
+    } catch {
+      resBody = null;
+    }
+
+    const props: Record<string, string | number> = {
+      status: res.status,
+      code: parseCheckoutErrorCode(resBody),
+      provider: CHECKOUT_PROVIDER,
+    };
+
+    let sku: string | null = null;
+    if (resBody && typeof resBody === "object" && !Array.isArray(resBody)) {
+      const obj = resBody as { sku?: unknown; sku_code?: unknown };
+      sku = parseEmeraldSku(obj.sku ?? obj.sku_code);
+    }
+    if (!sku) {
+      let sourceReq: Request | undefined = requestClone;
+      if (!sourceReq && !request.bodyUsed) {
+        try {
+          sourceReq = request.clone();
+        } catch {
+          sourceReq = undefined;
+        }
+      }
+      if (sourceReq) {
+        try {
+          const reqBody = (await sourceReq.json()) as unknown;
+          if (reqBody && typeof reqBody === "object" && !Array.isArray(reqBody)) {
+            const obj = reqBody as { sku_code?: unknown; sku?: unknown };
+            sku = parseEmeraldSku(obj.sku_code ?? obj.sku);
+          }
+        } catch {
+          /* ignore unreadable or non-JSON request body */
+        }
+      }
+    }
+    if (sku) {
+      props.plan = sku;
+      props.plan_id = sku;
+    }
+    if ((request.headers.get("x-shipsite-probe") || "").trim() === "1") props.probe = 1;
+
+    const write = recordWorkerEvent(env, { name: "checkout_failed", path, props });
+    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(write.catch(() => undefined));
+    else await write.catch(() => undefined);
+  } catch {
+    /* measurement must never break checkout */
+  } finally {
+    if (requestClone && !requestClone.bodyUsed) {
+      void requestClone.body?.cancel().catch(() => undefined);
+    }
   }
   return res;
 }

@@ -113,7 +113,7 @@ export function GemToast() {
     };
     const onShort = (event: Event) => {
       const detail = (event as CustomEvent).detail as { balance?: unknown; cost?: unknown } | undefined;
-      track("paywall_shown", { reason: "gems_short" });
+      track("paywall_shown", { reason: "gems_short", moment: "gems_short", guest: false });
       setShortInfo({
         balance: typeof detail?.balance === "number" ? detail.balance : 0,
         cost: typeof detail?.cost === "number" ? detail.cost : 1,

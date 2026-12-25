@@ -28,15 +28,17 @@ export default function ErrorBanner() {
   const quotaModal =
     paymentPrompt ||
     Boolean(globalError && isRemainingEmpty(remaining) && isQuotaExhaustedMessage(globalError.message));
+  const guest = remaining?.kind !== "gems";
 
   const wasVisible = useRef(false);
   useEffect(() => {
-    if (quotaModal && !wasVisible.current) track("paywall_shown", { reason: "quota" });
+    if (quotaModal && !wasVisible.current) {
+      track("paywall_shown", { reason: "quota", moment: "quota", guest });
+    }
     wasVisible.current = quotaModal;
-  }, [quotaModal]);
+  }, [quotaModal, guest]);
 
   if (quotaModal) {
-    const guest = remaining?.kind !== "gems";
     return (
       <div className="gem-short-overlay" role="alertdialog" aria-modal="true" aria-label="Generation limit reached">
         <div className="gem-short-modal">
@@ -50,7 +52,13 @@ export default function ErrorBanner() {
               className="btn btn-primary"
               to={guest ? "/login?reason=quota" : "/pricing"}
               onClick={() => {
-                track("cta_click", { source: "quota" });
+                track("cta_click", {
+                  source: "quota",
+                  moment: "quota",
+                  action: guest ? "sign_in" : "buy_emeralds",
+                  target: guest ? "login" : "pricing",
+                  guest,
+                });
                 closePaymentPrompt();
                 clearGlobalError();
               }}

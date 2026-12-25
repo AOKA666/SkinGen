@@ -6,7 +6,11 @@ import {
   isOfficialPublicHost,
 } from "../shared/site-origin";
 import { handleApi } from "./api";
-import { handleSiteEventPost, reportCheckoutStartedFromResponse } from "./analytics-events";
+import {
+  handleSiteEventPost,
+  reportCheckoutFailedFromResponse,
+  reportCheckoutStartedFromResponse,
+} from "./analytics-events";
 import { isPreview, type Env } from "./types";
 import { bindJpegDecWasm } from "./jpeg-decode";
 import { bindWebpDecWasm } from "./webp-decode";
@@ -194,6 +198,15 @@ export default {
     }
 
     if (path.startsWith("/api/")) {
+      const isCheckoutPost = path === "/api/payments/checkout" && request.method === "POST";
+      let checkoutReqClone: Request | undefined;
+      if (isCheckoutPost) {
+        try {
+          if (!request.bodyUsed) checkoutReqClone = request.clone();
+        } catch {
+          checkoutReqClone = undefined;
+        }
+      }
       try {
         let res: Response;
         if (path === "/api/_site/events" && request.method === "POST") {
@@ -203,22 +216,27 @@ export default {
           res = await handleSiteEventPost(request, env, ctx);
         } else {
           res = await handleApi(request, env, url, ctx);
-          if (path === "/api/payments/checkout" && request.method === "POST" && res.status === 200) {
-            // checkout_started: once the provider checkout actually exists.
-            res = await reportCheckoutStartedFromResponse(request, env, ctx, res, path);
+          if (isCheckoutPost) {
+            if (res.status === 200) {
+              void checkoutReqClone?.body?.cancel().catch(() => undefined);
+              // checkout_started: once the provider checkout actually exists.
+              res = await reportCheckoutStartedFromResponse(request, env, ctx, res, path);
+            } else {
+              res = await reportCheckoutFailedFromResponse(request, env, ctx, res, path, checkoutReqClone);
+            }
           }
         }
         return applyCommonHeaders(res, env, true);
       } catch (err) {
         const message = err instanceof Error ? err.message : "Internal error";
-        return applyCommonHeaders(
-          new Response(JSON.stringify({ ok: false, error: { code: "internal_error", message } }), {
-            status: 500,
-            headers: { "content-type": "application/json; charset=utf-8" },
-          }),
-          env,
-          true,
-        );
+        const errRes = new Response(JSON.stringify({ ok: false, error: { code: "internal_error", message } }), {
+          status: 500,
+          headers: { "content-type": "application/json; charset=utf-8" },
+        });
+        if (isCheckoutPost) {
+          await reportCheckoutFailedFromResponse(request, env, ctx, errRes, path, checkoutReqClone);
+        }
+        return applyCommonHeaders(errRes, env, true);
       }
     }
 

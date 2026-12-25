@@ -1,5 +1,5 @@
 import { track } from "../lib/site-events";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import StaticPage from "./StaticPage";
 import pricingHtml from "../content/pricing.html?raw";
@@ -52,11 +52,13 @@ export default function PricingPage() {
   const returnTo = sanitizeReturnTo(params.get("next")) || "/pricing";
   const checkoutSuccess = params.get("checkout") === "success";
   const [status, setStatus] = useState<CheckoutStatus>("loading");
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [packs, setPacks] = useState<CatalogPack[]>(PUBLIC_CATALOG);
   const [busy, setBusy] = useState<PackSku | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [askSignIn, setAskSignIn] = useState(false);
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
+  const priceViewSent = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -88,9 +90,11 @@ export default function PricingPage() {
         const serverPacks = catalogResponse.packs?.filter((pack) => isPackSku(pack.sku));
         if (serverPacks?.length) setPacks(serverPacks);
 
+        const isSignedIn = sessionResponse.subject?.subject_type === "user";
+        setSignedIn(isSignedIn);
         const paymentStatus = sessionResponse.payments?.status;
         if (paymentStatus === "open" || paymentStatus === "test_open") {
-          setStatus(sessionResponse.subject?.subject_type === "user" ? "open" : "signed_out");
+          setStatus(isSignedIn ? "open" : "signed_out");
         } else {
           setStatus("closed");
         }
@@ -109,6 +113,16 @@ export default function PricingPage() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (checkoutSuccess || status === "loading" || priceViewSent.current) return;
+    priceViewSent.current = true;
+    track("price_view", {
+      moment: "pricing",
+      signed_in: signedIn ?? status === "open",
+      checkout_status: status === "open" ? "open" : status === "signed_out" ? "signed_out" : "closed",
+    });
+  }, [checkoutSuccess, status, signedIn]);
 
   const orderId = params.get("order");
   const [round, setRound] = useState(0);
@@ -176,7 +190,17 @@ export default function PricingPage() {
 
       const startCheckout = async (checkoutPack: CatalogPack) => {
         if (busy) return;
-        track("cta_click", { plan: checkoutPack.sku });
+        const isGuest = signedIn === null ? status === "signed_out" : !signedIn;
+        track("cta_click", {
+          source: "pricing",
+          moment: "pricing",
+          action: "start_checkout",
+          target: "checkout",
+          plan: checkoutPack.sku,
+          plan_id: checkoutPack.sku,
+          offer_id: checkoutPack.sku,
+          guest: isGuest,
+        });
         if (status === "signed_out") {
           // Checkout is gated on Google sign-in: show the English sign-in
           // prompt instead of starting checkout. The Google link keeps
@@ -251,7 +275,7 @@ export default function PricingPage() {
             ? "<strong>Checkout is open.</strong> Packs are one-time purchases with no subscription or auto-renewal."
             : "<strong>Packs are one-time purchases</strong> with no subscription or auto-renewal.";
     }
-  }, [status, busy, packs, checkoutSuccess, receipt.status]);
+  }, [status, signedIn, busy, packs, checkoutSuccess, receipt.status]);
 
   // Checkout failures render above the static pricing content; bring the
   // message into view immediately so the visitor actually sees it.
@@ -300,10 +324,34 @@ export default function PricingPage() {
             including an interrupted generation, if you came here from the free-quota notice.
           </p>
           <div className="btn-row">
-            <a className="btn btn-primary" href={`/api/auth/google?next=${encodeURIComponent(returnTo)}`}>
+            <a
+              className="btn btn-primary"
+              href={`/api/auth/google?next=${encodeURIComponent(returnTo)}`}
+              onClick={() =>
+                track("cta_click", {
+                  source: "pricing",
+                  moment: "pricing",
+                  action: "sign_in",
+                  target: "login",
+                  guest: true,
+                })
+              }
+            >
               Sign in with Google
             </a>
-            <a className="btn" href={`/login?next=${encodeURIComponent(returnTo)}`}>
+            <a
+              className="btn"
+              href={`/login?next=${encodeURIComponent(returnTo)}`}
+              onClick={() =>
+                track("cta_click", {
+                  source: "pricing",
+                  moment: "pricing",
+                  action: "sign_in",
+                  target: "login",
+                  guest: true,
+                })
+              }
+            >
               Go to sign-in
             </a>
           </div>
