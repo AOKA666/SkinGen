@@ -26,6 +26,10 @@ const SID_TTL_MS = 30 * 60 * 1000;
 let sessionMode = false;
 let sid = "";
 let lastPageViewPath = "";
+// Set once the first page_view of this document has decided the entrance
+// flag, so later SPA navigations (same document, original referrer, nav type
+// "navigate") can never be mistaken for a new visit.
+let entranceDecided = false;
 const reportedJobs = new Set<string>();
 
 function randomHex16(): string {
@@ -126,12 +130,58 @@ export function track(name: string, props: SiteEventProps = {}, path?: string): 
   );
 }
 
+// Short campaign labels only; never a URL, query string or visitor id.
+const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content"] as const;
+const UTM_RE = /^[a-z0-9][a-z0-9_.-]{0,39}$/;
+
+/**
+ * page_view props: entrance:true only for the visit-opening landing — the
+ * referrer is empty or another host and the page was not reloaded. Beside it
+ * only the referrer hostname and short validated utm_* labels, and only on
+ * that entrance. Reload, back/forward and internal navigation send
+ * entrance:false; nothing is kept in the browser for it.
+ */
+function pageViewProps(): SiteEventProps {
+  if (entranceDecided) return {};
+  entranceDecided = true;
+  const props: SiteEventProps = {};
+  try {
+    const nav = performance.getEntriesByType("navigation")[0] as { type?: string } | undefined;
+    const reloaded = nav?.type === "reload";
+    let external = false;
+    try {
+      if (document.referrer) {
+        const ref = new URL(document.referrer);
+        if (ref.hostname && ref.hostname !== window.location.hostname) {
+          external = true;
+          props.referrer = ref.hostname;
+        }
+      } else {
+        external = true;
+      }
+    } catch {
+      external = true;
+    }
+    if (external && !reloaded) props.entrance = true;
+    if (external && !reloaded && typeof URLSearchParams === "function") {
+      const params = new URLSearchParams(window.location.search);
+      for (const key of UTM_KEYS) {
+        const value = (params.get(key) || "").trim().toLowerCase();
+        if (value && UTM_RE.test(value)) props[key] = value;
+      }
+    }
+  } catch {
+    /* measurement must never break the page */
+  }
+  return props;
+}
+
 /** page_view for initial page load and in-app route changes (deduplicated per path). */
 export function trackPageView(destination?: string): void {
   const next = cleanPath(destination || (typeof window !== "undefined" ? window.location.pathname : ""));
   if (next === lastPageViewPath) return;
   lastPageViewPath = next;
-  track("page_view", {}, next);
+  track("page_view", pageViewProps(), next);
 }
 
 /** Keep only the site's own short reason code; never error text or visitor input. */

@@ -56,18 +56,33 @@ function hexId(prefix: "evt_" | "evs_"): string {
 }
 
 /**
+ * Never stored: a raw URL, a query string, an email, or a visitor identifier
+ * key. Short campaign labels (utm_source, utm_medium, utm_campaign,
+ * utm_content), site_version_id and the site's own short reason codes pass.
+ */
+const DROP_PROPS_KEYS: ReadonlySet<string> = new Set(["sid", "attempt_id", "url", "referrer", "email"]);
+
+function unsafeValue(value: string): boolean {
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return true; // any scheme:// URL
+  if (value.includes("?") || value.includes("&") || value.includes("=")) return true; // query string
+  if (value.includes("@")) return true; // email or user@host
+  return false;
+}
+
+/**
  * Keep only a few short scalar props (a format, a plan id, a duration, probe
- * and funnel tags). Drop nested values and anything long: never what the
- * visitor typed or uploaded, never an email.
+ * and funnel tags). Drop nested values, anything long, URLs/query strings,
+ * emails and identifier keys: never what the visitor typed or uploaded.
  */
 function sanitizeProps(raw: unknown): string | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
   const out: Record<string, string | number | boolean> = {};
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     if (Object.keys(out).length >= 16) break;
+    if (DROP_PROPS_KEYS.has(key)) continue;
     if (!/^[A-Za-z0-9_.:-]{1,40}$/.test(key)) continue;
     if (typeof value === "string") {
-      if (value.length > 120) continue;
+      if (value.length > 120 || unsafeValue(value)) continue;
       out[key] = value;
     } else if (typeof value === "number" && Number.isFinite(value)) {
       out[key] = value;
@@ -161,7 +176,8 @@ export async function handleSiteEventPost(
     // Only trusted Worker handlers may report authentication and payment events.
     return eventError(400, "invalid_input", "This event is written by the site only.");
   }
-  const path = typeof body.path === "string" ? body.path.slice(0, MAX_PATH_LENGTH) : "";
+  // The stored path is the page only: never a raw URL or query string.
+  const path = typeof body.path === "string" ? body.path.split(/[?#]/, 1)[0].slice(0, MAX_PATH_LENGTH) : "";
   if (
     body.props !== undefined &&
     (typeof body.props !== "object" || body.props === null || Array.isArray(body.props))
@@ -171,17 +187,29 @@ export async function handleSiteEventPost(
   // sid stays empty in aggregate mode; only a real session-mode visit id is kept.
   const sid = typeof body.sid === "string" && SID_RE.test(body.sid) ? body.sid : "";
 
+  const probeHeader = (request.headers.get("x-shipsite-probe") || "").trim() === "1";
   const qaVisit = (request.headers.get("x-shipsite-qa-visit") || "").trim();
   const visitorKey = qaVisit || sid || request.headers.get("cf-connecting-ip") || "";
   if (rateLimited(visitorKey, Date.now())) {
     return eventError(429, "rate_limited", "Too many events in a short time. Try again later.");
   }
 
+  // A probe (x-shipsite-probe: 1 header or props.probe=1) is stored with
+  // probe: 1 in its props so the reader never counts it as a visit.
+  let propsRaw = body.props;
+  if (typeof propsRaw === "object" && propsRaw !== null && !Array.isArray(propsRaw)) {
+    const merged: Record<string, unknown> = { ...(propsRaw as Record<string, unknown>) };
+    const claimed = merged.probe === 1 || merged.probe === true || merged.probe === "1";
+    if (probeHeader || claimed) merged.probe = 1;
+    else delete merged.probe;
+    propsRaw = merged;
+  }
+
   try {
     await insertEvent(env, false, {
       name,
       path,
-      props: sanitizeProps(body.props),
+      props: sanitizeProps(propsRaw),
       sid,
       occurredAt: new Date().toISOString(),
     });
