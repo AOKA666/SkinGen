@@ -654,6 +654,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
       ipHash: ip,
       chargeQuota,
       periodStart: entitlement.period_start,
+      jobCreatedAt: now,
       moderationPre,
       input: {
         source,

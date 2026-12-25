@@ -126,7 +126,7 @@ export function track(name: string, props: SiteEventProps = {}, path?: string): 
   );
 }
 
-/** page_view for an in-app route change, at the navigation moment (never on load). */
+/** page_view for initial page load and in-app route changes (deduplicated per path). */
 export function trackPageView(destination?: string): void {
   const next = cleanPath(destination || (typeof window !== "undefined" ? window.location.pathname : ""));
   if (next === lastPageViewPath) return;

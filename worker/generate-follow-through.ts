@@ -1,7 +1,11 @@
 import { chargeSuccess, refundSuccess } from "./session";
 import { generateLiveSkin, type LiveGenerateInput, userFacingGenerateError } from "./generate-live";
 import { persistRelayDiagnostics, relayDiagnosticsFromError } from "./generate-params";
-import { beginGenerateFollowThrough, endGenerateFollowThrough } from "./complete-from-raw";
+import {
+  beginGenerateFollowThrough,
+  endGenerateFollowThrough,
+  releaseGenerateHourSlotForJob,
+} from "./complete-from-raw";
 import {
   auditFieldsFromOutput,
   gateSkinBeforeDisplay,
@@ -28,6 +32,7 @@ export type LiveGenerateFollowThroughArgs = {
   ipHash: string;
   chargeQuota: boolean;
   periodStart: string;
+  jobCreatedAt?: string;
   input: LiveGenerateInput;
   /** Pre-generation Prompt Sift / lexicon audit fields (may be empty for no-text). */
   moderationPre?: ModerationAuditFields;
@@ -50,7 +55,7 @@ export async function runLiveGenerateFollowThrough(
   args: LiveGenerateFollowThroughArgs,
   deps: LiveGenerateFollowThroughDeps = {},
 ): Promise<LiveGenerateFollowThroughResult> {
-  const { jobId, subjectId, ipHash, chargeQuota, periodStart, input, moderationPre } = args;
+  const { jobId, subjectId, ipHash, chargeQuota, periodStart, jobCreatedAt, input, moderationPre } = args;
   const runModel = deps.generateLiveSkin ?? generateLiveSkin;
   if (!beginGenerateFollowThrough(jobId)) {
     return { action: "failed", message: "in_flight" };
@@ -94,6 +99,7 @@ export async function runLiveGenerateFollowThrough(
         if (live.relay) {
           await persistRelayDiagnostics(env, jobId, live.relay);
         }
+        await releaseGenerateHourSlotForJob(env, subjectId, jobCreatedAt || failedAt).catch(() => 0);
         return { action: "failed", message };
       }
 
@@ -139,6 +145,7 @@ export async function runLiveGenerateFollowThrough(
         .bind(message, failedAt, jobId)
         .run();
       await persistRelayDiagnostics(env, jobId, relayDiagnosticsFromError(err));
+      await releaseGenerateHourSlotForJob(env, subjectId, jobCreatedAt || failedAt).catch(() => 0);
       return { action: "failed", message };
     }
   } finally {

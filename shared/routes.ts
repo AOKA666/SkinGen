@@ -58,6 +58,7 @@ export const CANDIDATE_INDEXABLE_AFTER_DOMAIN = [
   "/terms",
   "/cookies",
   "/acceptable-use",
+  "/pricing",
 ] as const;
 
 /** Remain noindex even after a domain is confirmed (until facts change). */

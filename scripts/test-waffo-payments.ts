@@ -666,6 +666,7 @@ test("production webhook: verified prod receipt credits once, duplicate is idemp
   const bal2 = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = 'user_prod_1'`).get() as { balance: number };
   assert.equal(bal2.balance, 100);
   assert.equal(count(db, "SELECT COUNT(*) AS n FROM shipsite_events WHERE name='purchase'"), 1);
+  assert.equal(count(db, "SELECT COUNT(*) AS n FROM shipsite_events WHERE name='checkout_completed'"), 1);
   assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_ledger WHERE user_id = 'user_prod_1'`), 1);
   assert.equal(count(db, `SELECT COUNT(*) AS n FROM waffo_webhook_events`), 1);
 

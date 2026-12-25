@@ -212,11 +212,26 @@ export async function handleWaffoWebhook(
     }
     // Only the verified production delivery that won the ledger claim counts.
     if (claimed && webhookEnvironment(env) === "prod") {
-      await recordWorkerEvent(env, {
-        name: "purchase",
-        path: "/api/payments/waffo-webhook",
-        props: { plan: sku, amount_cents: pack.amountCents, currency: "USD" },
-      }).catch(() => console.warn("purchase analytics write failed"));
+      await Promise.all([
+        recordWorkerEvent(env, {
+          name: "purchase",
+          path: "/api/payments/waffo-webhook",
+          props: { plan: sku, amount_cents: pack.amountCents, currency: "USD" },
+        }),
+        recordWorkerEvent(env, {
+          name: "checkout_completed",
+          path: "/api/payments/waffo-webhook",
+          props: {
+            plan: sku,
+            plan_id: sku,
+            offer_id: sku,
+            order_id: externalId,
+            amount_cents: pack.amountCents,
+            currency: "USD",
+            provider: "waffo_pancake",
+          },
+        }),
+      ]).catch(() => console.warn("purchase analytics write failed"));
     }
     return claimed
       ? { status: 200, body: "ok", credited: true }

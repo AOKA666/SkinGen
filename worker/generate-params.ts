@@ -27,7 +27,9 @@ export const DEFAULT_PARAM_MODEL = "gpt-6.1-sol";
 export const DEFAULT_DEEPSEEK_BASE_URL = "https://api.deepseek.com";
 export const DEFAULT_DEEPSEEK_MODEL = "deepseek-chat";
 export const DEFAULT_DEEPSEEK_VISION_MODEL = "deepseek-flash";
-export const PARAM_REQUEST_TIMEOUT_MS = 90_000;
+// Kept at 55s so vision (55s) + output moderation (20s) fits inside the 75s
+// in-request window and settles cleanly instead of being killed by the isolate cap.
+export const PARAM_REQUEST_TIMEOUT_MS = 55_000;
 export const PARAM_RAW_FORMAT = "skingen-param-v1";
 
 export const IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE =
