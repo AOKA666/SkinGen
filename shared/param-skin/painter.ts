@@ -131,7 +131,7 @@ function eyes(p: Painter, S: SkinSpec) {
         ? mix(S.hair.color, S.skin, 0.18)
         : mul(S.hair.color, 0.75);
   // A gap between a dark brow and the fringe reads as a hole in the hair.
-  if (!(S.photo?.fringe && S.hair.style === "short" && S.hat.style === "none")) {
+  if (!(S.photo?.fringe && S.hair.style === "short" && S.hat.style === "none" && S.top.style !== "bodysuit")) {
     [1, 2, 5, 6].forEach((x) => p.px("head", "front", x, 3, brow, 0));
   }
   if (st === "normal") {
@@ -180,7 +180,7 @@ function hair(p: Painter, S: SkinSpec) {
   if (S.hair.style === "short") {
     // Paint sleek sculpted short hair on the base head so it never inflates into a thick helmet/bucket.
     const prof: Record<string, number[]> = {
-      front: tousled ? [3, 2, 2, 3, 2, 2, 2, 3] : heroCurl ? [3, 2, 1, 1, 2, 1, 2, 3] : H.f,
+      front: heroCurl ? [3, 2, 1, 1, 2, 1, 2, 3] : tousled ? [3, 2, 2, 3, 2, 2, 2, 3] : H.f,
       back: H.b,
       right: H.s,
       left: H.s.slice().reverse(),
