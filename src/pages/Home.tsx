@@ -3,10 +3,14 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Footer, GemToast, Nav, Skip } from "../components/Layout";
 import ErrorBanner from "../components/ErrorBanner";
-import { PixelEditor, exportEditorPng, importEditorPng, type EditorPixelsSnapshot } from "../components/PixelEditor";
-import { getEditorPixelCache } from "../lib/editor-pixel-cache";
+import { exportEditorPng, importEditorPng, type EditorPixelsSnapshot } from "../components/PixelEditor";
+import { SkinEditor3D } from "../components/SkinEditor3D";
+import { FreeSkinBuilder, FREE_BUILDER_PRESETS } from "../components/FreeSkinBuilder";
+import { clearEditorPixelCache, getEditorPixelCache } from "../lib/editor-pixel-cache";
 import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
-import { getSession, requestExport, safeVisitorErrorMessage, type Entitlement } from "../lib/api";
+import { getSession, jobRawUrl, requestExport, safeVisitorErrorMessage, type Entitlement } from "../lib/api";
+import { sanitize, render as renderParamSkin, type SkinSpec } from "@shared/param-skin/index.ts";
+import { pixelsToPngBlob } from "../lib/param-skin-client";
 import {
   clearGlobalError,
   dismissErrorBanner,
@@ -35,7 +39,7 @@ import {
   prepareImageForUpload,
 } from "../lib/image-upload";
 import type { Job } from "@contracts/types";
-import { HomeLower } from "./HomeLower";
+import { HomeLower, type RemixInspirationItem } from "./HomeLower";
 
 
 
@@ -81,9 +85,11 @@ export default function Home() {
   const workbenchRef = useRef<HTMLElement>(null);
   const [stageInView, setStageInView] = useState(true);
   const [readyBannerPending, setReadyBannerPending] = useState(false);
-  /** Default generate mode is image-to-skin; text is a secondary switch. */
-  const [genMode, setGenMode] = useState<"image" | "text">("image");
-  /** Edit skin shares the left workbench; optional after a skin exists. */
+  /** Default generate mode is image-to-skin; text and Free builder are mode tabs. */
+  const [genMode, setGenMode] = useState<"image" | "text" | "free">("image");
+  /** Active parametric spec for Free builder. */
+  const [activeSpec, setActiveSpec] = useState<SkinSpec>(() => sanitize(FREE_BUILDER_PRESETS[0]!.spec));
+  /** Edit skin opens direct 3D painting; optional after a skin exists. */
   const [leftStep, setLeftStep] = useState<"generate" | "edit">("generate");
   const [preparingFile, setPreparingFile] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -210,36 +216,82 @@ export default function Home() {
     }
   }, [stageInView, readyBannerPending]);
 
+  const ownedLocalSkinUrlRef = useRef<string | null>(null);
   const scrollToWorkbench = (dismissReady = false) => {
     if (dismissReady) setReadyBannerPending(false);
     const el = workbenchRef.current ?? document.getElementById("main");
     el?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  const handleTryIdea = (ideaPrompt: string): "applied" | "copied" => {
-    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(ideaPrompt).catch(() => {});
+  const handleRemixSkin = (item: RemixInspirationItem) => {
+    if (phase === "generating") return;
+    if (ownedLocalSkinUrlRef.current) {
+      URL.revokeObjectURL(ownedLocalSkinUrlRef.current);
+      ownedLocalSkinUrlRef.current = null;
     }
-    if (phase === "generating") {
-      return "copied";
-    }
-    setGenMode("text");
-    setLeftStep("generate");
-    setPrompt(ideaPrompt);
+    clearEditorPixelCache();
+    setLiveTextureActive(false);
+    latestSnapshotRef.current = null;
+    patchWorkbench({
+      skinUrl: item.skin,
+      skinName: item.title,
+      model: item.slim ? "slim" : "classic",
+      job: null,
+      phase: "result",
+      dirty: false,
+    });
+    clearGlobalError();
+    setLeftStep("edit");
     scrollToWorkbench(false);
-    window.setTimeout(() => {
-      document.getElementById("skin-prompt")?.focus({ preventScroll: true });
-    }, 350);
-    return "applied";
   };
 
   useEffect(() => {
     return () => {
+      if (ownedLocalSkinUrlRef.current) URL.revokeObjectURL(ownedLocalSkinUrlRef.current);
       if (typeof document !== "undefined" && baseTitleRef.current) {
         document.title = baseTitleRef.current;
       }
     };
   }, []);
+
+  // Whenever a live parametric AI job finishes, load its stored SkinSpec so Free builder can refine it.
+  useEffect(() => {
+    if (!job?.job_id || job.job_status !== "succeeded" || job.conversion_method !== "param") return;
+    let cancelled = false;
+    fetch(jobRawUrl(job.job_id), { credentials: "same-origin" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: unknown) => {
+        if (cancelled || !data || typeof data !== "object") return;
+        const rec = data as Record<string, unknown>;
+        const rawSpec = rec.spec ?? rec;
+        if (rawSpec && typeof rawSpec === "object") {
+          setActiveSpec(sanitize(rawSpec));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [job?.job_id, job?.job_status, job?.conversion_method]);
+
+  const applyLocalSkinBlob = (blob: Blob, nextSpec: SkinSpec, label: string) => {
+    const nextUrl = URL.createObjectURL(blob);
+    if (ownedLocalSkinUrlRef.current) URL.revokeObjectURL(ownedLocalSkinUrlRef.current);
+    ownedLocalSkinUrlRef.current = nextUrl;
+    clearEditorPixelCache();
+    setLiveTextureActive(false);
+    latestSnapshotRef.current = null;
+    setActiveSpec(nextSpec);
+    patchWorkbench({
+      skinUrl: nextUrl,
+      skinName: label,
+      model: nextSpec.slim ? "slim" : "classic",
+      job: null,
+      phase: "result",
+      dirty: true,
+    });
+    clearGlobalError();
+  };
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -687,25 +739,66 @@ export default function Home() {
                 aria-selected={leftStep === "edit"}
                 disabled={!hasSkin}
                 aria-disabled={!hasSkin}
-                title={hasSkin ? "Edit this skin" : "Generate or import a skin first"}
+                title={hasSkin ? "Paint directly on the 3D skin" : "Generate, build, or import a skin first"}
                 onClick={() => {
                   if (hasSkin) setLeftStep("edit");
                 }}
               >
                 <span className="workbench-step-num" aria-hidden="true">2</span>
-                Edit skin
+                Edit on 3D
               </button>
             </nav>
+            {leftStep === "edit" && hasSkin ? (
+              <div className="bench-edit-3d-wrap" id="studio-edit">
+                <div className="editor3d-page-card">
+                  <div className="panel-head">
+                    <span>3D Direct Editor · {skinName ?? "Current skin"}</span>
+                    <div className="stage-actions-row">
+                      <button
+                        type="button"
+                        className="btn btn-mini"
+                        onClick={() => setLeftStep("generate")}
+                      >
+                        ← Back to Generate / Builder
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-mini"
+                        onClick={() => void download("mcpack")}
+                      >
+                        .mcpack
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-mini"
+                        onClick={() => void download("png")}
+                      >
+                        Download PNG
+                      </button>
+                    </div>
+                  </div>
+                  <SkinEditor3D
+                    skinUrl={skinUrl}
+                    model={model}
+                    restoreFromCache
+                    onSnapshot={onEditorSnapshot}
+                    onPixelsChange={() => {
+                      setDirty(true);
+                      bindEditorCanvas();
+                    }}
+                  />
+                </div>
+              </div>
+            ) : (
             <div className="bench-columns">
             <div className="bench-left">
-              {leftStep === "generate" ? (
                 <form
                   id="skin-generate-form"
                   className="gen-card"
-                  aria-label="Image to skin and text to skin"
+                  aria-label="Image to skin, text to skin, and free skin builder"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    onGenerate();
+                    if (genMode !== "free") onGenerate();
                   }}
                 >
                   <div className="gen-mode-tabs" role="tablist" aria-label="Generate mode">
@@ -732,7 +825,37 @@ export default function Home() {
                     >
                       From text
                     </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      className={`gen-mode-tab is-free${genMode === "free" ? " is-on" : ""}`}
+                      aria-selected={genMode === "free"}
+                      disabled={busy}
+                      onClick={async () => {
+                        setUploadError(null);
+                        setGenMode("free");
+                        if (!hasSkin) {
+                          const { pixels } = renderParamSkin(activeSpec, false);
+                          const blob = await pixelsToPngBlob(pixels, 64, 64);
+                          applyLocalSkinBlob(blob, activeSpec, FREE_BUILDER_PRESETS[0]!.name);
+                        }
+                      }}
+                    >
+                      <span>Free builder</span>
+                      <span className="gen-mode-free-badge">FREE</span>
+                    </button>
                   </div>
+                  {genMode === "free" ? (
+                    <FreeSkinBuilder
+                      spec={activeSpec}
+                      busy={busy}
+                      onChangeSpec={(nextSpec, blob, label) => applyLocalSkinBlob(blob, nextSpec, label)}
+                      onOpenEdit3D={() => {
+                        if (hasSkin) setLeftStep("edit");
+                      }}
+                    />
+                  ) : (
+                  <>
                   {genMode === "image" ? (
                     <div className="gen-field">
                       <div className="gen-field-label">Photo or drawing</div>
@@ -867,32 +990,9 @@ export default function Home() {
                   </div>
                   <div className="gen-card-spacer" aria-hidden="true" />
                   <div className="gen-card-footer">{renderGenerateActions(false)}</div>
+                  </>
+                  )}
                 </form>
-              ) : (
-                <div className="bench-edit" id="studio-edit">
-                  <div className="sheet-card sheet-card-solo">
-                    <div className="panel-head">
-                      <span>Unwrapped 64×64 sheet</span>
-                    </div>
-                    {hasSkin ? (
-                      <PixelEditor
-                        compact
-                        skinUrl={skinUrl}
-                        restoreFromCache
-                        onSnapshot={onEditorSnapshot}
-                        onPixelsChange={() => {
-                          setDirty(true);
-                          bindEditorCanvas();
-                        }}
-                      />
-                    ) : (
-                      <div className="sheet-pane">
-                        <div className="preview-empty">The 64×64 sheet appears here after you generate a skin.</div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
             </div>
             <div className="bench-right">
               <div className={stageClass}>
@@ -912,7 +1012,7 @@ export default function Home() {
                   ) : phase === "generating" ? (
                     <GeneratingStage
                       elapsedSec={elapsedSec}
-                      source={job?.source ?? genMode}
+                      source={job?.source ?? (genMode === "free" ? "text" : genMode)}
                       style={style}
                       isGuest={remaining?.kind === "guest"}
                     />
@@ -1006,6 +1106,7 @@ export default function Home() {
               </div>
             </div>
             </div>
+            )}
           </div>
         </main>
         <p className="wrap home-faq-line">
@@ -1029,7 +1130,7 @@ export default function Home() {
           if (f) void onImport(f);
         }}
       />
-      <HomeLower isGenerating={busy} onTryIdea={handleTryIdea} />
+      <HomeLower isGenerating={busy} onRemixSkin={handleRemixSkin} />
       <Footer />
     </div>
   );

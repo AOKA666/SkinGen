@@ -83,14 +83,20 @@ const INSPIRATION_SKINS: readonly InspirationItem[] = [
   },
 ];
 
+export type RemixInspirationItem = {
+  id: string;
+  title: string;
+  skin: string;
+  slim?: boolean;
+};
+
 export function HomeLower({
   isGenerating = false,
-  onTryIdea,
+  onRemixSkin,
 }: {
   isGenerating?: boolean;
-  onTryIdea?: (prompt: string) => "applied" | "copied";
+  onRemixSkin?: (item: RemixInspirationItem) => void;
 }) {
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [importTab, setImportTab] = useState<"java" | "bedrock" | "mobile">("java");
 
   const importGuides: Record<
@@ -127,14 +133,13 @@ export function HomeLower({
   };
   const currentImport = importGuides[importTab];
 
-  const handleIdea = (item: InspirationItem) => {
-    const result = onTryIdea?.(item.prompt);
-    if (result === "copied") {
-      setCopiedId(item.id);
-      window.setTimeout(() => {
-        setCopiedId((current) => (current === item.id ? null : current));
-      }, 2400);
-    }
+  const handleRemix = (item: InspirationItem) => {
+    onRemixSkin?.({
+      id: item.id,
+      title: item.title,
+      skin: item.skin,
+      slim: item.id === "sailor-uniform",
+    });
   };
 
   return (
@@ -146,16 +151,15 @@ export function HomeLower({
               <p className="kicker">Inspiration gallery</p>
               <h2>What you can make next</h2>
               <p className="inspiration-lead">
-                Drag any skin to inspect it in 3D. Pick an outfit idea to load the prompt for your next generation — or upload your own photo above.
+                Drag any skin to inspect it in 3D. Click Remix on any look to open it directly in the 3D editor and make it yours for free.
               </p>
             </div>
             <span className="inspiration-note">
-              {isGenerating ? "Waiting? Copy an idea for your next skin." : "Preview and edit stay free."}
+              Remix &amp; 3D editing are always free.
             </span>
           </div>
           <div className="inspiration-grid" role="list">
             {INSPIRATION_SKINS.map((item) => {
-              const isCopied = copiedId === item.id;
               return (
                 <article key={item.id} className={`insp-card tint-${item.tint}`} role="listitem">
                   <div className="insp-art">
@@ -169,14 +173,11 @@ export function HomeLower({
                     <h3>{item.title}</h3>
                     <button
                       type="button"
-                      className={`btn insp-btn${isCopied ? " is-copied" : ""}`}
-                      onClick={() => handleIdea(item)}
+                      className="btn insp-btn"
+                      disabled={isGenerating}
+                      onClick={() => handleRemix(item)}
                     >
-                      {isCopied
-                        ? "Copied ✓"
-                        : isGenerating
-                          ? "Copy idea"
-                          : "Try this idea"}
+                      Remix
                     </button>
                   </div>
                 </article>

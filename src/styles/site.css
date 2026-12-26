@@ -3981,3 +3981,320 @@ body:has(.error-banner) {
   .compare-grid { grid-template-columns: 1fr; }
   .layer-mini-row img { width: 48px; height: 96px; }
 }
+
+/* ── Free builder (local parametric) & 3D direct-paint skin editor ── */
+.free-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.free-builder-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--card-sage);
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+.free-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: var(--ok);
+  color: #fff;
+}
+.free-builder-note {
+  color: var(--text);
+  font-weight: 500;
+}
+.free-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.free-preset-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.free-subtabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+}
+.free-subtab {
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+.free-subtab.is-on {
+  background: var(--bg-elevated);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(44, 38, 31, 0.08);
+}
+.free-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.free-control-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.free-control-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.free-select-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.free-select-field select,
+.free-select-field input[type="text"],
+.free-select-field input[type="url"],
+.free-select-field input[type="password"] {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: 13px;
+}
+.free-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 2px solid rgba(44, 38, 31, 0.16);
+  cursor: pointer;
+  padding: 0;
+}
+.swatch.is-on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg-elevated), 0 0 0 4px var(--accent);
+}
+.color-dot {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: transparent;
+  cursor: pointer;
+}
+.free-inline-colors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.color-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.color-chip input[type="color"] {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.free-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+}
+.free-builder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.btn-mini {
+  padding: 5px 10px;
+  font-size: 13px;
+  min-height: 30px;
+}
+
+/* Prominent Free builder tab highlight */
+.gen-mode-tab.is-free {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: var(--card-sage);
+  color: #1f543e;
+  font-weight: 700;
+  border: 1px solid rgba(47, 122, 92, 0.28);
+}
+.gen-mode-tab.is-free:hover:not(:disabled):not(.is-on) {
+  background: #cfe3c5;
+}
+.gen-mode-tab.is-free.is-on {
+  background: var(--ok);
+  color: #fff;
+  border-color: var(--ok);
+}
+.gen-mode-free-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  background: var(--ok);
+  color: #fff;
+}
+.gen-mode-tab.is-free.is-on .gen-mode-free-badge {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
+/* 3D Direct-Paint Skin Editor */
+.bench-edit-3d-wrap {
+  width: 100%;
+}
+.editor3d-page-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.editor3d-root {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+.editor3d-toolbar,
+.editor3d-palette-bar,
+.editor3d-layers-bar,
+.editor3d-parts-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.editor3d-tool-group,
+.editor3d-layer-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.editor3d-stage-wrap {
+  position: relative;
+  width: 100%;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  background:
+    radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.72), rgba(239, 232, 216, 0.85)),
+    repeating-linear-gradient(0deg, transparent, transparent 23px, var(--grid) 24px),
+    repeating-linear-gradient(90deg, transparent, transparent 23px, var(--grid) 24px);
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 440px;
+}
+.editor3d-canvas {
+  display: block;
+  touch-action: none;
+}
+.editor3d-canvas.is-paint {
+  cursor: crosshair;
+}
+.editor3d-canvas.is-rotate {
+  cursor: grab;
+}
+.editor3d-hud-top {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+}
+.editor3d-hud-pill {
+  background: rgba(44, 38, 31, 0.82);
+  color: #fffbf4;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  backdrop-filter: blur(4px);
+}
+.editor3d-camera-bar {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.editor3d-camera-bar .chip {
+  background: rgba(255, 251, 244, 0.92);
+}
+
+@media (max-width: 720px) {
+  .free-control-grid {
+    grid-template-columns: 1fr;
+  }
+  .editor3d-stage-wrap {
+    min-height: 360px;
+  }
+}

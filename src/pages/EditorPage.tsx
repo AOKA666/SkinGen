@@ -2,47 +2,51 @@ import { track } from "../lib/site-events";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { InnerChrome } from "../components/Layout";
-import { PixelEditor, exportEditorPng, importEditorPng } from "../components/PixelEditor";
-import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
+import { exportEditorPng, importEditorPng } from "../components/PixelEditor";
+import { SkinEditor3D } from "../components/SkinEditor3D";
+import { FREE_BUILDER_PRESETS } from "../components/FreeSkinBuilder";
 import { ApiError, apiErrorMessage, requestExport } from "../lib/api";
+import { pixelsToPngBlob } from "../lib/param-skin-client";
+import { render, sanitize } from "@shared/param-skin/index.ts";
 import QuotaBadge from "../components/QuotaBadge";
 import { clearGlobalError, reportGlobalError, useWorkbench } from "../lib/workbench-store";
 import type { SkinModel } from "@contracts/types";
 
 /**
- * /editor is the same tool as the homepage (edit / preview / download).
- * Index/canonical is [待确认] — this preview treats the route as noindex
- * and does not invent a canonical.
+ * /editor — direct 3D Minecraft skin editor (paint on the 3D character, no 2D UV guesswork).
  */
-/** Built-in placeholder sheet; a skin of your own exists only after an import. */
 const BLANK_SKIN_URL = "/assets/skins/blank-classic-64.png";
 
 export default function EditorPage() {
   const [skinUrl, setSkinUrl] = useState<string | null>(BLANK_SKIN_URL);
+  const [skinLabel, setSkinLabel] = useState<string>("Blank template");
   const [model, setModel] = useState<SkinModel>("classic");
-  const [angle, setAngle] = useState<PreviewAngle>("front");
-  const [editorFlash, setEditorFlash] = useState(false);
   const { gate } = useWorkbench();
   const importRef = useRef<HTMLInputElement>(null);
-  const editorCardRef = useRef<HTMLDivElement>(null);
-  const editorFlashTimer = useRef<number | null>(null);
-
-  // The prominent "Edit skin" entry stays disabled until a real skin is
-  // loaded, so it never suggests editing before there is a skin to edit.
-  const hasSkin = skinUrl !== null && skinUrl !== BLANK_SKIN_URL;
+  const ownedBlobUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
     return () => {
-      if (editorFlashTimer.current != null) window.clearTimeout(editorFlashTimer.current);
+      if (ownedBlobUrlRef.current) URL.revokeObjectURL(ownedBlobUrlRef.current);
     };
   }, []);
 
-  const openEditor = () => {
-    if (!hasSkin) return;
-    editorCardRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    setEditorFlash(true);
-    if (editorFlashTimer.current != null) window.clearTimeout(editorFlashTimer.current);
-    editorFlashTimer.current = window.setTimeout(() => setEditorFlash(false), 1500);
+  const setManagedBlobUrl = (blob: Blob, label: string) => {
+    const next = URL.createObjectURL(blob);
+    if (ownedBlobUrlRef.current) URL.revokeObjectURL(ownedBlobUrlRef.current);
+    ownedBlobUrlRef.current = next;
+    setSkinUrl(next);
+    setSkinLabel(label);
+    clearGlobalError();
+  };
+
+  const loadStarterPreset = async (index = 0) => {
+    const preset = FREE_BUILDER_PRESETS[index] ?? FREE_BUILDER_PRESETS[0]!;
+    const clean = sanitize(preset.spec);
+    setModel(clean.slim ? "slim" : "classic");
+    const { pixels } = render(clean, false);
+    const blob = await pixelsToPngBlob(pixels, 64, 64);
+    setManagedBlobUrl(blob, preset.name);
   };
 
   const download = async (format: "png" | "mcpack") => {
@@ -80,43 +84,47 @@ export default function EditorPage() {
     <InnerChrome>
       <main id="main" className="wrap">
         <div className="page-head">
-          <p className="kicker">Same tool as the homepage</p>
-          <h1>Edit and preview your skin</h1>
+          <p className="kicker">Direct 3D painting · Preview</p>
+          <h1>Paint directly on the 3D skin</h1>
         </div>
-        {/* Quota exhaustion opens the shared centered payment modal from the
-            workbench store — no inline gate here, and no sign-in reward. */}
         {gate?.kind === "gems" && (
           <div className="error-banner" role="alert">
             <div className="callout">
-            <p className="title">Not enough Emerald gems</p>
-            <p>
-              Each custom generation costs {gate.cost} Emerald gem{gate.cost === 1 ? "" : "s"}, and your wallet has{" "}
-              {gate.balance}. Top up gems to keep creating custom skins — preset skins stay free.
-            </p>
-            <div className="btn-row">
-              <Link className="btn btn-primary" to={gate.pricingHref}>
-                20 Emeralds — $5.00
-              </Link>
-              <Link className="btn btn-primary" to={gate.pricingHref}>
-                100 Emeralds — $15.00
-              </Link>
-              <Link className="btn" to={gate.pricingHref}>
-                View pricing
-              </Link>
+              <p className="title">Not enough Emerald gems</p>
+              <p>
+                Each custom generation costs {gate.cost} Emerald gem{gate.cost === 1 ? "" : "s"}, and your wallet has{" "}
+                {gate.balance}. Top up gems to keep creating custom skins — preset skins and 3D editing stay free.
+              </p>
+              <div className="btn-row">
+                <Link className="btn btn-primary" to={gate.pricingHref}>
+                  20 Emeralds — $5.00
+                </Link>
+                <Link className="btn btn-primary" to={gate.pricingHref}>
+                  100 Emeralds — $15.00
+                </Link>
+                <Link className="btn" to={gate.pricingHref}>
+                  View pricing
+                </Link>
+              </div>
             </div>
-          </div>
           </div>
         )}
         <div className="prose">
           <p>
-            Import a 64×64 skin PNG, preview it in 3D, edit pixels, then download a clean file. Importing and editing do
-            not use a generation. SkinGen is not a public gallery.
+            Paint, fill, erase, and mirror strokes directly on the 3D Minecraft character — no confusing unwrapped UV
+            sheet. Import any 64×64 PNG or load a free starter preset below, then export PNG or .mcpack.
           </p>
         </div>
         <QuotaBadge />
-        <div className="btn-row" style={{ margin: "12px 0 8px" }}>
+        <div className="btn-row" style={{ margin: "12px 0 12px" }}>
           <button type="button" className="btn btn-primary" onClick={() => importRef.current?.click()}>
             Import a skin PNG
+          </button>
+          <button type="button" className="btn" onClick={() => void loadStarterPreset(0)}>
+            Load Hero starter
+          </button>
+          <button type="button" className="btn" onClick={() => void loadStarterPreset(1)}>
+            Load Web Hero
           </button>
           <button type="button" className="btn" onClick={() => void download("png")}>
             Download PNG
@@ -125,94 +133,33 @@ export default function EditorPage() {
             Download .mcpack
           </button>
           <Link className="btn" to="/">
-            Back to the generator
+            Back to generator
           </Link>
         </div>
-        <aside className="pricing-upsell" aria-label="Paid generation plans">
-          <div>
-            <p className="pricing-upsell-title">Need more Emerald?</p>
-            <p className="pricing-upsell-copy">
-              View one-time paid plans for $5.00 (20 Emerald) or $15.00 (100 Emerald). There is no automatic renewal.
-            </p>
-          </div>
-          <Link className="btn btn-primary" to="/pricing">
-            View pricing
-          </Link>
-        </aside>
-        <div className="studio-result">
-          <div>
-            <div className="toggle">
-              <div className="toggle-label">Slim or Classic</div>
-              <div className="chips" role="group" aria-label="Slim or Classic">
-                <button type="button" className={`chip${model === "slim" ? " is-on" : ""}`} onClick={() => setModel("slim")}>
-                  Slim
-                </button>
-                <button
-                  type="button"
-                  className={`chip${model === "classic" ? " is-on" : ""}`}
-                  onClick={() => setModel("classic")}
-                >
-                  Classic
-                </button>
-              </div>
-            </div>
-            <div className="result-edit-cta-row">
+
+        <div className="editor3d-page-card">
+          <div className="panel-head">
+            <span>3D Direct Editor · {skinLabel}</span>
+            <div className="chips" role="group" aria-label="Slim or Classic">
               <button
                 type="button"
-                className="btn-edit-skin"
-                aria-disabled={!hasSkin}
-                title={hasSkin ? "Open the pixel editor" : "Import a skin PNG first"}
-                onClick={openEditor}
+                className={`chip${model === "classic" ? " is-on" : ""}`}
+                onClick={() => setModel("classic")}
               >
-                <svg
-                  viewBox="0 0 16 16"
-                  width="18"
-                  height="18"
-                  aria-hidden="true"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M11.5 2.5l2 2L6 12H4v-2l7.5-7.5z" />
-                  <path d="M10.2 3.8l2 2" />
-                </svg>
-                Edit skin
+                Classic (4px)
               </button>
-              {!hasSkin && <p className="helper">Import a skin PNG first, then edit its pixels here.</p>}
+              <button
+                type="button"
+                className={`chip${model === "slim" ? " is-on" : ""}`}
+                onClick={() => setModel("slim")}
+              >
+                Slim (3px)
+              </button>
             </div>
           </div>
-          <div className="studio-panes">
-            <div className="preview-card">
-              <div className="panel-head">
-                <span>Preview</span>
-                <span>64×64 PNG</span>
-              </div>
-              <div className="preview">
-                <p className="helper">The preview slowly rotates on its own. Drag to turn it, zoom in, and check the front, back, and arms before you download.</p>
-                {skinUrl && <SkinPreview3D skinUrl={skinUrl} model={model} angle={angle} />}
-                <div className="chips">
-                  {(["front", "back", "arms"] as PreviewAngle[]).map((a) => (
-                    <button key={a} type="button" className={`chip${angle === a ? " is-on" : ""}`} onClick={() => setAngle(a)}>
-                      {a === "front" ? "Front" : a === "back" ? "Back" : "Arms"}
-                    </button>
-                  ))}
-                </div>
-                <p className="preview-note">
-                  It slowly rotates on its own — drag to take over, or scroll or pinch to zoom. This is a live WebGL preview, not a static image.
-                </p>
-              </div>
-            </div>
-            <div className={`editor-card${editorFlash ? " edit-target-flash" : ""}`} ref={editorCardRef}>
-              <div className="panel-head">
-                <span>Pixel editor</span>
-                <span>Base / Overlay</span>
-              </div>
-              <PixelEditor skinUrl={skinUrl} />
-            </div>
-          </div>
+          <SkinEditor3D skinUrl={skinUrl} model={model} />
         </div>
+
         <input
           ref={importRef}
           type="file"
@@ -224,8 +171,7 @@ export default function EditorPage() {
             const canvas = document.querySelector(".editor-canvas-wrap canvas") as HTMLCanvasElement | null;
             try {
               await importEditorPng(canvas, file);
-              setSkinUrl(URL.createObjectURL(file));
-              clearGlobalError();
+              setManagedBlobUrl(file, file.name);
             } catch {
               reportGlobalError("This file does not look like a standard 64×64 skin PNG.", () =>
                 importRef.current?.click(),

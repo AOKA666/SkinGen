@@ -35,6 +35,20 @@ export {
   type SkinPixelArt,
   type SkinSpec,
 } from "./spec";
+export type {
+  BottomStyle,
+  DetailStyle,
+  EmblemStyle,
+  EyesStyle,
+  HairStyle,
+  HatStyle,
+  MouthStyle,
+  ShadeStyle,
+  ShoesStyle,
+  SocksStyle,
+  TextureStyle,
+  TopStyle,
+} from "./types";
 export { buildPrompt, buildImagePrompt, extractJsonObject, IMAGE_PARAM_PROMPT, textOf } from "./prompt";
 export { apply as applyLighting, tone as lightingTone, SHADE_STRENGTH } from "./lighting";
 
