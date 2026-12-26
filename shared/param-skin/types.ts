@@ -60,7 +60,18 @@ export type SkinSpec = {
   glasses: boolean;
   glassesColor: string;
   hat: { style: HatStyle; color: string; color2: string };
-  top: { style: TopStyle; color: string; accent: string; detail: DetailStyle; extra: string; emblem?: EmblemStyle };
+  top: {
+    style: TopStyle;
+    color: string;
+    accent: string;
+    detail: DetailStyle;
+    extra: string;
+    emblem?: EmblemStyle;
+    /** Optional back cape hex color rendered on body back + bodyO back without bleeding onto arms/legs. */
+    cape?: string;
+    /** Optional glove override for bodysuit: true = gloved hands, false = bare skin hands. */
+    gloves?: boolean;
+  };
   bottom: { style: BottomStyle; color: string; accent: string };
   socks: { style: SocksStyle; color: string; stripe: string };
   shoes: { style: ShoesStyle; color: string };

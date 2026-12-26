@@ -188,6 +188,8 @@ export function sanitize(r: unknown): SkinSpec {
       ...(typeof tp.emblem === "string" && (ENUM.emblem as readonly string[]).includes(tp.emblem) && tp.emblem !== "none"
         ? { emblem: tp.emblem as (typeof ENUM.emblem)[number] }
         : {}),
+      ...(hexOk(tp.cape) ? { cape: col(tp.cape, "") } : {}),
+      ...(typeof tp.gloves === "boolean" ? { gloves: tp.gloves } : {}),
     },
     bottom: {
       style: one(bt.style, ENUM.bottom, d.bottom.style),

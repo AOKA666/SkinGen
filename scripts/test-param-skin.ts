@@ -659,3 +659,84 @@ test("pixel-art grids render cleanly onto 64x64 UV with 360 wrapping and survive
     assert.ok(pixels[legPx + 2]! > pixels[legPx]!, "wrapped leg side stays blue");
   }
 });
+
+test("classic caped bodysuit keeps blue thighs, red boots, bare hands, yellow emblem, and back cape", () => {
+  const spec = sanitize({
+    slim: false,
+    shade: "rich",
+    skin: "#e3b38c",
+    hair: { style: "short", color: "#191c26" },
+    eyes: { style: "normal", color: "#2b6cb0" },
+    mouth: "flat",
+    hat: { style: "none", color: "#000000", color2: "#000000" },
+    top: {
+      style: "bodysuit",
+      color: "#1b5eb8",
+      accent: "#c82328",
+      detail: "emblem",
+      emblem: "shield",
+      extra: "#f2c429",
+      cape: "#be1e28",
+      gloves: false,
+    },
+    bottom: { style: "shorts", color: "#c82328", accent: "#ebc034" },
+    shoes: { style: "boot", color: "#c82328" },
+  });
+  assert.equal(spec.top.cape, "#be1e28");
+  assert.equal(spec.top.gloves, false);
+
+  const { pixels, rep } = render(spec, false);
+  assert.equal(rep.stray, 0);
+  assert.equal(rep.partial, 0);
+  assert.equal(rep.baseHole, 0);
+  const P = parts(false);
+
+  // Arms stay blue (not polluted red) and hands stay skin-toned.
+  const [ax, ay] = rect(P.rArm, "front");
+  const sleeveMid = ((ay + 4) * 64 + (ax + 1)) * 4;
+  assert.ok(pixels[sleeveMid + 2]! > pixels[sleeveMid]!, "mid arm sleeve must stay blue");
+  const handPx = ((ay + 10) * 64 + (ax + 1)) * 4;
+  assert.ok(pixels[handPx]! > pixels[handPx + 2]! + 30, "hand must be skin-toned when gloves=false");
+
+  // Legs: blue thighs (not red!) and red boots.
+  const [lx, ly] = rect(P.rLeg, "front");
+  const thighPx = ((ly + 3) * 64 + (lx + 1)) * 4;
+  assert.ok(pixels[thighPx + 2]! > pixels[thighPx]!, "thighs must stay blue suit color");
+  const bootPx = ((ly + 10) * 64 + (lx + 1)) * 4;
+  assert.ok(pixels[bootPx]! > pixels[bootPx + 2]! + 50, "boots must be red from shoes.color");
+
+  // Chest shield contains actual bright yellow (not clamped to black).
+  const [bx, by] = rect(P.body, "front");
+  let yellowHits = 0;
+  for (let y = 2; y <= 7; y++) {
+    for (let x = 0; x < 8; x++) {
+      const o = ((by + y) * 64 + (bx + x)) * 4;
+      if (pixels[o]! > 180 && pixels[o + 1]! > 150 && pixels[o + 2]! < 120) yellowHits++;
+    }
+  }
+  assert.ok(yellowHits >= 6, `expected bright yellow emblem pixels, got ${yellowHits}`);
+
+  // Back cape covers body.back and bodyO.back in red.
+  const [bkx, bky] = rect(P.body, "back");
+  const [bokx, boky] = rect(P.bodyO, "back");
+  let backCapeRed = 0;
+  let overlayCapeRed = 0;
+  for (let y = 0; y < 12; y++) {
+    for (let x = 0; x < 8; x++) {
+      const o = ((bky + y) * 64 + (bkx + x)) * 4;
+      if (pixels[o]! > pixels[o + 2]! + 40) backCapeRed++;
+      const oo = ((boky + y) * 64 + (bokx + x)) * 4;
+      if (pixels[oo + 3] === 255 && pixels[oo]! > pixels[oo + 2]! + 40) overlayCapeRed++;
+    }
+  }
+  assert.ok(backCapeRed >= 85, `expected full red cape on body.back, got ${backCapeRed}`);
+  assert.ok(overlayCapeRed >= 85, `expected raised red cape on bodyO.back, got ${overlayCapeRed}`);
+
+  // Short hair prompts + schema mention cape/gloves separation.
+  const imgPrompt = buildImagePrompt("classic hero with red cape");
+  const txtPrompt = buildPrompt("超人 红色披风");
+  assert.match(imgPrompt, /top\.cape/);
+  assert.match(imgPrompt, /top\.gloves/);
+  assert.match(txtPrompt, /top\.cape/);
+  assert.match(txtPrompt, /top\.gloves/);
+});

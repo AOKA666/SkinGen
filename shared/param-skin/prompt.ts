@@ -8,7 +8,11 @@ const LIKENESS_RULES_ZH = `像度规则（官方 64×64 UV，不要编造新字�
 - 偏女性 / 二次元 / 细手臂 → slim: true
 - 长外套 / 巫师袍 / 斗篷 / 敞开夹克 → top.style 优先 "jacket"（有帽子兜帽可用 hoodie，西装用 suit）；深色外层 + 内衬/滚边用 color / accent / extra
 - 裙子 / 百褶裙 → bottom.style: "skirt"
-- 紧身战衣 / 超级英雄面罩 / 忍者服（非金属硬甲）→ top.style 必须用 "bodysuit"，hat.style 必须用 "mask"（不要错用成金属 armor/helmet）；hat.color=面罩主色，hat.color2=深色眼眶/网纹色（如 "#161620"），eyes.style="angled"（或 "slit"/"visor"），eyes.color=眼片色（如白色 "#f5f7fc"）；有蛛网纹路时 top.detail="web"、top.emblem="spider"、top.extra="#161620"
+- 紧身战衣 / 超级英雄服 / 忍者服（非金属硬甲）：
+  - top.style 必须用 "bodysuit"（不要错用成金属 armor）。
+  - **严格区分披风与身体**：绝不要把背后的披风颜色污染到手臂、躯干两侧或大腿上！有披风时把披风颜色单独写进 top.cape（如超人 "#be1e28"），无披风则省略 top.cape。
+  - **有面罩/头套**（如蜘蛛侠/忍者）：hat.style="mask"，hat.color=面罩主色，hat.color2=深色眼眶/网纹色（如 "#161620"），eyes.style="angled"（或 "slit"/"visor"），eyes.color=眼片色（如 "#f5f7fc"），hair.style="none"，mouth="none"；有蛛网纹路时 top.detail="web"、top.emblem="spider"、top.extra="#161620"。
+  - **无面罩经典英雄**（如超人/神奇女侠/美队）：hat.style="none"，保留真实发型与发色（如短发 "short"），保留清晰面部与嘴巴（mouth 用 "flat" 或 "smile"，不要用 "none"）；top.color=主战衣色（如蓝），top.accent=徽章底/辅色（如红），top.extra=徽章主符号色（如亮黄 "#f2c429"，绝不要写黑）；露出肉色双手时设 top.gloves=false，戴手套时设 top.gloves=true；有外穿三角裤/短裤配腰带时 bottom.style="shorts"、bottom.color=短裤色（如红）、bottom.accent=腰带色（如金黄）；靴子颜色单独写在 shoes.color（如红靴 "#c62028"），shoes.style="boot"。
 - 金属盔甲 / 机甲 / 全身战甲 → top.style 必须是 "armor"；主色=装甲主色，accent=镶边/肩甲高光色，extra=发光部位颜色（如胸口反应堆/手掌光）
 - 有金属头盔/铁面甲盖住脸 → hat.style 必须是 "helmet"；hat.color=盔体外壳色，hat.color2=面甲色；hair.style 用 "none"；eyes.color 用眼缝/发光眼色
 - 兜帽角色用 hat.style: "hood"；王冠角色用 hat.style: "crown"
@@ -23,7 +27,11 @@ const LIKENESS_RULES_EN = `Likeness rules (official 64×64 UV only; do not inven
 - Feminine / anime / slim arms → slim: true when appropriate.
 - Long coats, wizard robes, cloaks, open jackets → prefer top.style "jacket" (or "hoodie" if hooded, "suit" for formal blazer+tie); dark outer + accent lining/trim via color/accent/extra.
 - Skirts / pleated → bottom.style: "skirt".
-- Fabric superhero suits, spandex bodysuits, ninja/masked outfits (NOT metal armor) → top.style MUST be "bodysuit" and hat.style MUST be "mask" (NEVER metal armor/helmet); hat.color=mask primary color, hat.color2=dark rim/line color (e.g. "#161620"), eyes.style="angled" (for big angled superhero lenses) or "slit"/"visor", eyes.color=lens color (e.g. "#f5f7fc"), hair.style="none", mouth="none"; if webbed set top.detail="web", top.emblem="spider", top.extra="#161620"; top.accent=secondary suit color (e.g. blue sides/legs), bottom.color=secondary leg color.
+- Fabric superhero suits, spandex bodysuits, ninja/masked outfits (NOT metal armor):
+  - top.style MUST be "bodysuit" (NEVER metal armor).
+  - **Separate capes from the body**: NEVER bleed a cape's color onto the arms, torso sides, or thighs! Put any cape color in top.cape (e.g. "#be1e28" for Superman); omit top.cape if there is no cape.
+  - **Masked heroes** (e.g. Spider-Man, ninja): hat.style="mask", hat.color=mask primary, hat.color2=dark rim/line color (e.g. "#161620"), eyes.style="angled" (or "slit"/"visor"), eyes.color=lens color (e.g. "#f5f7fc"), hair.style="none", mouth="none"; if webbed set top.detail="web", top.emblem="spider", top.extra="#161620"; top.accent=secondary suit color, bottom.color=secondary leg color, shoes.color=boot color.
+  - **Unmasked classic heroes** (e.g. Superman, Wonder Woman): hat.style="none", keep real hair.style (e.g. "short") and hair color, keep visible face with mouth="flat" or "smile" (NOT "none"); top.color=main suit color (e.g. blue), top.accent=emblem/trim color (e.g. red), top.extra=emblem symbol color (e.g. bright yellow "#f2c429"); set top.gloves=false when bare skin hands are visible (true when gloved); for trunks over tights use bottom.style="shorts", bottom.color=trunks color (e.g. red), bottom.accent=belt color (e.g. gold/yellow); ALWAYS put boot color in shoes.color (e.g. red "#c62028") with shoes.style="boot".
 - Metal armor, mechs, full-body battle suits → top.style MUST be "armor"; color=primary plate, accent=trim/shoulder gold, extra=glow color (chest reactor / palm lights).
 - Metal helmet, faceplate, or iron mask covering the face → hat.style MUST be "helmet"; hat.color=shell, hat.color2=faceplate; hair.style "none"; eyes.color = slit/glow eye color.
 - Hooded characters → hat.style: "hood"; crowned characters → hat.style: "crown".
@@ -44,7 +52,7 @@ mouth: ${ENUM.mouth.join("|")}
 blush: true 或 false
 glasses: true 或 false, glassesColor: "#rrggbb"
 hat: {style: ${ENUM.hat.join("|")}, color: "#rrggbb", color2: "#rrggbb"}（helmet 时 color=盔壳、color2=面甲；mask 时 color=面罩主色、color2=纹路/眼眶色）
-top: {style: ${ENUM.top.join("|")}, color: "#rrggbb", accent: "#rrggbb", detail: ${ENUM.detail.join("|")}, extra: "#rrggbb"}（extra 是领结/徽章/网纹/发光色）
+top: {style: ${ENUM.top.join("|")}, color: "#rrggbb", accent: "#rrggbb", detail: ${ENUM.detail.join("|")}, extra: "#rrggbb", cape?: "#rrggbb", gloves?: true|false}（extra 是领结/徽章/网纹/发光色；cape 仅在有披风时填写披风颜色；gloves 仅用于战衣，false=裸手）
 bottom: {style: ${ENUM.bottom.join("|")}, color: "#rrggbb", accent: "#rrggbb"}（accent 用于腰带或裙摆边）
 socks: {style: ${ENUM.socks.join("|")}, color: "#rrggbb", stripe: "#rrggbb"}
 shoes: {style: ${ENUM.shoes.join("|")}, color: "#rrggbb"}
@@ -77,7 +85,7 @@ mouth: ${ENUM.mouth.join("|")}
 blush: true or false
 glasses: true or false, glassesColor: "#rrggbb"
 hat: {style: ${ENUM.hat.join("|")}, color: "#rrggbb", color2: "#rrggbb"} (for helmet: color=shell, color2=faceplate)
-top: {style: ${ENUM.top.join("|")}, color: "#rrggbb", accent: "#rrggbb", detail: ${ENUM.detail.join("|")}, emblem: ${ENUM.emblem.join("|")}, extra: "#rrggbb"} (extra is bow / emblem / web / armor glow color)
+top: {style: ${ENUM.top.join("|")}, color: "#rrggbb", accent: "#rrggbb", detail: ${ENUM.detail.join("|")}, emblem: ${ENUM.emblem.join("|")}, extra: "#rrggbb", cape?: "#rrggbb", gloves?: true|false} (extra is bow / emblem symbol / web / armor glow color; cape only when a cape is worn; gloves=false for bare hands on a bodysuit)
 bottom: {style: ${ENUM.bottom.join("|")}, color: "#rrggbb", accent: "#rrggbb"} (accent is belt or skirt trim)
 socks: {style: ${ENUM.socks.join("|")}, color: "#rrggbb", stripe: "#rrggbb"}
 shoes: {style: ${ENUM.shoes.join("|")}, color: "#rrggbb"}

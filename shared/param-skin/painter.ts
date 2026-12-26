@@ -109,7 +109,8 @@ export function Painter(P: Parts, seed: number, amp: number): Painter {
 
 /** Hair coverage in rows from the top: f = front, b = back, s = side (index 0 = back edge, 7 = front edge). */
 const HAIR: Record<string, { f: number[]; b: number[]; s: number[] }> = {
-  short: { f: [4, 3, 3, 2, 2, 3, 3, 4], b: [5, 5, 5, 5, 5, 5, 5, 5], s: [5, 5, 5, 4, 4, 4, 4, 4] },
+  // Short: clean forehead hairline (leaves brows/eyes visible) + natural tapered nape at back & sideburns.
+  short: { f: [3, 2, 2, 1, 1, 2, 2, 3], b: [4, 5, 6, 6, 6, 6, 5, 4], s: [5, 5, 4, 4, 3, 2, 2, 3] },
   // Long: full back/sides on the head box; front keeps a clear face window (eye/mouth rows).
   // Edge columns frame the face without a solid hair helmet over eyes/mouth.
   long: { f: [6, 3, 2, 2, 2, 2, 3, 6], b: [8, 8, 8, 8, 8, 8, 8, 8], s: [8, 8, 8, 8, 7, 6, 5, 4] },
@@ -122,7 +123,13 @@ function eyes(p: Painter, S: SkinSpec) {
   const st = S.eyes.style;
   const W = S.photo ? mix("#f4f6fb", S.skin, 0.24) : "#f4f6fb";
   const K = "#1c1b26";
-  const brow = S.hair.style === "none" ? mix(S.skin, "#2a1c14", 0.55) : mul(S.hair.color, 0.75);
+  const darkHair = pixelLum(S.hair.color) < 55;
+  const brow =
+    S.hair.style === "none"
+      ? mix(S.skin, "#2a1c14", 0.55)
+      : darkHair
+        ? mix(S.hair.color, S.skin, 0.18)
+        : mul(S.hair.color, 0.75);
   // A gap between a dark brow and the fringe reads as a hole in the hair.
   if (!(S.photo?.fringe && S.hair.style === "short" && S.hat.style === "none")) {
     [1, 2, 5, 6].forEach((x) => p.px("head", "front", x, 3, brow, 0));
@@ -157,20 +164,93 @@ function hair(p: Painter, S: SkinSpec) {
   const H = HAIR[S.hair.style];
   if (!H) return;
   const c = S.hair.color;
-  const dark = mul(c, 0.8);
-  const light = mix(c, "#ffffff", 0.2);
+  const isDark = pixelLum(c) < 55;
+  const dark = isDark ? mix(c, "#0a0d16", 0.35) : mul(c, 0.8);
+  const mid = isDark ? mix(c, "#28344e", 0.32) : c;
+  const light = isDark ? mix(c, "#4d618a", 0.42) : mix(c, "#ffffff", 0.2);
+  const tousled = S.photo?.fringe && S.hair.style === "short" && S.hat.style === "none";
+  const heroCurl = S.hair.style === "short" && S.top.style === "bodysuit" && S.hat.style === "none";
+
+  // Top of head: rich base + subtle parted highlight band.
+  p.fill("head", "top", dark, 1.2);
+  p.rect("head", "top", 1, 1, 6, 6, c, 1.0);
+  p.rect("head", "top", 2, 2, 4, 1, mid, 0.6);
+  p.rect("head", "top", 2, 3, 4, 1, light, 0.5);
+
+  if (S.hair.style === "short") {
+    // Paint sleek sculpted short hair on the base head so it never inflates into a thick helmet/bucket.
+    const prof: Record<string, number[]> = {
+      front: tousled ? [3, 2, 2, 3, 2, 2, 2, 3] : heroCurl ? [3, 2, 1, 1, 2, 1, 2, 3] : H.f,
+      back: H.b,
+      right: H.s,
+      left: H.s.slice().reverse(),
+    };
+    SIDES.forEach((f) =>
+      prof[f].forEach((d, x) => {
+        for (let y = 0; y < d && y < 8; y++) {
+          const isBottom = y === d - 1;
+          const isSheen = y === 1 || (f === "back" && y === 2 && x >= 1 && x <= 6);
+          const col = isBottom ? dark : isSheen && x % 2 === 1 ? light : (x + y) % 3 === 0 ? mid : c;
+          p.px("head", f, x, y, col, 1.1);
+        }
+      }),
+    );
+    // Subtle tapered sideburns down toward ears on front edges.
+    if (heroCurl) {
+      // Classic small curved spit-curl on forehead without blocking eyes.
+      p.px("head", "front", 3, 1, mid, 0);
+      p.px("head", "front", 3, 2, c, 0);
+      p.px("head", "front", 4, 2, dark, 0);
+      // Slight sculpted brow-line volume on outer temples only (skip solid top cube!).
+      p.rect("headO", "top", 1, 1, 6, 5, c, 1.0);
+      p.rect("headO", "top", 2, 2, 3, 1, light, 0.4);
+      p.px("headO", "top", 0, 2, c, 0.6);
+      p.px("headO", "top", 7, 2, c, 0.6);
+      // Light textured fringe tufts on front (leaves center/brows open and sleek).
+      p.px("headO", "front", 0, 0, mid, 0.4);
+      p.px("headO", "front", 1, 0, light, 0.4);
+      p.px("headO", "front", 2, 0, c, 0.4);
+      p.px("headO", "front", 4, 0, light, 0.4);
+      p.px("headO", "front", 5, 0, mid, 0.4);
+      p.px("headO", "front", 6, 0, c, 0.4);
+      p.px("headO", "front", 3, 1, c, 0.2);
+      p.px("headO", "front", 0, 1, dark, 0.2);
+      p.px("headO", "front", 7, 1, dark, 0.2);
+      // Minimal upper back tuft only — NO heavy horizontal bar across the nape.
+      p.rect("headO", "back", 1, 0, 6, 1, mid, 0.6);
+      p.px("headO", "back", 2, 1, light, 0.4);
+      p.px("headO", "back", 5, 1, c, 0.4);
+      p.px("headO", "back", 3, 2, dark, 0.3);
+      p.px("headO", "back", 4, 2, c, 0.3);
+      // Subtle upper side tufts.
+      p.rect("headO", "right", 1, 0, 4, 1, c, 0.5);
+      p.rect("headO", "left", 3, 0, 4, 1, c, 0.5);
+    } else {
+      // Non-hero short hair: light crown + airy fringe accents (no bulbous solid headO cube).
+      p.rect("headO", "top", 1, 1, 6, 6, c, 1.0);
+      p.rect("headO", "top", 2, 3, 4, 1, light, 0.6);
+      for (let x = 0; x < 8; x++) {
+        if (x === 0 || x === 7 || x === 2 || x === 4 || x === 5) p.px("headO", "front", x, 0, x % 2 ? light : c, 0.8);
+        if (tousled && (x === 1 || x === 3 || x === 6)) p.px("headO", "front", x, 1, mid, 0.6);
+      }
+      p.rect("headO", "back", 1, 0, 6, 2, c, 0.9);
+      p.px("headO", "back", 2, 2, dark, 0.5);
+      p.px("headO", "back", 5, 2, dark, 0.5);
+      p.rect("headO", "right", 1, 0, 5, 1, c, 0.8);
+      p.rect("headO", "left", 2, 0, 5, 1, c, 0.8);
+    }
+    return;
+  }
+
   p.fill("head", "top", dark, 1.5);
   p.fill("headO", "top", c, 1.5);
   p.rect("headO", "top", 1, 3, 6, 1, light, 1);
-  const tousled = S.photo?.fringe && S.hair.style === "short" && S.hat.style === "none";
-  const prof: Record<string, number[]> = { front: tousled ? [4, 3, 3, 4, 3, 3, 3, 4] : H.f, back: H.b, right: H.s, left: H.s.slice().reverse() };
+  const prof: Record<string, number[]> = { front: H.f, back: H.b, right: H.s, left: H.s.slice().reverse() };
   SIDES.forEach((f) =>
     prof[f].forEach((d, x) => {
       for (let y = 0; y < d && y < 8; y++) {
         p.px("head", f, x, y, dark, 1.5);
-        const strand = (x + y * 2) % 5;
-        const shade = tousled ? (strand === 0 ? mix(c, light, 0.45) : strand === 2 ? dark : c)
-          : y === 0 && f === "front" ? light : c;
+        const shade = y === 0 && f === "front" ? light : c;
         p.px("headO", f, x, y, shade, 1.5);
       }
     }),
@@ -511,7 +591,27 @@ function paintEmblemOnBody(p: Painter, emblem: string | undefined, col: string, 
   } else if (emblem === "lightning") {
     p.pat("body", "front", ["....aa..", "...aa...", "..aaaa..", "...aa...", "..aa...."], { a: col }, 0, 0, 2);
   } else if (emblem === "shield" || emblem === "crest") {
-    p.pat("body", "front", [".aaaaaa.", ".aakkaa.", ".aakkaa.", "..aaaa..", "...aa..."], { a: col, k: accent }, 0, 0, 2);
+    // Bold superhero pentagon/diamond shield preserving actual emblem colors (e.g. yellow + red).
+    const border = accent;
+    const fill = col;
+    const hi = mix(col, "#fff0a8", 0.35);
+    const dk = mul(border, 0.78);
+    p.pat(
+      "body",
+      "front",
+      [
+        ".BBBBBB.",
+        "BHBBBBFB",
+        "BFFFFBBR",
+        ".RBBFFR.",
+        "..RFFR..",
+        "...RR...",
+      ],
+      { B: border, R: dk, F: fill, H: hi },
+      0,
+      0,
+      2,
+    );
   } else if (emblem === "reactor") {
     const core = mix(col, "#ffffff", 0.45);
     p.pat("body", "front", ["..aaaa..", ".aaccaa.", ".aaccaa.", "..aaaa.."], { a: col, c: core }, 0, 0, 2);
@@ -543,83 +643,123 @@ function top(p: Painter, S: SkinSpec) {
       });
     }
   } else if (T.style === "bodysuit") {
-    // Full-body superhero / spandex / jumpsuit: crisp color-blocked torso, gloves, and boots.
+    // Full-body superhero / spandex / jumpsuit.
+    const isWebSuit = T.detail === "web" || T.emblem === "spider";
     const sec = a;
-    const patCol = pixelLum(e) < 95 ? e : "#161620";
-    const web = mix(m, patCol, 0.55);
+    const darkLine = pixelLum(e) < 95 ? e : "#161620";
+    const web = mix(m, darkLine, 0.55);
+    const emblemCol = isWebSuit ? darkLine : e;
     torso(p, 12, m);
-    // Secondary side panels + tapered red V waist (Spider-Man / superhero silhouette).
-    (["right", "left"] as const).forEach((f) => {
-      p.rect("body", f, 0, 0, 4, 2, m, 0.5);
-      p.rect("body", f, 0, 2, 4, 10, sec, 0.6);
-    });
-    (["front", "back"] as const).forEach((f) => {
-      p.rect("body", f, 0, 2, 1, 5, sec, 0.5);
-      p.rect("body", f, 7, 2, 1, 5, sec, 0.5);
-      p.rect("body", f, 0, 7, 2, 2, sec, 0.5);
-      p.rect("body", f, 6, 7, 2, 2, sec, 0.5);
-      p.rect("body", f, 0, 9, 8, 3, sec, 0.5);
-      // Center V-belt tab in primary color.
-      p.rect("body", f, 3, 9, 2, 2, m, 0.5);
-    });
-    if (T.detail === "web") {
-      (["front", "back"] as const).forEach((f) => {
-        p.pat(
-          "body",
-          f,
-          [
-            "..w..w..",
-            "w......w",
-            ".w....w.",
-            "........",
-            "........",
-            ".w....w.",
-            "........",
-            "...w....",
-          ],
-          { w: web },
-          0,
-          0,
-          0,
-        );
+
+    if (isWebSuit) {
+      // Classic webbed suit (Spider-Man style): secondary side panels + tapered V waist.
+      (["right", "left"] as const).forEach((f) => {
+        p.rect("body", f, 0, 0, 4, 2, m, 0.5);
+        p.rect("body", f, 0, 2, 4, 10, sec, 0.6);
       });
-    }
-    if (T.emblem && T.emblem !== "none") {
-      paintEmblemOnBody(p, T.emblem, patCol, sec);
-    } else if (T.detail === "web") {
-      paintEmblemOnBody(p, "spider", patCol, sec);
-    } else if (T.detail === "emblem") {
-      p.pat("body", "front", ["..ee..", ".eeee.", "..ee.."], { e: patCol }, 0, 1, 3);
-    } else if (T.detail === "stripes") {
-      SIDES.forEach((f) => [2, 5, 8].forEach((y) => p.rect("body", f, 0, y, 8, 1, patCol, 0)));
-    }
-    // Full sleeves + gloves (red shoulders, red outer strip + blue inner forearm, red webbed gloves).
-    sleeve(p, 12, m);
-    arms((k, F) => {
-      const [aw] = p.dims(k, "front");
-      p.rect(k, F("inner"), 0, 2, 4, 6, sec, 0.6);
-      // Outer red stripe down arm front/back, blue on inner side.
-      const isLeft = k === "lArm";
-      const blueX = isLeft ? 0 : Math.max(1, aw - 2);
-      const blueW = Math.max(1, aw - 1);
-      p.rect(k, F("front"), isLeft ? 0 : 1, 2, Math.max(1, aw - 1), 6, sec, 0.5);
-      p.rect(k, F("back"), isLeft ? 1 : 0, 2, Math.max(1, aw - 1), 6, sec, 0.5);
-      void blueX;
-      void blueW;
-      // Red outer strip on upper/mid arm.
-      p.rect(k, F("outer"), 0, 0, 4, 12, m, 0.5);
-      // Red gloves on rows 8..11 + bottom.
-      (["front", "back", "outer", "inner"] as const).forEach((r) => {
-        p.rect(k, F(r), 0, 8, 4, 4, m, 0.5);
-        if (T.detail === "web") {
-          p.px(k, F(r), 1, 8, web, 0);
-          p.px(k, F(r), 2, 10, web, 0);
-          p.px(k, F(r), 1, 0, web, 0);
+      (["front", "back"] as const).forEach((f) => {
+        p.rect("body", f, 0, 2, 1, 5, sec, 0.5);
+        p.rect("body", f, 7, 2, 1, 5, sec, 0.5);
+        p.rect("body", f, 0, 7, 2, 2, sec, 0.5);
+        p.rect("body", f, 6, 7, 2, 2, sec, 0.5);
+        p.rect("body", f, 0, 9, 8, 3, sec, 0.5);
+        // Center V-belt tab in primary color.
+        p.rect("body", f, 3, 9, 2, 2, m, 0.5);
+      });
+      if (T.detail === "web") {
+        (["front", "back"] as const).forEach((f) => {
+          p.pat(
+            "body",
+            f,
+            [
+              "..w..w..",
+              "w......w",
+              ".w....w.",
+              "........",
+              "........",
+              ".w....w.",
+              "........",
+              "...w....",
+            ],
+            { w: web },
+            0,
+            0,
+            0,
+          );
+        });
+      }
+      if (T.emblem && T.emblem !== "none") {
+        paintEmblemOnBody(p, T.emblem, emblemCol, sec);
+      } else {
+        paintEmblemOnBody(p, "spider", darkLine, sec);
+      }
+      // Full sleeves + webbed gloves.
+      sleeve(p, 12, m);
+      arms((k, F) => {
+        const [aw] = p.dims(k, "front");
+        p.rect(k, F("inner"), 0, 2, 4, 6, sec, 0.6);
+        const isLeft = k === "lArm";
+        p.rect(k, F("front"), isLeft ? 0 : 1, 2, Math.max(1, aw - 1), 6, sec, 0.5);
+        p.rect(k, F("back"), isLeft ? 1 : 0, 2, Math.max(1, aw - 1), 6, sec, 0.5);
+        p.rect(k, F("outer"), 0, 0, 4, 12, m, 0.5);
+        (["front", "back", "outer", "inner"] as const).forEach((r) => {
+          p.rect(k, F(r), 0, 8, 4, 4, m, 0.5);
+          if (T.detail === "web") {
+            p.px(k, F(r), 1, 8, web, 0);
+            p.px(k, F(r), 2, 10, web, 0);
+            p.px(k, F(r), 1, 0, web, 0);
+          }
+        });
+        p.fill(k, F("top"), m, 0.4);
+        p.fill(k, F("bottom"), mul(m, 0.82), 0.4);
+      });
+    } else {
+      // Classic hero bodysuit (Superman, Wonder Woman, Flash, etc.):
+      // Clean full suit torso without Spider-Man red side patches.
+      const suitDk = mul(m, 0.82);
+      const suitLt = mix(m, "#ffffff", 0.14);
+      // Subtle sculpted chest/abs shading so solid suits read muscular instead of flat.
+      p.rect("body", "front", 1, 2, 2, 2, suitLt, 0.3);
+      p.rect("body", "front", 5, 2, 2, 2, suitLt, 0.3);
+      p.rect("body", "front", 0, 4, 1, 4, suitDk, 0.4);
+      p.rect("body", "front", 7, 4, 1, 4, suitDk, 0.4);
+      p.rect("body", "front", 2, 7, 4, 1, suitDk, 0.3);
+      // Open neckline for unmasked heroes.
+      if (S.hat.style === "none") {
+        p.rect("body", "front", 3, 0, 2, 1, S.skin, 0.2);
+        p.px("body", "front", 2, 0, mix(S.skin, m, 0.45), 0);
+        p.px("body", "front", 5, 0, mix(S.skin, m, 0.45), 0);
+        p.rect("body", "top", 2, 2, 4, 2, S.skin, 0.2);
+      }
+      if (T.emblem && T.emblem !== "none") {
+        paintEmblemOnBody(p, T.emblem, emblemCol, sec);
+      } else if (T.detail === "emblem") {
+        paintEmblemOnBody(p, "shield", emblemCol, sec);
+      } else if (T.detail === "stripes") {
+        SIDES.forEach((f) => [2, 5, 8].forEach((y) => p.rect("body", f, 0, y, 8, 1, sec, 0)));
+      }
+      // Clean solid sleeves in main suit color (never polluted by cape/accent!).
+      const bareHands = T.gloves === false || (T.gloves !== true && S.hat.style === "none");
+      sleeve(p, 12, m);
+      arms((k, F) => {
+        p.fill(k, F("top"), suitLt, 0.4);
+        if (bareHands) {
+          // Expose bare skin hands at wrist/hand rows with crisp cuff seam.
+          (["front", "back", "outer", "inner"] as const).forEach((r) => {
+            p.rect(k, F(r), 0, 9, 4, 1, suitDk, 0.2);
+            p.rect(k, F(r), 0, 10, 4, 2, S.skin, 0.4);
+          });
+          p.fill(k, F("bottom"), mul(S.skin, 0.9), 0.3);
+        } else {
+          const gloveCol = S.shoes.style === "boot" && S.shoes.color !== m ? S.shoes.color : sec;
+          (["front", "back", "outer", "inner"] as const).forEach((r) => {
+            p.rect(k, F(r), 0, 8, 4, 1, mix(gloveCol, "#ffffff", 0.14), 0.2);
+            p.rect(k, F(r), 0, 9, 4, 3, gloveCol, 0.4);
+          });
+          p.fill(k, F("bottom"), mul(gloveCol, 0.8), 0.3);
         }
       });
-      p.fill(k, F("top"), m, 0.4);
-      p.fill(k, F("bottom"), mul(m, 0.82), 0.4);
-    });
+    }
   } else if (T.style === "suit") {
     // Formal suit / blazer + crisp shirt V + tie + cuffs.
     sleeve(p, 10, m, a);
@@ -746,25 +886,63 @@ function bottom(p: Painter, S: SkinSpec) {
     p.rect("body", f, 0, 9, 8, 1, a, 0);
   });
   p.fill("body", "bottom", m, 1);
-  // Full-body bodysuit: secondary color legs with primary color webbed boots + top cap (no skin strip at hip!).
+  // Full-body bodysuit: proper thigh/trunks/boot color assignment (never invert top & bottom!).
   if (S.top.style === "bodysuit" && B.style !== "skirt") {
-    const legCol = m || S.top.accent;
-    const bootCol = S.top.color;
+    const isWebSuit = S.top.detail === "web" || S.top.emblem === "spider";
+    const hasTrunks = !isWebSuit && B.style === "shorts" && m !== S.top.color;
+    // Trunks-over-tights (Superman/Batman): thighs stay suit primary (top.color), hip shows trunks trim!
+    const legCol = hasTrunks ? S.top.color : m || S.top.accent;
+    const bootCol = S.shoes.style === "barefoot" ? S.skin : S.shoes.color || S.top.color;
     const darkLine = pixelLum(S.top.extra) < 95 ? S.top.extra : "#161620";
     const web = mix(bootCol, darkLine, 0.55);
+
+    // Belt buckle on torso front (row 9) for classic non-web suits when belt contrasts with trunks/suit.
+    if (!isWebSuit && a !== m && a !== S.top.color) {
+      const buckleHi = mix(a, "#fff6c2", 0.45);
+      const buckleRim = mul(a, 0.72);
+      p.lockOn = true;
+      p.rect("body", "front", 2, 9, 4, 1, buckleRim, 0);
+      p.rect("body", "front", 3, 9, 2, 1, buckleHi, 0);
+      // Subtle belt loop accents.
+      p.px("body", "front", 1, 9, buckleRim, 0);
+      p.px("body", "front", 6, 9, buckleRim, 0);
+      p.lockOn = false;
+    }
+
     legs((k) => {
-      p.fill(k, "top", legCol, 0.4);
+      p.fill(k, "top", hasTrunks ? m : legCol, 0.4);
+      const bootTop = isWebSuit ? 6 : 8;
+      const bootHi = mix(bootCol, "#ffffff", 0.16);
+      const bootDk = mul(bootCol, 0.78);
       SIDES.forEach((f) => {
-        p.rect(k, f, 0, 0, 4, 6, legCol, 0.6);
-        p.rect(k, f, 0, 6, 4, 6, bootCol, 0.5);
-        if (S.top.detail === "web") {
-          p.px(k, f, 1, 6, web, 0);
-          p.px(k, f, 2, 8, web, 0);
-          p.px(k, f, 1, 10, web, 0);
-          p.px(k, f, 3, 10, web, 0);
+        p.rect(k, f, 0, 0, 4, bootTop, legCol, 0.55);
+        // Trunks rim at upper thigh for classic superhero trunks-over-tights.
+        if (hasTrunks) {
+          p.rect(k, f, 0, 0, 4, 1, m, 0.3);
+          if (f === "front" || f === "back") {
+            const innerX = k === "rLeg" ? (f === "front" ? 3 : 0) : (f === "front" ? 0 : 3);
+            p.px(k, f, innerX, 1, mul(m, 0.92), 0);
+          }
+        }
+        p.rect(k, f, 0, bootTop, 4, 12 - bootTop, bootCol, 0.45);
+        // Classic hero V-cuff / boot top rim highlight.
+        if (!isWebSuit) {
+          p.rect(k, f, 0, bootTop, 4, 1, bootHi, 0);
+          if (f === "front") {
+            p.px(k, f, 1, bootTop + 1, bootHi, 0);
+            p.px(k, f, 2, bootTop + 1, bootHi, 0);
+            p.px(k, f, 0, bootTop, bootCol, 0);
+            p.px(k, f, 3, bootTop, bootCol, 0);
+          }
+          p.rect(k, f, 0, 11, 4, 1, bootDk, 0);
+        } else if (S.top.detail === "web") {
+          p.px(k, f, 1, bootTop, web, 0);
+          p.px(k, f, 2, bootTop + 2, web, 0);
+          p.px(k, f, 1, bootTop + 4, web, 0);
+          p.px(k, f, 3, bootTop + 4, web, 0);
         }
       });
-      p.fill(k, "bottom", mul(bootCol, 0.78), 0.4);
+      p.fill(k, "bottom", bootDk, 0.4);
     });
     return;
   }
@@ -1224,6 +1402,48 @@ function paintPhotoDetails(p: Painter, S: SkinSpec, d: NonNullable<SkinSpec["pho
   }
 }
 
+/** Draped hero cape rendered cleanly on the torso back & shoulder collar (never bleeds onto arms/legs). */
+function paintCape(p: Painter, S: SkinSpec) {
+  const c = S.top.cape;
+  if (!c) return;
+  const dk = mul(c, 0.74);
+  const deep = mul(c, 0.58);
+  const lt = mix(c, "#ffcfc4", 0.12);
+  // Draped shoulder clasp edges on base front & top (keeps neckline & emblem unobstructed).
+  p.px("body", "front", 0, 0, c, 0.3);
+  p.px("body", "front", 1, 0, dk, 0.2);
+  p.px("body", "front", 6, 0, dk, 0.2);
+  p.px("body", "front", 7, 0, c, 0.3);
+  p.rect("body", "top", 0, 0, 8, 1, dk, 0.3);
+  p.px("body", "top", 0, 1, c, 0.2);
+  p.px("body", "top", 7, 1, c, 0.2);
+  // Full draped back cape on base torso so even without overlay the cape is unmistakable.
+  for (let y = 0; y < 12; y++) {
+    for (let x = 0; x < 8; x++) {
+      const fold = x === 0 || x === 7 ? dk : x === 2 || x === 5 ? deep : x === 3 || x === 4 ? lt : c;
+      const hem = y === 11 ? deep : y === 10 ? dk : fold;
+      p.px("body", "back", x, y, hem, 0.5);
+    }
+  }
+  // 3D raised cape overlay on bodyO back + slim shoulder wrap & side thickness.
+  p.rect("bodyO", "top", 0, 0, 8, 1, c, 0.4);
+  p.px("bodyO", "front", 0, 0, c, 0.3);
+  p.px("bodyO", "front", 7, 0, c, 0.3);
+  for (let y = 0; y < 12; y++) {
+    for (let x = 0; x < 8; x++) {
+      if (y === 11 && (x === 0 || x === 7)) continue; // subtle tapered cape hem corner
+      const fold = x === 1 || x === 6 ? dk : x === 2 || x === 5 ? deep : x === 3 || x === 4 ? lt : c;
+      const col = y === 0 ? dk : y === 11 ? deep : fold;
+      p.px("bodyO", "back", x, y, col, 0.5);
+    }
+  }
+  // Thin rear edge of the cape on torso sides for 3D depth when rotating.
+  for (let y = 0; y < 11; y++) {
+    p.px("bodyO", "right", 0, y, y === 10 ? deep : dk, 0.4);
+    p.px("bodyO", "left", 3, y, y === 10 ? deep : dk, 0.4);
+  }
+}
+
 export function paintSkin(p: Painter, S: SkinSpec) {
   paintHead(p, S);
   (SIDES as readonly string[]).concat("top").forEach((f) => p.fill("body", f, S.top.color, 1));
@@ -1234,6 +1454,7 @@ export function paintSkin(p: Painter, S: SkinSpec) {
   socks(p, S);
   shoes(p, S);
   if (S.photo) paintPhotoDetails(p, S, S.photo);
+  if (S.top.cape) paintCape(p, S);
   // After clothes so hanging strands read over bodyO back / neck in 3D.
   longHairHang(p, S);
   // Direct pixel-art grids paint over the base template with full 360° wrapping.
