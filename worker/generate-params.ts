@@ -27,13 +27,17 @@ export const DEFAULT_PARAM_MODEL = "gpt-6.1-sol";
 export const DEFAULT_DEEPSEEK_BASE_URL = "https://api.deepseek.com";
 export const DEFAULT_DEEPSEEK_MODEL = "deepseek-chat";
 export const DEFAULT_DEEPSEEK_VISION_MODEL = "deepseek-flash";
-// Kept at 55s so vision (55s) + output moderation (20s) fits inside the 75s
-// in-request window and settles cleanly instead of being killed by the isolate cap.
-export const PARAM_REQUEST_TIMEOUT_MS = 55_000;
+// Succeeded image-to-params jobs average 22s with a tail up to ~74s.
+// 75s lets slow valid calls finish while still leaving 30s of Cloudflare
+// Workers waitUntil budget (105s total) to finalize or fail cleanly.
+export const PARAM_REQUEST_TIMEOUT_MS = 75_000;
 export const PARAM_RAW_FORMAT = "skingen-param-v1";
 
 export const IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE =
-  "Could not turn this photo into a parameter skin. Try another image, add a short description, or use text / a preset.";
+  "Could not turn this photo into a skin. Try another photo, or switch to From text.";
+
+export const IMAGE_PARAM_TIMEOUT_MESSAGE =
+  "Converting this photo took too long. Please try again, or try a simpler photo.";
 
 export const PARAM_MODEL_UNAVAILABLE =
   "The bound text model could not design this skin. Presets and random still work.";
@@ -416,6 +420,7 @@ async function postChatCompletions(
       },
       body: JSON.stringify({
         model,
+        temperature: 0,
         messages: [{ role: "user", content }],
       }),
       signal: ctrl.signal,
@@ -542,7 +547,9 @@ export async function designSpecFromImage(
     }
   } catch (err) {
     if (err instanceof ParamRelayError) {
-      throw new ParamRelayError(IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE, {
+      const message =
+        err.outcome === "timeout" ? IMAGE_PARAM_TIMEOUT_MESSAGE : IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE;
+      throw new ParamRelayError(message, {
         status: err.status,
         model: err.model,
         endpoint: err.endpoint || RELAY_ENDPOINT_FORM,

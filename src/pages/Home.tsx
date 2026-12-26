@@ -28,7 +28,12 @@ import { GallerySkin } from "../components/GallerySkin";
 import { EmeraldIcon } from "../components/EmeraldIcon";
 import { ResultFeedback } from "../components/ResultFeedback";
 import { SKIN_STYLES, getSkinStyle, type SkinStyleId } from "@shared/skin-styles";
-import { MAX_CLIENT_UPLOAD_BYTES, isSupportedUploadFile, prepareImageForUpload } from "../lib/image-upload";
+import {
+  MAX_CLIENT_UPLOAD_BYTES,
+  describeUnsupportedFile,
+  isSupportedUploadFile,
+  prepareImageForUpload,
+} from "../lib/image-upload";
 import type { Job } from "@contracts/types";
 import { HomeLower } from "./HomeLower";
 
@@ -81,6 +86,7 @@ export default function Home() {
   /** Edit skin shares the left workbench; optional after a skin exists. */
   const [leftStep, setLeftStep] = useState<"generate" | "edit">("generate");
   const [preparingFile, setPreparingFile] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [examplePose, setExamplePose] = useState<{ back: boolean }>();
   const [reducedMotion, setReducedMotion] = useState(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -360,11 +366,10 @@ export default function Home() {
       if (preparingFile) return;
       const file = getWorkbenchState().selectedFile;
       if (!file) {
-        reportGlobalError("Choose a supported image before you generate: PNG, JPEG, WebP, or HEIC, up to 20 MB.", () =>
-          fileRef.current?.click(),
-        );
+        setUploadError("Choose an image first: PNG, JPEG, WebP, HEIC, AVIF, or GIF (up to 20 MB).");
         return;
       }
+      setUploadError(null);
       void runGenerate({ source: "image", file });
       return;
     }
@@ -384,17 +389,20 @@ export default function Home() {
       setPreparingFile(false);
       patchWorkbench({ selectedFile: null });
       if (fileRef.current) fileRef.current.value = "";
-      reportGlobalError(message, () => fileRef.current?.click());
+      setUploadError(message);
     };
     if (!isSupportedUploadFile(file)) {
-      rejectFile("Choose a supported image: PNG, JPEG, WebP, or HEIC, up to 20 MB.");
+      rejectFile(
+        `${describeUnsupportedFile(file)} aren’t supported. Choose a PNG, JPEG, WebP, HEIC, AVIF, or GIF image (up to 20 MB).`,
+      );
       return;
     }
     if (file.size > MAX_CLIENT_UPLOAD_BYTES) {
-      rejectFile("This file is larger than 20 MB. Choose a smaller PNG, JPEG, WebP, or HEIC photo.");
+      rejectFile("This file is larger than 20 MB. Choose a smaller PNG, JPEG, WebP, HEIC, AVIF, or GIF image.");
       return;
     }
     setGenMode("image");
+    setUploadError(null);
     clearGlobalError();
     setPreparingFile(true);
     try {
@@ -405,7 +413,7 @@ export default function Home() {
       rejectFile(
         err instanceof Error
           ? err.message
-          : "Could not read this photo. Try a PNG, JPEG, WebP, or HEIC image up to 20 MB.",
+          : "Could not read this photo. Try a PNG, JPEG, WebP, HEIC, AVIF, or GIF image up to 20 MB.",
       );
     } finally {
       setPreparingFile(false);
@@ -538,10 +546,10 @@ export default function Home() {
       ? "Preparing your photo for upload…"
       : !inputReady
         ? genMode === "image"
-          ? "Choose an image to continue. PNG, JPEG, WebP or HEIC, up to 20 MB."
+          ? "Choose an image to continue. PNG, JPEG, WebP, HEIC, AVIF or GIF, up to 20 MB."
           : "Write a short description to continue."
         : genMode === "image"
-          ? "PNG, JPEG, WebP or HEIC, up to 20 MB."
+          ? "PNG, JPEG, WebP, HEIC, AVIF or GIF, up to 20 MB."
           : "Text mode sends source text only. Switch to From image to use a photo.";
 
   const renderGenerateActions = (compact = false) => (
@@ -717,7 +725,10 @@ export default function Home() {
                       className={`gen-mode-tab${genMode === "text" ? " is-on" : ""}`}
                       aria-selected={genMode === "text"}
                       disabled={busy}
-                      onClick={() => setGenMode("text")}
+                      onClick={() => {
+                        setUploadError(null);
+                        setGenMode("text");
+                      }}
                     >
                       From text
                     </button>
@@ -752,7 +763,7 @@ export default function Home() {
                         </div>
                       ) : (
                         <div
-                          className={`drop-zone${dragOver ? " is-dragover" : ""}`}
+                          className={`drop-zone${dragOver ? " is-dragover" : ""}${uploadError ? " has-error" : ""}`}
                           onDragEnter={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
@@ -782,7 +793,7 @@ export default function Home() {
                             <path d="M7 9l5-5 5 5" />
                             <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
                           </svg>
-                          <div className="drop-zone-title">Drop an image here</div>
+                          <div className="drop-zone-title">{uploadError ? "Image not accepted" : "Drop an image here"}</div>
                           <button
                             type="button"
                             className="btn btn-upload"
@@ -790,9 +801,15 @@ export default function Home() {
                             aria-disabled={busy}
                             onClick={() => fileRef.current?.click()}
                           >
-                            Choose a file
+                            {uploadError ? "Choose another file" : "Choose a file"}
                           </button>
-                          <div className="drop-zone-meta">PNG, JPEG, WebP or HEIC, up to 20 MB</div>
+                          {uploadError ? (
+                            <p className="drop-zone-error" role="alert">
+                              {uploadError}
+                            </p>
+                          ) : (
+                            <div className="drop-zone-meta">PNG, JPEG, WebP, HEIC, AVIF or GIF, up to 20 MB</div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -998,7 +1015,7 @@ export default function Home() {
       <input
         ref={fileRef}
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif"
+        accept="image/png,image/jpeg,image/webp,image/heic,image/heif,image/avif,image/gif,image/bmp,.png,.jpg,.jpeg,.jfif,.webp,.heic,.heif,.avif,.gif,.bmp"
         hidden
         onChange={(e) => onChooseFile(e.target.files?.[0] ?? null)}
       />

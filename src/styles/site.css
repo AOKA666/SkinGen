@@ -1582,6 +1582,19 @@ textarea { min-height: 140px; resize: vertical; }
   background: #EEF7E8;
   color: #2F7022;
 }
+.drop-zone.has-error {
+  border-style: solid;
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+.drop-zone-error {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 600;
+  color: #5A1C16;
+  max-width: 32ch;
+}
 .drop-zone-icon { display: block; }
 .drop-zone-title { font-size: 18px; font-weight: 600; color: #1E1A15; word-break: break-word; }
 .drop-zone.is-selected .drop-zone-title { color: #1E1A15; }
@@ -3439,7 +3452,13 @@ body:has(.error-banner) {
 }
 .global-error-banner .btn-signin:hover { background: #A93A2E; }
 @media (max-width: 600px) {
-  .global-error-text { font-size: 18px; }
+  .error-banner .callout p,
+  .first-screen-banner:has(.callout-error) .callout p {
+    font-size: 15px;
+    line-height: 1.45;
+    font-weight: 700;
+  }
+  .global-error-text { font-size: 16px; }
   .global-error-banner .btn { flex: 1 1 140px; }
   .global-error-subtext { flex: 1 1 100%; }
 }

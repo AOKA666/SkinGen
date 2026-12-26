@@ -1,15 +1,42 @@
 /**
- * Client-side image preparation for uploads up to 20 MB, including iPhone HEIC/HEIF.
- * Converts HEIC/HEIF and oversized images to clean JPEG/PNG <= 8 MB so the Worker
- * always receives a supported PNG, JPEG, or WebP payload.
+ * Client-side image preparation for uploads up to 20 MB, including iPhone HEIC/HEIF,
+ * AVIF, GIF (first frame), BMP, JFIF, TIFF, and extensionless gallery photos.
+ * Converts non-native or oversized images to clean JPEG <= 8 MB (and <= 768px max
+ * side) so the Worker always receives a fast, supported PNG, JPEG, or WebP payload.
  */
 
 export const MAX_CLIENT_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB user-facing limit
 export const WORKER_UPLOAD_CAP_BYTES = 8 * 1024 * 1024; // 8 MB Worker cap
-// Minecraft skins are 64×64 (8×8 face). Capping photos at 1024px cuts upload,
-// base64, and vision-model latency while preserving every outfit detail.
-const MAX_UPLOAD_DIMENSION = 1024;
+// Minecraft skins are 64×64 (8×8 face). Capping photos at 768px cuts upload,
+// base64, and vision-model latency while preserving outfit and hair detail.
+const MAX_UPLOAD_DIMENSION = 768;
 const PASSTHROUGH_BYTES = 512 * 1024;
+
+const NATIVE_IMAGE_TYPES = new Set(["image/png", "image/x-png", "image/jpeg", "image/jpg", "image/pjpeg", "image/webp"]);
+const NATIVE_IMAGE_EXTS = [".png", ".jpg", ".jpeg", ".webp"];
+const EXTRA_IMAGE_TYPES = new Set(["image/avif", "image/gif", "image/bmp", "image/x-ms-bmp", "image/tiff"]);
+const EXTRA_IMAGE_EXTS = [".jpe", ".jfif", ".avif", ".gif", ".bmp", ".tif", ".tiff"];
+const REJECTED_EXTS = [
+  ".svg", ".pdf", ".mp4", ".mov", ".webm", ".mkv", ".avi", ".mp3", ".wav",
+  ".txt", ".md", ".csv", ".json", ".xml", ".html", ".zip", ".rar", ".7z",
+  ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".exe", ".apk", ".dmg",
+];
+
+function lowerExt(name: string): string {
+  const n = (name || "").toLowerCase().trim();
+  const dot = n.lastIndexOf(".");
+  if (dot <= 0 || dot === n.length - 1) return "";
+  const ext = n.slice(dot);
+  return /^\.[a-z0-9]{1,8}$/.test(ext) ? ext : "";
+}
+
+export function describeUnsupportedFile(file: File): string {
+  const ext = lowerExt(file.name);
+  if (ext) return `${ext.toUpperCase().slice(1)} files`;
+  const type = (file.type || "").toLowerCase().trim();
+  if (type && type !== "application/octet-stream") return `${type} files`;
+  return "This file";
+}
 
 export function isHeicFile(file: File): boolean {
   const type = (file.type || "").toLowerCase();
@@ -20,19 +47,30 @@ export function isHeicFile(file: File): boolean {
   return name.endsWith(".heic") || name.endsWith(".heif");
 }
 
-export function isSupportedUploadFile(file: File): boolean {
-  const type = (file.type || "").toLowerCase();
+function isNativeWorkerFormat(file: File): boolean {
+  const type = (file.type || "").toLowerCase().trim();
   if (type === "image/png" || type === "image/jpeg" || type === "image/jpg" || type === "image/webp") {
     return true;
   }
+  const ext = lowerExt(file.name);
+  return !type && NATIVE_IMAGE_EXTS.includes(ext);
+}
+
+export function isSupportedUploadFile(file: File): boolean {
+  const type = (file.type || "").toLowerCase().trim();
+  const ext = lowerExt(file.name);
+  if (ext && REJECTED_EXTS.includes(ext)) return false;
+  if (type === "image/svg+xml") return false;
+  if (type && (type.startsWith("video/") || type.startsWith("audio/") || type.startsWith("text/"))) return false;
+  if (type === "application/pdf" || type === "application/zip") return false;
+  if (NATIVE_IMAGE_TYPES.has(type) || EXTRA_IMAGE_TYPES.has(type)) return true;
+  if (type.startsWith("image/")) return true;
   if (isHeicFile(file)) return true;
-  const name = (file.name || "").toLowerCase();
-  return (
-    name.endsWith(".png") ||
-    name.endsWith(".jpg") ||
-    name.endsWith(".jpeg") ||
-    name.endsWith(".webp")
-  );
+  if (NATIVE_IMAGE_EXTS.includes(ext) || EXTRA_IMAGE_EXTS.includes(ext)) return true;
+  // Some Android galleries / chat apps return extensionless files with empty or
+  // octet-stream MIME types — let the browser attempt to decode them as images.
+  if (!ext && (!type || type === "application/octet-stream")) return true;
+  return false;
 }
 
 function replaceExt(name: string, ext: string): string {
@@ -41,7 +79,7 @@ function replaceExt(name: string, ext: string): string {
   return `${base}.${ext}`;
 }
 
-async function decodeToCanvas(source: Blob): Promise<HTMLCanvasElement> {
+async function decodeToCanvas(source: Blob): Promise<{ canvas: HTMLCanvasElement; width: number; height: number }> {
   if (typeof createImageBitmap === "function") {
     const bmp = await createImageBitmap(source);
     const scale = Math.min(1, MAX_UPLOAD_DIMENSION / Math.max(bmp.width, bmp.height, 1));
@@ -56,8 +94,10 @@ async function decodeToCanvas(source: Blob): Promise<HTMLCanvasElement> {
       throw new Error("Canvas unavailable.");
     }
     ctx.drawImage(bmp, 0, 0, w, h);
+    const origW = bmp.width;
+    const origH = bmp.height;
     bmp.close();
-    return canvas;
+    return { canvas, width: origW, height: origH };
   }
   const url = URL.createObjectURL(source);
   try {
@@ -76,7 +116,7 @@ async function decodeToCanvas(source: Blob): Promise<HTMLCanvasElement> {
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Canvas unavailable.");
     ctx.drawImage(img, 0, 0, w, h);
-    return canvas;
+    return { canvas, width: img.naturalWidth, height: img.naturalHeight };
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -101,7 +141,7 @@ export async function prepareImageForUpload(file: File, serverCapBytes = WORKER_
   if (isHeicFile(file)) {
     // 1. Try native browser decode (Safari / macOS / iOS WebKit).
     try {
-      const canvas = await decodeToCanvas(file);
+      const { canvas } = await decodeToCanvas(file);
       return await canvasToJpegFile(canvas, file.name, 0.88);
     } catch {
       // 2. Lazy-load heic2any decoder only when native decoding is unavailable.
@@ -114,7 +154,7 @@ export async function prepareImageForUpload(file: File, serverCapBytes = WORKER_
         if (!blob) throw new Error("HEIC conversion returned empty data.");
         const converted = new File([blob], replaceExt(file.name, "jpg"), { type: "image/jpeg" });
         if (converted.size > serverCapBytes) {
-          const canvas = await decodeToCanvas(converted);
+          const { canvas } = await decodeToCanvas(converted);
           return await canvasToJpegFile(canvas, file.name, 0.82);
         }
         return converted;
@@ -126,16 +166,28 @@ export async function prepareImageForUpload(file: File, serverCapBytes = WORKER_
     }
   }
 
-  // Standard PNG/JPEG/WebP: skip re-encoding only when already compact;
-  // otherwise resize down to MAX_UPLOAD_DIMENSION (1024px) to speed up
-  // upload and vision-model inference without losing Minecraft skin detail.
+  // Decode to normalize non-native formats (AVIF, GIF first frame, BMP, JFIF,
+  // TIFF, extensionless blobs) and always cap dimensions at MAX_UPLOAD_DIMENSION
+  // (768px) even when file size is under 512 KB to keep vision calls fast.
   const targetBytes = Math.min(serverCapBytes, PASSTHROUGH_BYTES);
-  if (file.size <= targetBytes) return file;
+  const native = isNativeWorkerFormat(file);
+  let decoded: { canvas: HTMLCanvasElement; width: number; height: number };
+  try {
+    decoded = await decodeToCanvas(file);
+  } catch {
+    const label = describeUnsupportedFile(file);
+    throw new Error(
+      `${label} could not be read as an image. Choose a PNG, JPEG, WebP, HEIC, AVIF, or GIF image (up to 20 MB).`,
+    );
+  }
 
-  const canvas = await decodeToCanvas(file);
-  let out = await canvasToJpegFile(canvas, file.name, 0.86);
+  if (native && file.size <= targetBytes && Math.max(decoded.width, decoded.height) <= MAX_UPLOAD_DIMENSION) {
+    return file;
+  }
+
+  let out = await canvasToJpegFile(decoded.canvas, file.name, 0.86);
   if (out.size > serverCapBytes) {
-    out = await canvasToJpegFile(canvas, file.name, 0.72);
+    out = await canvasToJpegFile(decoded.canvas, file.name, 0.72);
   }
   if (out.size > serverCapBytes) {
     throw new Error("This photo could not be compressed under 8 MB. Try a smaller image.");
