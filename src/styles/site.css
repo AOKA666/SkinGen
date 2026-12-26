@@ -508,6 +508,11 @@ h3, .h3 { font-size: 18px; margin: 0 0 8px; font-weight: 600; }
   background: var(--accent);
   color: var(--accent-ink);
 }
+.price-badge-value {
+  background: var(--bg-elevated);
+  color: var(--text);
+  border: 1px solid var(--line);
+}
 .price-name {
   font-size: 20px;
   margin: 0;
@@ -581,7 +586,17 @@ h3, .h3 { font-size: 18px; margin: 0 0 8px; font-weight: 600; }
 }
 .pricing-grid-two .price-amount {
   font-size: 30px;
-  margin: 2px 0 6px;
+  margin: 2px 0 2px;
+}
+.price-unit {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+.price-unit strong {
+  color: var(--text);
+  font-weight: 650;
 }
 .pricing-grid-two .price-card .btn {
   max-width: 220px;
