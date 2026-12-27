@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { SkinViewer, WalkingAnimation } from "skinview3d";
+import { DirectionalLight } from "three";
 import { parts, rect, type PartKey } from "@shared/param-skin/uv";
+import { applyVoxelOuterLayers, clearVoxelOuterLayers } from "../lib/voxel-outer-layer";
 
 export type PreviewAngle = "front" | "back" | "arms";
 
@@ -210,6 +212,16 @@ export function SkinPreview3D({
     viewer.autoRotateSpeed = AUTO_ROTATE_SPEED;
     viewer.autoRotate = autoRotateRef.current;
     viewer.background = null;
+
+    // Studio directional lighting so extruded 3D outer layers catch crisp highlights & depth.
+    viewer.globalLight.intensity = 1.85;
+    viewer.cameraLight.intensity = 0.2;
+    const keyLight = new DirectionalLight(0xfffaf0, 1.55);
+    keyLight.position.set(14, 20, 18);
+    const rimLight = new DirectionalLight(0xdbe8ff, 0.65);
+    rimLight.position.set(-14, 8, -16);
+    viewer.scene.add(keyLight, rimLight);
+
     viewerRef.current = viewer;
     appliedSkinUrlRef.current = null;
 
@@ -247,6 +259,7 @@ export function SkinPreview3D({
       canvas.removeEventListener("pointerdown", pauseAutoRotate);
       window.removeEventListener("resize", applySize);
       ro?.disconnect();
+      clearVoxelOuterLayers(viewer);
       viewer.dispose();
       viewerRef.current = null;
     };
@@ -267,7 +280,12 @@ export function SkinPreview3D({
       // The base skin changed: drop any stale edited texture unless an override is active.
       if (viewer.disposed) return;
       const override = textureOverrideRef.current;
-      if (override) paintTextureInPlace(viewer, override);
+      if (override) {
+        paintTextureInPlace(viewer, override);
+        applyVoxelOuterLayers(viewer, model === "slim", override);
+      } else {
+        applyVoxelOuterLayers(viewer, model === "slim");
+      }
     });
     skinLoadRef.current = pending;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -283,11 +301,14 @@ export function SkinPreview3D({
       if (cancelled || viewer.disposed) return;
       if (textureOverride) {
         paintTextureInPlace(viewer, textureOverride);
+        applyVoxelOuterLayers(viewer, model === "slim", textureOverride);
         overrideAppliedRef.current = true;
       } else if (hadOverride) {
         // Override cleared (e.g. a new skin): go back to the unmodified skinUrl.
         overrideAppliedRef.current = false;
-        void Promise.resolve(viewer.loadSkin(skinUrl, { model: model === "slim" ? "slim" : "default" }));
+        void Promise.resolve(viewer.loadSkin(skinUrl, { model: model === "slim" ? "slim" : "default" })).then(() => {
+          if (!viewer.disposed) applyVoxelOuterLayers(viewer, model === "slim");
+        });
       }
     };
     void skinLoadRef.current.then(apply, apply);
