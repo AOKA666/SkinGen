@@ -108,6 +108,8 @@ export default function Home() {
     return () => mq.removeEventListener("change", onChange);
   }, []);
   const exampleWalk = !reducedMotion;
+  const [stylesOpen, setStylesOpen] = useState(false);
+  const styleToggle = useRef<HTMLButtonElement>(null);
   const activeStyle = getSkinStyle(style);
   const [previewAngle, setPreviewAngle] = useState<PreviewAngle>("front");
   const [dragOver, setDragOver] = useState(false);
@@ -956,11 +958,20 @@ export default function Home() {
                     </div>
                   )}
                   <div className="style-picker" role="group" aria-label="Generation style">
-                    <div className="style-picker-head">
+                    <button
+                      type="button"
+                      className="style-picker-head"
+                      ref={styleToggle}
+                      aria-expanded={stylesOpen}
+                      onClick={() => setStylesOpen((open) => !open)}
+                    >
                       <span className="gen-field-label">Style</span>
-                      <span className="style-picker-hint">{activeStyle.tagline}</span>
-                    </div>
-                    <div className="style-picker-grid">
+                      <span className="style-current">{activeStyle.label}</span>
+                      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" />
+                      </svg>
+                    </button>
+                    {stylesOpen && <div className="style-picker-grid">
                       {SKIN_STYLES.map((item) => {
                         const active = style === item.id;
                         return (
@@ -973,6 +984,8 @@ export default function Home() {
                             title={item.tagline}
                             onClick={() => {
                               setStyle(item.id);
+                              setStylesOpen(false);
+                              styleToggle.current?.focus({ preventScroll: true });
                               if (!hasSkin && phase !== "generating") {
                                 setExamplePose(undefined);
                                 setExampleSpin(true);
@@ -987,7 +1000,7 @@ export default function Home() {
                           </button>
                         );
                       })}
-                    </div>
+                    </div>}
                   </div>
                   <div className="model-type" role="group" aria-label="Arm width">
                     <div className="gen-field-label">Model type</div>

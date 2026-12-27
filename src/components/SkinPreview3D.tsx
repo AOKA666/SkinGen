@@ -7,8 +7,7 @@ import { applyVoxelOuterLayers, clearVoxelOuterLayers } from "../lib/voxel-outer
 export type PreviewAngle = "front" | "back" | "arms";
 
 // skinview3d autoRotateSpeed is radians per second (library default is 1.0, ~6.3s/orbit).
-// A leisurely full orbit of 30 seconds: 2π / 30 ≈ 0.2094 rad/s.
-const AUTO_ROTATE_SPEED = (Math.PI * 2) / 30;
+const AUTO_ROTATE_SPEED = (Math.PI * 2) / 5;
 const STAGE_ZOOM = 0.86;
 const REMIX_ZOOM = 0.72;
 const CARD_ZOOM_FRONT = 0.9;

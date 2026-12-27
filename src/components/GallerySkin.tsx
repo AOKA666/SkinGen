@@ -206,7 +206,7 @@ export function GallerySkin({ url, label, spin = false, walking = false, pose, p
         frame = 0;
         if (!visible) return;
         const dt = last ? Math.min(50, time - last) : 0;
-        if (s.spin && dt) s.yaw += dt * 0.00065;
+        if (s.spin && dt) s.yaw += dt * (2 * Math.PI / 5000);
         if (s.walking && dt) s.walkPhase += dt * 0.0052;
         last = time;
         draw(canvas, image, s.yaw, s.pitch, s.walkPhase, s.walking);
