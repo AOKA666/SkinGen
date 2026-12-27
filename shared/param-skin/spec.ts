@@ -201,6 +201,16 @@ export function sanitize(r: unknown): SkinSpec {
       ...(typeof tp.emblem === "string" && (ENUM.emblem as readonly string[]).includes(tp.emblem) && tp.emblem !== "none"
         ? { emblem: tp.emblem as (typeof ENUM.emblem)[number] }
         : {}),
+      ...(Array.isArray(tp.badgeColors) && tp.badgeColors.length === 4 && tp.badgeColors.every((h) => hexOk(h))
+        ? {
+            badgeColors: [
+              col(tp.badgeColors[0], "#e6b93c"),
+              col(tp.badgeColors[1], "#d65a70"),
+              col(tp.badgeColors[2], "#5cb874"),
+              col(tp.badgeColors[3], "#8e62b5"),
+            ] as [string, string, string, string],
+          }
+        : {}),
       ...(hexOk(tp.cape) ? { cape: col(tp.cape, "") } : {}),
       ...(typeof tp.gloves === "boolean" ? { gloves: tp.gloves } : {}),
     },

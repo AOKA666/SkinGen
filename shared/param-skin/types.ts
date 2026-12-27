@@ -1,13 +1,13 @@
 export const ENUM = {
   hair: ["none", "short", "long", "bob", "spiky"] as const,
-  eyes: ["normal", "anime", "round", "angled", "slit", "visor"] as const,
+  eyes: ["normal", "anime", "round", "wide", "angled", "slit", "visor"] as const,
   mouth: ["smile", "flat", "open", "none"] as const,
   hat: ["none", "cap", "beanie", "helmet", "mask", "hood", "crown"] as const,
   hairAcc: ["none", "clip", "bow", "flower", "headband", "ears", "star"] as const,
   hairAccSide: ["left", "right", "both"] as const,
   top: ["tshirt", "hoodie", "sailor", "jacket", "armor", "bodysuit", "suit"] as const,
   detail: ["plain", "stripes", "emblem", "web", "vneck", "zipper", "plaid"] as const,
-  emblem: ["none", "spider", "reactor", "star", "heart", "lightning", "shield", "crest"] as const,
+  emblem: ["none", "spider", "reactor", "star", "heart", "lightning", "shield", "crest", "badge"] as const,
   bottom: ["jeans", "shorts", "skirt", "longskirt"] as const,
   socks: ["none", "knee", "ankle"] as const,
   shoes: ["sneaker", "boot", "loafer", "barefoot"] as const,
@@ -76,6 +76,8 @@ export type SkinSpec = {
     detail: DetailStyle;
     extra: string;
     emblem?: EmblemStyle;
+    /** Optional 4-color quadrants [TL, TR, BL, BR] for the 2x2 left-chest school/club badge patch. */
+    badgeColors?: [string, string, string, string];
     /** Optional back cape hex color rendered on body back + bodyO back without bleeding onto arms/legs. */
     cape?: string;
     /** Optional glove override for bodysuit: true = gloved hands, false = bare skin hands. */

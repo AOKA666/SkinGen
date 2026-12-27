@@ -147,6 +147,19 @@ function eyes(p: Painter, S: SkinSpec) {
     [1, 2, 5, 6].forEach((x) => p.px("head", "front", x, 4, K, 0));
     const lt = mix(ec, "#ffffff", 0.55);
     ([[1, ec], [2, lt], [5, lt], [6, ec]] as const).forEach(([x, c]) => p.px("head", "front", x, 5, c, 0));
+  } else if (st === "wide") {
+    // Expressive cartoon wide eyes: crisp bright white sclera + small dark pupil.
+    const sclera = "#f7f9fc";
+    const pupil = pixelLum(ec) < 95 ? ec : K;
+    [1, 2, 5, 6].forEach((x) => {
+      p.px("head", "front", x, 4, sclera, 0);
+      p.px("head", "front", x, 5, sclera, 0);
+    });
+    // Slightly inward-facing 1x2 pupils (classic readable Minecraft cartoon look).
+    [2, 5].forEach((x) => {
+      p.px("head", "front", x, 4, pupil, 0);
+      p.px("head", "front", x, 5, pupil, 0);
+    });
   } else {
     [2, 5].forEach((x) => {
       p.px("head", "front", x, 4, K, 0);
@@ -721,8 +734,30 @@ const sleeve = (p: Painter, rows: number, m: string, cuff?: string) =>
 
 const torso = (p: Painter, rows: number, m: string) => SIDES.forEach((f) => p.rect("body", f, 0, 0, 8, rows, m, 1));
 
-function paintEmblemOnBody(p: Painter, emblem: string | undefined, col: string, accent: string) {
+function paintEmblemOnBody(
+  p: Painter,
+  emblem: string | undefined,
+  col: string,
+  accent: string,
+  badgeColors?: [string, string, string, string],
+) {
   if (!emblem || emblem === "none") return;
+  p.lockOn = true;
+  if (emblem === "badge") {
+    // Compact 2x2 school crest / chest patch on wearer's left chest (viewer's right, x=5..6, y=3..4).
+    const [tl, tr, bl, br] = badgeColors ?? [
+      col,
+      mix(col, "#d65a70", 0.65),
+      mix(accent, "#5cb874", 0.65),
+      mix(accent, "#8e62b5", 0.65),
+    ];
+    p.px("body", "front", 5, 3, tl, 0);
+    p.px("body", "front", 6, 3, tr, 0);
+    p.px("body", "front", 5, 4, bl, 0);
+    p.px("body", "front", 6, 4, br, 0);
+    p.lockOn = false;
+    return;
+  }
   p.lockOn = true;
   if (emblem === "spider") {
     p.pat(
@@ -798,7 +833,7 @@ function top(p: Painter, S: SkinSpec) {
     sleeve(p, S.photo?.sleeves === "long" ? 10 : S.photo?.sleeves === "elbow" ? 6 : 4, m, mul(m, 0.82));
     (["front", "back"] as const).forEach((f) => p.rect("body", f, 2, 0, 4, 1, a, 0));
     if (T.detail === "stripes") SIDES.forEach((f) => [3, 5].forEach((y) => p.rect("body", f, 0, y, 8, 1, a, 0)));
-    if (T.emblem && T.emblem !== "none") paintEmblemOnBody(p, T.emblem, e, a);
+    if (T.emblem && T.emblem !== "none") paintEmblemOnBody(p, T.emblem, e, a, T.badgeColors);
     else if (T.detail === "emblem") p.pat("body", "front", ["...aa...", "..aaaa..", "...aa..."], { a }, 0, 0, 3);
     if (T.detail === "vneck") p.pat("body", "front", ["..ssss..", "...ss..."], { s: S.skin }, 0, 0, 0);
     if (T.detail === "zipper") p.rect("body", "front", 3, 1, 2, 8, a, 0);
@@ -939,15 +974,22 @@ function top(p: Painter, S: SkinSpec) {
     p.rect("bodyO", "front", 6, 0, 1, 9, mul(m, 0.86), 0.8);
     p.rect("bodyO", "front", 2, 0, 1, 3, mul(m, 0.82), 0.6);
     p.rect("bodyO", "front", 5, 0, 1, 3, mul(m, 0.82), 0.6);
+    if (T.emblem && T.emblem !== "none") paintEmblemOnBody(p, T.emblem, e, a, T.badgeColors);
   } else if (T.style === "hoodie") {
     sleeve(p, 9, m, a);
     p.rect("body", "front", 2, 0, 4, 1, a, 0);
     p.rect("body", "front", 1, 6, 6, 3, mul(m, 0.9), 1);
     p.rect("body", "front", 1, 6, 6, 1, mul(m, 0.78), 0);
-    [2, 5].forEach((x) => p.rect("body", "front", x, 1, 1, 3, "#e9ecef", 0));
+    if (T.emblem === "badge") {
+      // Keep drawstrings subtle and clear of the 2x2 chest badge at (5..6, 3..4).
+      [2, 5].forEach((x) => p.rect("body", "front", x, 1, 1, 1, mix(m, a, 0.45), 0));
+    } else {
+      [2, 5].forEach((x) => p.rect("body", "front", x, 1, 1, 3, "#e9ecef", 0));
+    }
     p.rect("bodyO", "back", 0, 0, 8, 3, a, 1);
     p.rect("bodyO", "front", 2, 0, 4, 1, a, 1);
     (["right", "left"] as const).forEach((f) => p.rect("bodyO", f, 0, 0, 4, 2, a, 1));
+    if (T.emblem && T.emblem !== "none") paintEmblemOnBody(p, T.emblem, e, a, T.badgeColors);
   } else if (T.style === "sailor") {
     sleeve(p, 4, m);
     arms((k, F) => AF.forEach((r) => p.rect(k, F(r), 0, 2, 9, 1, a, 0)));
@@ -975,6 +1017,7 @@ function top(p: Painter, S: SkinSpec) {
       p.rect("bodyO", f, 0, 0, 4, 2, a, 1);
       p.rect("bodyO", f, 0, 10, 4, 2, mul(m, 0.78), 1);
     });
+    if (T.emblem && T.emblem !== "none") paintEmblemOnBody(p, T.emblem, e, a, T.badgeColors);
   } else {
     // Armor: metallic plates + accent trim + optional chest glow (detail=emblem uses extra).
     const dk = mul(m, 0.72);

@@ -882,3 +882,61 @@ test("hairAcc renders crisp locked ornaments on headO across styles and respects
   assert.match(buildImagePrompt("girl with green hair clip"), /hairAcc/);
   assert.match(buildPrompt("绿色发卡少女"), /hairAcc/);
 });
+
+test("wide cartoon eyes and 2x2 left-chest badge render cleanly on hoodie and preserve colors", () => {
+  const spec = sanitize({
+    slim: true,
+    shade: "rich",
+    skin: "#c9976f",
+    hair: { style: "bob", color: "#1d2830" },
+    eyes: { style: "wide", color: "#1a1c24" },
+    mouth: "smile",
+    hat: { style: "none", color: "#1d2830", color2: "#ffffff" },
+    hairAcc: { style: "clip", color: "#62cc44", side: "left" },
+    top: {
+      style: "hoodie",
+      color: "#7f9994",
+      accent: "#9eb3ae",
+      detail: "emblem",
+      emblem: "badge",
+      extra: "#f2c94c",
+      badgeColors: ["#f2c94c", "#e05a6d", "#5cb874", "#8e62b5"],
+    },
+    bottom: { style: "skirt", color: "#3d6b47", accent: "#3d6b47" },
+    socks: { style: "ankle", color: "#dfe4e6", stripe: "#c4cbce" },
+    shoes: { style: "loafer", color: "#684836" },
+  });
+  assert.equal(spec.eyes.style, "wide");
+  assert.equal(spec.top.emblem, "badge");
+  assert.deepEqual(spec.top.badgeColors, ["#f2c94c", "#e05a6d", "#5cb874", "#8e62b5"]);
+
+  const { pixels, rep } = render(spec, false);
+  assert.equal(rep.stray, 0);
+  assert.equal(rep.partial, 0);
+  assert.equal(rep.baseHole, 0);
+
+  const P = parts(true);
+  // Wide eyes: outer columns (1,4) and (6,4) bright white sclera; inner (2,4) and (5,4) dark pupil.
+  const [hx, hy] = rect(P.head, "front");
+  const sclL = ((hy + 4) * 64 + (hx + 1)) * 4;
+  const pupL = ((hy + 4) * 64 + (hx + 2)) * 4;
+  assert.ok(pixels[sclL]! > 220 && pixels[sclL + 1]! > 220 && pixels[sclL + 2]! > 220, "wide eye sclera must be bright white");
+  assert.ok(pixels[pupL]! < 60 && pixels[pupL + 1]! < 60 && pixels[pupL + 2]! < 60, "wide eye pupil must be dark");
+
+  // 2x2 badge on wearer's left chest (body.front x=5..6, y=3..4): distinct 4 quadrants preserved!
+  const [bx, by] = rect(P.body, "front");
+  const tl = ((by + 3) * 64 + (bx + 5)) * 4;
+  const tr = ((by + 3) * 64 + (bx + 6)) * 4;
+  const bl = ((by + 4) * 64 + (bx + 5)) * 4;
+  const br = ((by + 4) * 64 + (bx + 6)) * 4;
+  assert.ok(pixels[tl]! > 200 && pixels[tl + 1]! > 170 && pixels[tl + 2]! < 110, "badge TL must be gold");
+  assert.ok(pixels[tr]! > 190 && pixels[tr + 1]! < 120, "badge TR must be rose/red");
+  assert.ok(pixels[bl + 1]! > 150 && pixels[bl]! < 120, "badge BL must be green");
+  assert.ok(pixels[br + 2]! > 140 && pixels[br]! > 110 && pixels[br + 1]! < 130, "badge BR must be purple");
+
+  // Prompts mention wide eyes and 2x2 badge.
+  assert.match(buildImagePrompt("cartoon character with school crest and big white eyes"), /badge/);
+  assert.match(buildImagePrompt("cartoon character with school crest and big white eyes"), /wide/);
+  assert.match(buildPrompt("大白眼 校徽 卫衣"), /badge/);
+  assert.match(buildPrompt("大白眼 校徽 卫衣"), /wide/);
+});

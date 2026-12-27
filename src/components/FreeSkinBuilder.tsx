@@ -228,7 +228,7 @@ export function FreeSkinBuilder({ spec, busy = false, onChangeSpec, onOpenEdit3D
                 >
                   {ENUM.eyes.map((v) => (
                     <option key={v} value={v}>
-                      {v}
+                      {v === "wide" ? "Wide (cartoon)" : v}
                     </option>
                   ))}
                 </select>
@@ -417,7 +417,7 @@ export function FreeSkinBuilder({ spec, busy = false, onChangeSpec, onOpenEdit3D
                 >
                   {ENUM.emblem.map((v) => (
                     <option key={v} value={v}>
-                      {v}
+                      {v === "badge" ? "2×2 chest badge" : v}
                     </option>
                   ))}
                 </select>
