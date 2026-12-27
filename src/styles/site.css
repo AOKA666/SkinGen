@@ -1582,6 +1582,32 @@ textarea { min-height: 140px; resize: vertical; }
   background: #EEF7E8;
   color: #2F7022;
 }
+.drop-zone:has(.upload-preview-info) {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  padding: 12px;
+  text-align: left;
+}
+.upload-preview {
+  width: 100%;
+  height: clamp(140px, 21vh, 200px);
+  object-fit: contain;
+  border-radius: 6px;
+  background: #fff;
+}
+.upload-preview-info { min-width: 0; }
+.upload-preview-info .drop-zone-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+.upload-preview-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.drop-zone .upload-preview-actions .btn-upload { font-size: 14px; padding: 0 12px; }
+@media (max-width: 480px) {
+  .drop-zone .upload-preview-actions .btn-upload { width: 100%; }
+}
 .drop-zone.has-error {
   border-style: solid;
   border-color: var(--danger);

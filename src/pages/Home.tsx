@@ -79,6 +79,16 @@ export default function Home() {
     globalError,
     softNotice,
   } = useWorkbench();
+  const [photoPreview, setPhotoPreview] = useState<string>();
+  useEffect(() => {
+    if (!selectedFile) {
+      setPhotoPreview(undefined);
+      return;
+    }
+    const url = URL.createObjectURL(selectedFile);
+    setPhotoPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [selectedFile]);
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const editorCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -869,23 +879,27 @@ export default function Home() {
                         </div>
                       ) : selectedFile ? (
                         <div className="drop-zone is-selected" aria-live="polite">
-                          <svg className="drop-zone-icon" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <circle cx="12" cy="12" r="9" />
-                            <path d="M8 12.5l2.7 2.7L16 9.8" />
-                          </svg>
-                          <div className="drop-zone-title">{selectedFile.name}</div>
-                          <div className="drop-zone-meta">Ready to generate</div>
-                          <button
-                            type="button"
-                            className="btn btn-upload"
-                            disabled={busy}
-                            onClick={() => {
-                              patchWorkbench({ selectedFile: null });
-                              if (fileRef.current) fileRef.current.value = "";
-                            }}
-                          >
-                            Remove
-                          </button>
+                          {photoPreview && <img className="upload-preview" src={photoPreview} alt="Selected photo or drawing" />}
+                          <div className="upload-preview-info">
+                            <div className="drop-zone-title" title={selectedFile.name}>{selectedFile.name}</div>
+                            <div className="drop-zone-meta">Ready to generate</div>
+                            <div className="upload-preview-actions">
+                              <button type="button" className="btn btn-upload" disabled={busy} onClick={() => fileRef.current?.click()}>
+                                Replace
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-upload"
+                                disabled={busy}
+                                onClick={() => {
+                                  patchWorkbench({ selectedFile: null });
+                                  if (fileRef.current) fileRef.current.value = "";
+                                }}
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          </div>
                         </div>
                       ) : (
                         <div
@@ -1058,7 +1072,7 @@ export default function Home() {
                       <div className="stage-example">
                         <figure>
                           <img src="/assets/illustrations/teen.png" alt="Student wearing a plaid shirt and carrying books" />
-                          <figcaption>Uploaded photo</figcaption>
+                          <figcaption>Example photo</figcaption>
                         </figure>
                         <span className="stage-example-arrow" aria-hidden="true">→</span>
                         <figure>
@@ -1172,7 +1186,11 @@ export default function Home() {
         type="file"
         accept="image/png,image/jpeg,image/webp,image/heic,image/heif,image/avif,image/gif,image/bmp,.png,.jpg,.jpeg,.jfif,.webp,.heic,.heif,.avif,.gif,.bmp"
         hidden
-        onChange={(e) => onChooseFile(e.target.files?.[0] ?? null)}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void onChooseFile(file);
+        }}
       />
       <input
         ref={importRef}
