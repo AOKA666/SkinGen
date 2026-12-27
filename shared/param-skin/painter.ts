@@ -561,24 +561,20 @@ function hairAccessory(p: Painter, S: SkinSpec) {
   const sides: ("left" | "right")[] = side === "both" ? ["right", "left"] : [side];
 
   if (A.style === "clip") {
-    // Crisp diagonal triangle barrette / hairpin on bangs/temple, wrapping cleanly onto the side face.
+    // Sleek 3x1 Minecraft barrette / hairpin on bangs (no dangling T-stem), wrapping 1px around the corner.
     for (const s of sides) {
       if (s === "left") {
-        // Viewer's right (x=5..7 on front, wrapping to headO.left x=0..1).
+        // Viewer's right (x=5..7 on front, wrapping 1px to headO.left x=0).
         p.px("headO", "front", 5, 1, hi, 0);
         p.px("headO", "front", 6, 1, c, 0);
         p.px("headO", "front", 7, 1, dk, 0);
-        p.px("headO", "front", 6, 2, c, 0);
         p.px("headO", "left", 0, 1, c, 0);
-        p.px("headO", "left", 1, 1, hi, 0);
       } else {
-        // Viewer's left (x=0..2 on front, wrapping to headO.right x=6..7).
+        // Viewer's left (x=0..2 on front, wrapping 1px to headO.right x=7).
         p.px("headO", "front", 2, 1, hi, 0);
         p.px("headO", "front", 1, 1, c, 0);
         p.px("headO", "front", 0, 1, dk, 0);
-        p.px("headO", "front", 1, 2, c, 0);
         p.px("headO", "right", 7, 1, c, 0);
-        p.px("headO", "right", 6, 1, hi, 0);
       }
     }
     return;
