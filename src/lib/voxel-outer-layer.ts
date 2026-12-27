@@ -27,7 +27,7 @@ type FaceFrame = {
 };
 
 const ALPHA_THRESHOLD = 20;
-const SIDE_AO = 0.90;
+const SIDE_AO = 0.78;
 const VOXEL_GROUP_NAME = "skingen_voxel_outer";
 
 function addV(a: Vec3, b: Vec3, s = 1): Vec3 {
@@ -259,12 +259,12 @@ export function applyVoxelOuterLayers(
     d: number;
     extrude: number;
   }> = [
-    { part: skin.head, key: "headO", w: 8, h: 8, d: 8, extrude: 0.5 },
-    { part: skin.body, key: "bodyO", w: 8, h: 12, d: 4, extrude: 0.36 },
-    { part: skin.rightArm, key: "rArmO", w: armW, h: 12, d: 4, extrude: 0.36 },
-    { part: skin.leftArm, key: "lArmO", w: armW, h: 12, d: 4, extrude: 0.36 },
-    { part: skin.rightLeg, key: "rLegO", w: 4, h: 12, d: 4, extrude: 0.36 },
-    { part: skin.leftLeg, key: "lLegO", w: 4, h: 12, d: 4, extrude: 0.36 },
+    { part: skin.head, key: "headO", w: 8, h: 8, d: 8, extrude: 0.6 },
+    { part: skin.body, key: "bodyO", w: 8, h: 12, d: 4, extrude: 0.48 },
+    { part: skin.rightArm, key: "rArmO", w: armW, h: 12, d: 4, extrude: 0.48 },
+    { part: skin.leftArm, key: "lArmO", w: armW, h: 12, d: 4, extrude: 0.48 },
+    { part: skin.rightLeg, key: "rLegO", w: 4, h: 12, d: 4, extrude: 0.48 },
+    { part: skin.leftLeg, key: "lLegO", w: 4, h: 12, d: 4, extrude: 0.48 },
   ];
 
   for (const s of specs) {

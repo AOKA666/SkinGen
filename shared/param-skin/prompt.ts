@@ -10,7 +10,7 @@ const LIKENESS_RULES_ZH = `像度规则（官方 64×64 UV，不要编造新字�
 - 短裙 / 百褶裙 → bottom.style: "skirt"；长裙 / 连衣裙 / 过膝裙 → bottom.style: "longskirt"
 - 左胸口有校徽/小贴章（如四色盾牌徽章） → top.emblem: "badge"，若看得出 4 个象限色可填写 top.badgeColors: ["#左上", "#右上", "#左下", "#右下"]
 - 明显的大眼白卡通眼睛（如欧美卡通大白眼珠） → eyes.style: "wide"
-- **不对称斜刘海遮单眼**（一大绺头发盖住左/右半边脸） → hair.bangs: "left"（遮角色左眼=画面右侧）或 "right"（遮角色右眼=画面左侧）
+- **不对称斜刘海遮单眼**：**默认必须是 "none"**。**仅当原图中一整只眼睛被一大绺长发完全遮住看不见时**（如哥特/偏分独眼造型），才设 hair.bangs: "left"（遮角色左眼=画面右侧）或 "right"（遮角色右眼=画面左侧）；只要**两只眼睛都能看见**（包括齐刘海、偏分短发、带发卡的波波头），必须设 "none"，绝不能遮住眼睛！
 - **叠穿服饰**（例如 T 恤外穿吊带背心/马甲/围裙） → 底衣写在 top，外叠层写在 top.overtop: { style: "camisole"|"vest"|"apron", color: "#rrggbb", trim?: "#rrggbb" }，胸口图案（如爱心）仍写在 top.emblem
 - **独立手套/半指手套/护腕**（非紧身战衣也能用） → gloves: { style: "fingerless"|"full", color: "#rrggbb", cuff?: "#rrggbb" }
 - 头上可见发卡、发夹、蝴蝶结、小花、发箍、猫耳或星星头饰等装饰物件 → 必须填写 hairAcc: { style: "clip"|"bow"|"flower"|"headband"|"ears"|"star", color: "#rrggbb", side: "left"|"right"|"both" }（注意视角：side="left" 是角色左侧，即画面右边；side="right" 是角色右侧，即画面左边；双侧/居中对称填 "both"）
@@ -35,7 +35,7 @@ const LIKENESS_RULES_EN = `Likeness rules (official 64×64 UV only; do not inven
 - Short skirts / pleated mini skirts → bottom.style: "skirt"; long skirts / maxi dresses / gowns → bottom.style: "longskirt".
 - Small school crest / patch on the left chest (e.g. 4-color mini shield) → set top.emblem: "badge" and optionally top.badgeColors: [TL, TR, BL, BR] hex array.
 - Expressive cartoon eyes with prominent white sclera → eyes.style: "wide".
-- **Asymmetric side-swept bangs covering one eye** → set hair.bangs: "left" (wearer's left / viewer's RIGHT eye covered) or "right" (wearer's right / viewer's LEFT eye covered).
+- **Asymmetric side-swept bangs covering one eye**: **DEFAULT MUST BE "none"**. ONLY set hair.bangs: "left" (viewer's RIGHT eye hidden) or "right" (viewer's LEFT eye hidden) when **one entire eye is completely hidden/obscured behind a heavy hair curtain**. Whenever **both eyes are visible** (even with side-parted hair, fluffy bangs, or a hair clip), hair.bangs MUST be "none" — never cover visible eyes!
 - **Layered overtop** (e.g. camisole/crop tank, vest, or apron worn OVER a shirt) → keep the inner shirt in top, and put the outer layer in top.overtop: { style: "camisole"|"vest"|"apron", color: "#rrggbb", trim?: "#rrggbb" }. Keep any graphic on the camisole (e.g. heart) in top.emblem + top.extra.
 - **Standalone gloves / fingerless gloves / arm warmers** (for ANY outfit, not just bodysuits) → set gloves: { style: "fingerless"|"full", color: "#rrggbb", cuff?: "#rrggbb" }.
 - ANY visible hair clip, hairpin, barrette, bow/ribbon, flower, headband, cat/animal ears, or star ornament on the head → ALWAYS set hairAcc: { style: "clip"|"bow"|"flower"|"headband"|"ears"|"star", color: "#rrggbb", side: "left"|"right"|"both" }. Perspective: side="left" is the wearer's left (viewer's RIGHT side of the photo); side="right" is the wearer's right (viewer's LEFT side); symmetrical/centered uses "both".

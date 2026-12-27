@@ -213,13 +213,13 @@ export function SkinPreview3D({
     viewer.autoRotate = autoRotateRef.current;
     viewer.background = null;
 
-    // Studio directional lighting so extruded 3D outer layers catch crisp highlights & depth.
-    viewer.globalLight.intensity = 1.85;
-    viewer.cameraLight.intensity = 0.2;
-    const keyLight = new DirectionalLight(0xfffaf0, 1.55);
-    keyLight.position.set(14, 20, 18);
-    const rimLight = new DirectionalLight(0xdbe8ff, 0.65);
-    rimLight.position.set(-14, 8, -16);
+    // Studio side-front directional lighting so extruded 3D voxel layers show strong depth & relief.
+    viewer.globalLight.intensity = 1.4;
+    viewer.cameraLight.intensity = 0.15;
+    const keyLight = new DirectionalLight(0xfffaf0, 1.95);
+    keyLight.position.set(20, 14, 12);
+    const rimLight = new DirectionalLight(0xd4e4ff, 0.75);
+    rimLight.position.set(-16, 6, -14);
     viewer.scene.add(keyLight, rimLight);
 
     viewerRef.current = viewer;

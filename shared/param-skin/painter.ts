@@ -786,16 +786,19 @@ function paintEmblemOnBody(
   p.lockOn = true;
   if (emblem === "badge") {
     // Compact 2x2 school crest / chest patch on wearer's left chest (viewer's right, x=5..6, y=3..4).
+    // Paint on BOTH body and bodyO so the badge physically pops out in 3D!
     const [tl, tr, bl, br] = badgeColors ?? [
       col,
       mix(col, "#d65a70", 0.65),
       mix(accent, "#5cb874", 0.65),
       mix(accent, "#8e62b5", 0.65),
     ];
-    p.px("body", "front", 5, 3, tl, 0);
-    p.px("body", "front", 6, 3, tr, 0);
-    p.px("body", "front", 5, 4, bl, 0);
-    p.px("body", "front", 6, 4, br, 0);
+    for (const part of ["body", "bodyO"] as const) {
+      p.px(part, "front", 5, 3, tl, 0);
+      p.px(part, "front", 6, 3, tr, 0);
+      p.px(part, "front", 5, 4, bl, 0);
+      p.px(part, "front", 6, 4, br, 0);
+    }
     p.lockOn = false;
     return;
   }
@@ -1019,9 +1022,19 @@ function top(p: Painter, S: SkinSpec) {
     if (T.emblem && T.emblem !== "none") paintEmblemOnBody(p, T.emblem, e, a, T.badgeColors);
   } else if (T.style === "hoodie") {
     sleeve(p, 9, m, a);
+    // Raise hoodie lower cuffs and front kangaroo pocket edges for real 3D relief.
+    arms((k, F) =>
+      AF.forEach((r) => {
+        if (r === "top") return;
+        p.rect(k + "O", F(r), 0, 7, 9, 2, r === "outer" ? m : mul(m, 0.96), 0.7);
+        p.rect(k + "O", F(r), 0, 8, 9, 1, a, 0.5);
+      }),
+    );
     p.rect("body", "front", 2, 0, 4, 1, a, 0);
     p.rect("body", "front", 1, 6, 6, 3, mul(m, 0.9), 1);
     p.rect("body", "front", 1, 6, 6, 1, mul(m, 0.78), 0);
+    p.rect("bodyO", "front", 1, 6, 6, 3, mul(m, 0.94), 0.7);
+    p.rect("bodyO", "front", 2, 6, 4, 1, mul(m, 0.8), 0.5);
     if (T.emblem === "badge") {
       // Keep drawstrings subtle and clear of the 2x2 chest badge at (5..6, 3..4).
       [2, 5].forEach((x) => p.rect("body", "front", x, 1, 1, 1, mix(m, a, 0.45), 0));
@@ -1190,22 +1203,30 @@ function paintOvertop(p: Painter, S: SkinSpec) {
       p.rect("body", "back", x, 0, 1, 2, t, 0.3);
       p.rect("bodyO", "back", x, 0, 1, 2, t, 0.3);
     });
-    // Raised camisole chest & back panel (y=2..7) with crisp trim top & bottom rims.
+    // Raised camisole chest & back panel (y=2..7) with crisp trim bottom hem & clean top rim.
     SIDES.forEach((f) => {
       const w = p.dims("body", f)[0];
       p.rect("body", f, 0, 2, w, 6, c, 0.65);
       p.rect("bodyO", f, 0, 2, w, 6, c, 0.65);
-      p.rect("body", f, 0, 2, w, 1, t, 0.4);
-      p.rect("bodyO", f, 0, 2, w, 1, t, 0.4);
       p.rect("body", f, 0, 7, w, 1, t, 0.4);
       p.rect("bodyO", f, 0, 7, w, 1, t, 0.4);
+      if (f !== "front") {
+        p.rect("body", f, 0, 2, w, 1, t, 0.4);
+        p.rect("bodyO", f, 0, 2, w, 1, t, 0.4);
+      } else {
+        // Keep front neckline center (x=2..5) pure sky-blue so heart top lobes never fuse into a U-cup!
+        p.rect("bodyO", "front", 0, 2, 2, 1, t, 0.4);
+        p.rect("bodyO", "front", 6, 2, 2, 1, t, 0.4);
+        p.rect("body", "front", 0, 2, 2, 1, t, 0.4);
+        p.rect("body", "front", 6, 2, 2, 1, t, 0.4);
+      }
     });
     // Re-paint emblem cleanly ON TOP of the raised camisole overlay (e.g. big yellow heart)!
     if (S.top.emblem && S.top.emblem !== "none") {
       p.lockOn = true;
       const e = S.top.extra;
       if (S.top.emblem === "heart") {
-        // Crisp 4-row heart framed cleanly by sky-blue edges & yellow straps.
+        // Crisp filled 4-row heart cleanly surrounded by sky-blue on top & sides.
         p.pat(
           "bodyO",
           "front",
@@ -1215,9 +1236,6 @@ function paintOvertop(p: Painter, S: SkinSpec) {
           0,
           3,
         );
-        // Keep the top-center collar seam crisp blue so the heart cleft reads clearly.
-        p.px("bodyO", "front", 3, 2, c, 0);
-        p.px("bodyO", "front", 4, 2, c, 0);
       } else {
         paintEmblemOnBody(p, S.top.emblem, e, t, S.top.badgeColors);
       }
