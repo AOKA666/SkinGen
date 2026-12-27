@@ -1,4 +1,50 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
+
+function SkinDemo() {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [muted, setMuted] = useState(true);
+  const [mobile] = useState(() => window.matchMedia("(max-width: 640px)").matches);
+  const path = "/assets/demo/" + (mobile ? "Mobile" : "Desktop");
+  useEffect(() => {
+    const video = ref.current!;
+    let visible = false;
+    let paused = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.intersectionRatio >= 0.45;
+      if (!visible) video.pause();
+      else if (!paused) void video.play().catch(() => {});
+    }, {threshold: [0, 0.45]});
+    video.onpause = () => { if (visible) paused = true; };
+    video.onplay = () => { paused = false; };
+    observer.observe(video);
+    const frame = requestAnimationFrame(() => {
+      if (location.hash === "#demo") video.scrollIntoView({block:"center",behavior:"instant"});
+    });
+    return () => { cancelAnimationFrame(frame); observer.disconnect(); video.onpause = video.onplay = null; };
+  }, []);
+  return (
+    <section className="band" id="demo" style={{scrollMarginTop: 76}}>
+      <div className="wrap" style={{maxWidth: 960}}>
+        <h2>See SkinGen in action</h2>
+        <div style={{position:"relative", maxWidth: mobile ? "min(100%, 42svh)" : "100%", margin:"20px auto"}}>
+          <video ref={ref} controls playsInline loop muted={muted} preload="none"
+            aria-label="Photo to Minecraft skin, free builder and 3D editing demo"
+            onVolumeChange={e => setMuted(e.currentTarget.muted)}
+            poster={path + ".webp"} src={path + ".mp4"}
+            style={{display:"block",width:"100%",aspectRatio:mobile?"9/16":"16/9",borderRadius:16,border:"2px solid #201d17"}}>
+            <track kind="captions" src="/assets/demo/en.vtt" srcLang="en" label="English" />
+          </video>
+          <button type="button" className="btn" style={{position:"absolute",right:10,bottom:64,fontSize:14,background:"#fffaf0",color:"#201d17"}}
+            onClick={() => {
+              const v = ref.current!;
+              v.muted = !v.muted;
+              if (!v.muted) void v.play().catch(() => {});
+            }}>{muted ? "Sound on" : "Mute"}</button>
+        </div>
+      </div>
+    </section>
+  );
+}
 import { Link } from "react-router-dom";
 import { GallerySkin } from "../components/GallerySkin";
 
@@ -144,6 +190,7 @@ export function HomeLower({
 
   return (
     <div className="home-lower">
+      <SkinDemo />
       <section className="band" id="inspiration">
         <div className="wrap">
           <div className="inspiration-head">
