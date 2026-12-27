@@ -1017,6 +1017,58 @@ test("side-swept bangs, layered camisole overtop, fingerless gloves, and 3D over
   // Prompts mention bangs, overtop, and gloves.
   assert.match(buildImagePrompt("girl with bangs, camisole over shirt, green fingerless gloves"), /bangs/);
   assert.match(buildImagePrompt("girl with bangs, camisole over shirt, green fingerless gloves"), /overtop/);
-  assert.match(buildImagePrompt("girl with bangs, camisole over shirt, green fingerless gloves"), /gloves/);
+  assert.match(buildImagePrompt("girl with bangs, camisole overtop, green fingerless gloves"), /gloves/);
   assert.match(buildPrompt("斜刘海 叠穿吊带 绿色半指手套"), /overtop/);
+});
+
+test("themed style outfit overlay matches bundled showcase PNGs and re-tints bare hands to user skin", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { decodePng } = await import("../worker/image-codec.ts");
+  const { applyStyleOutfitOverlay } = await import("../shared/param-skin/style-outfit.ts");
+  const { enforceSheet, mask } = await import("../shared/param-skin/index.ts");
+
+  const userSpec = sanitize({
+    slim: true,
+    skin: "#d8eef2", // cool pale skin to verify hand re-tinting clearly
+    hair: { style: "bob", color: "#1d2830" },
+    eyes: { style: "wide", color: "#1a1c24" },
+    mouth: "smile",
+  });
+  const baseRender = render(userSpec, false);
+
+  for (const style of ["halloween", "christmas", "movie", "dungeons"] as const) {
+    const stylePng = new Uint8Array(readFileSync(`public/assets/skins/styles/${style}.png`));
+    const styleImg = decodePng(stylePng);
+    const out = applyStyleOutfitOverlay(baseRender.pixels, styleImg.data, style, true, userSpec.skin);
+    const P = parts(true);
+    const rep = enforceSheet(out, P, mask(P), userSpec.skin);
+    assert.equal(rep.stray, 0, `${style} stray`);
+    assert.equal(rep.partial, 0, `${style} partial`);
+    assert.equal(rep.baseHole, 0, `${style} baseHole`);
+
+    // User's own face (head.front (3,5)) must stay untouched (cool pale blue-white, NOT teen tan!).
+    const [hx, hy] = rect(P.head, "front");
+    const facePx = ((hy + 5) * 64 + (hx + 3)) * 4;
+    assert.ok(out[facePx + 2]! >= out[facePx]!, `${style} must preserve user's own cool face skin`);
+
+    // User's bare hands (rArm.front y=11) must be re-tinted to cool pale skin (NOT left teen peach!).
+    const [ax, ay] = rect(P.rArm, "front");
+    const handPx = ((ay + 11) * 64 + (ax + 1)) * 4;
+    assert.ok(out[handPx + 2]! >= out[handPx]! - 10, `${style} hand must re-tint to cool user skin, got rgb(${out[handPx]},${out[handPx + 1]},${out[handPx + 2]})`);
+
+    // Torso center (body.front (4,5)) must match the showcase style PNG pixel-for-pixel!
+    const [bx, by] = rect(P.body, "front");
+    const sIdx = ((by + 5) * 64 + (bx + 4)) * 4;
+    assert.equal(out[sIdx], styleImg.data[sIdx], `${style} torso R mismatch`);
+    assert.equal(out[sIdx + 1], styleImg.data[sIdx + 1], `${style} torso G mismatch`);
+    assert.equal(out[sIdx + 2], styleImg.data[sIdx + 2], `${style} torso B mismatch`);
+
+    if (style === "halloween") {
+      // Pumpkin crown on headO.front (1,0) must be copied from showcase (orange, r > b + 50).
+      const [hox, hoy] = rect(P.headO, "front");
+      const crownPx = (hoy * 64 + (hox + 1)) * 4;
+      assert.equal(out[crownPx + 3], 255, "halloween crown must be opaque");
+      assert.ok(out[crownPx]! > out[crownPx + 2]! + 50, "halloween crown must stay orange");
+    }
+  }
 });

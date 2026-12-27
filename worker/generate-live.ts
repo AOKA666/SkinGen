@@ -35,6 +35,8 @@ export interface LiveGenerateInput {
   upload?: Uint8Array | null;
   remixSkin?: Uint8Array | null;
   template?: Uint8Array | null;
+  /** Bundled 64x64 showcase outfit PNG for themed styles (halloween/christmas/movie/dungeons). */
+  styleOutfitPng?: Uint8Array | null;
   /** Guest or user subject id. Not sent to the compatible image API. */
   subjectId?: string;
   /** Generate job id. Used to persist the raw model image (success and failure); not sent to the image API. */

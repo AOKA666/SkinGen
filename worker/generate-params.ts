@@ -616,11 +616,41 @@ export async function generateParamSkin(env: Env, input: LiveGenerateInput): Pro
   }
 
   const assembled = assembleSkinPng(spec);
+  let outPng = assembled.png;
+  let uvScore = assembled.rep.baseHole === 0 && assembled.rep.stray === 0 ? 1 : 0;
+
+  // For themed outfit styles (halloween/christmas/movie/dungeons), composite the EXACT bundled
+  // showcase outfit onto the user's generated face/hair/skin so the output matches the preview!
+  if (input.style && input.style !== "classic" && input.styleOutfitPng) {
+    try {
+      const { decodePng, encodePng } = await import("./image-codec");
+      const { applyStyleOutfitOverlay } = await import("../shared/param-skin/style-outfit");
+      const { enforceSheet, mask, parts } = await import("../shared/param-skin/index.ts");
+      const userImg = decodePng(outPng);
+      const styleImg = decodePng(input.styleOutfitPng);
+      if (userImg.width === 64 && userImg.height === 64 && styleImg.width === 64 && styleImg.height === 64) {
+        const composited = applyStyleOutfitOverlay(
+          new Uint8ClampedArray(userImg.data),
+          styleImg.data,
+          input.style,
+          spec.slim,
+          spec.skin,
+        );
+        const dstP = parts(spec.slim);
+        const rep = enforceSheet(composited, dstP, mask(dstP), spec.skin);
+        outPng = encodePng({ width: 64, height: 64, data: new Uint8Array(composited.buffer, composited.byteOffset, composited.byteLength) });
+        uvScore = rep.baseHole === 0 && rep.stray === 0 ? 1 : 0;
+      }
+    } catch {
+      // Keep the pure parametric output if style asset decoding fails.
+    }
+  }
+
   return {
-    png: assembled.png,
+    png: outPng,
     method: "param",
     model_id: modelId,
-    uv_score: assembled.rep.baseHole === 0 && assembled.rep.stray === 0 ? 1 : 0,
+    uv_score: uvScore,
     usage,
     skin_model: spec.slim ? "slim" : "classic",
     relay: input.spec != null

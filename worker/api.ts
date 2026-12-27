@@ -618,6 +618,10 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
 
     const template = await loadBlankTemplate(env, request, model);
     const remixSkin = source === "remix" && lookId ? await loadBundledSkin(env, request, lookId) : null;
+    const styleOutfitPng =
+      style !== "classic"
+        ? await loadAsset(env, request, `/assets/skins/styles/${style}.png`).catch(() => null)
+        : null;
     const insertRunningJob = env.DB.prepare(
       `INSERT INTO jobs (
          job_id, subject_id, job_type, job_status, source, model, prompt, look_id,
@@ -664,6 +668,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
         upload: image,
         remixSkin,
         template,
+        styleOutfitPng,
         subjectId: guest.subjectId,
         jobId,
       },
