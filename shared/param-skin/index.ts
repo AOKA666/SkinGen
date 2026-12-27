@@ -40,6 +40,8 @@ export type {
   DetailStyle,
   EmblemStyle,
   EyesStyle,
+  HairAccSide,
+  HairAccStyle,
   HairStyle,
   HatStyle,
   MouthStyle,

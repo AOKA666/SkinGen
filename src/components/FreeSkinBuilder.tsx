@@ -10,6 +10,8 @@ import {
   type DetailStyle,
   type EmblemStyle,
   type EyesStyle,
+  type HairAccSide,
+  type HairAccStyle,
   type HairStyle,
   type HatStyle,
   type MouthStyle,
@@ -301,6 +303,66 @@ export function FreeSkinBuilder({ spec, busy = false, onChangeSpec, onOpenEdit3D
                     type="color"
                     value={spec.glassesColor}
                     onChange={(e) => patch((s) => ({ ...s, glassesColor: e.target.value }))}
+                  />
+                </label>
+              )}
+            </div>
+
+            <div className="free-control-grid">
+              <label className="free-select-field">
+                <span className="free-label">Hair accessory</span>
+                <select
+                  value={spec.hairAcc?.style ?? "none"}
+                  onChange={(e) => {
+                    const nextStyle = e.target.value as HairAccStyle;
+                    patch((s) =>
+                      nextStyle === "none"
+                        ? { ...s, hairAcc: undefined }
+                        : {
+                            ...s,
+                            hairAcc: {
+                              style: nextStyle,
+                              color: s.hairAcc?.color ?? "#62cc44",
+                              side: s.hairAcc?.side ?? "left",
+                            },
+                          },
+                    );
+                  }}
+                >
+                  {ENUM.hairAcc.map((v) => (
+                    <option key={v} value={v}>
+                      {v === "clip" ? "Hair clip" : v === "ears" ? "Cat ears" : v}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {spec.hairAcc && spec.hairAcc.style !== "none" && spec.hairAcc.style !== "headband" && spec.hairAcc.style !== "ears" && (
+                <label className="free-select-field">
+                  <span className="free-label">Side</span>
+                  <select
+                    value={spec.hairAcc.side ?? "left"}
+                    onChange={(e) =>
+                      patch((s) =>
+                        s.hairAcc ? { ...s, hairAcc: { ...s.hairAcc, side: e.target.value as HairAccSide } } : s,
+                      )
+                    }
+                  >
+                    <option value="left">Right side (viewer)</option>
+                    <option value="right">Left side (viewer)</option>
+                    <option value="both">Both / center</option>
+                  </select>
+                </label>
+              )}
+              {spec.hairAcc && spec.hairAcc.style !== "none" && (
+                <label className="free-select-field">
+                  <span className="free-label">Color</span>
+                  <input
+                    type="color"
+                    className="color-dot"
+                    value={spec.hairAcc.color}
+                    onChange={(e) =>
+                      patch((s) => (s.hairAcc ? { ...s, hairAcc: { ...s.hairAcc, color: e.target.value } } : s))
+                    }
                   />
                 </label>
               )}

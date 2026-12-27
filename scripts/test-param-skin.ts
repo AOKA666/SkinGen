@@ -828,3 +828,57 @@ test("longskirt renders waist-to-ankle draped fabric cleanly with zero holes", (
   assert.match(buildImagePrompt("long blue skirt"), /longskirt/);
   assert.match(buildPrompt("蓝色长裙"), /longskirt/);
 });
+
+test("hairAcc renders crisp locked ornaments on headO across styles and respects helmet/mask guard", () => {
+  // Marcy-style green hair clip on wearer's left (viewer's right, front x=5..7).
+  const marcy = sanitize({
+    slim: true,
+    hair: { style: "bob", color: "#1d2830" },
+    hat: { style: "none", color: "#1d2830", color2: "#ffffff" },
+    hairAcc: { style: "clip", color: "#62cc44", side: "left" },
+  });
+  assert.deepEqual(marcy.hairAcc, { style: "clip", color: "#62cc44", side: "left" });
+  const { pixels, rep } = render(marcy, false);
+  assert.equal(rep.stray, 0);
+  assert.equal(rep.partial, 0);
+  assert.equal(rep.baseHole, 0);
+
+  const P = parts(true);
+  const [hx, hy] = rect(P.headO, "front");
+  const clipPx = ((hy + 1) * 64 + (hx + 6)) * 4;
+  assert.equal(pixels[clipPx + 3], 255, "clip pixel on headO.front (6,1) must be opaque");
+  assert.ok(pixels[clipPx + 1]! > pixels[clipPx]! + 40, `expected bright green clip at (6,1), got rgb(${pixels[clipPx]},${pixels[clipPx + 1]},${pixels[clipPx + 2]})`);
+  // Side wrap pixel on headO.left (0,1).
+  const [hlx, hly] = rect(P.headO, "left");
+  const wrapPx = ((hly + 1) * 64 + hlx) * 4;
+  assert.equal(pixels[wrapPx + 3], 255, "clip side wrap on headO.left (0,1) must be opaque");
+  assert.ok(pixels[wrapPx + 1]! > pixels[wrapPx]! + 40, "clip side wrap must stay green");
+
+  // Helmet / mask must NOT draw a hair clip on top.
+  const masked = sanitize({
+    hat: { style: "helmet", color: "#aa2222", color2: "#e8c547" },
+    hairAcc: { style: "clip", color: "#62cc44", side: "left" },
+  });
+  const mRes = render(masked, false);
+  assert.equal(mRes.rep.stray, 0);
+  const mClip = ((hy + 1) * 64 + (hx + 6)) * 4;
+  assert.ok(!(mRes.pixels[mClip + 3] === 255 && mRes.pixels[mClip + 1]! > mRes.pixels[mClip]! + 60), "helmet must suppress hair clip");
+
+  // All hairAcc styles render cleanly with zero stray/partial/holes.
+  for (const style of ["clip", "bow", "flower", "headband", "ears", "star"] as const) {
+    for (const side of ["left", "right", "both"] as const) {
+      const s = sanitize({ hairAcc: { style, color: "#ff5a8a", side } });
+      const r = render(s, false);
+      assert.equal(r.rep.stray, 0, `${style}/${side} stray`);
+      assert.equal(r.rep.partial, 0, `${style}/${side} partial`);
+      assert.equal(r.rep.baseHole, 0, `${style}/${side} baseHole`);
+    }
+  }
+
+  // "none" omits hairAcc cleanly.
+  assert.equal(sanitize({ hairAcc: { style: "none", color: "#62cc44" } }).hairAcc, undefined);
+
+  // Prompts mention hairAcc.
+  assert.match(buildImagePrompt("girl with green hair clip"), /hairAcc/);
+  assert.match(buildPrompt("绿色发卡少女"), /hairAcc/);
+});

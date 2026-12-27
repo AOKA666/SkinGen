@@ -141,6 +141,7 @@ export function sanitize(r: unknown): SkinSpec {
   const hr = obj(raw.hair);
   const ey = obj(raw.eyes);
   const ht = obj(raw.hat);
+  const ha = obj(raw.hairAcc);
   const tp = obj(raw.top);
   const bt = obj(raw.bottom);
   const sk = obj(raw.socks);
@@ -179,6 +180,18 @@ export function sanitize(r: unknown): SkinSpec {
       color: col(ht.color, d.hat.color),
       color2: col(ht.color2, d.hat.color2),
     },
+    ...(() => {
+      const haStyle = one(ha.style, ENUM.hairAcc, "none");
+      if (haStyle === "none") return {};
+      const haSide = one(ha.side, ENUM.hairAccSide, "left");
+      return {
+        hairAcc: {
+          style: haStyle,
+          color: col(ha.color, "#66cc44"),
+          side: haSide,
+        },
+      };
+    })(),
     top: {
       style: one(tp.style, ENUM.top, d.top.style),
       color: col(tp.color, d.top.color),

@@ -8,6 +8,7 @@ const LIKENESS_RULES_ZH = `像度规则（官方 64×64 UV，不要编造新字�
 - 偏女性 / 二次元 / 细手臂 → slim: true
 - 长外套 / 巫师袍 / 斗篷 / 敞开夹克 → top.style 优先 "jacket"（有帽子兜帽可用 hoodie，西装用 suit）；深色外层 + 内衬/滚边用 color / accent / extra
 - 短裙 / 百褶裙 → bottom.style: "skirt"；长裙 / 连衣裙 / 过膝裙 → bottom.style: "longskirt"
+- 头上可见发卡、发夹、蝴蝶结、小花、发箍、猫耳或星星头饰等装饰物件 → 必须填写 hairAcc: { style: "clip"|"bow"|"flower"|"headband"|"ears"|"star", color: "#rrggbb", side: "left"|"right"|"both" }（注意视角：side="left" 是角色左侧，即画面右边；side="right" 是角色右侧，即画面左边；双侧/居中对称填 "both"）
 - 紧身战衣 / 超级英雄服 / 忍者服（非金属硬甲）：
   - top.style 必须用 "bodysuit"（不要错用成金属 armor）。
   - **严格区分披风与身体**：绝不要把背后的披风颜色污染到手臂、躯干两侧或大腿上！有披风时把披风颜色单独写进 top.cape（如超人 "#be1e28"），无披风则省略 top.cape。
@@ -27,6 +28,7 @@ const LIKENESS_RULES_EN = `Likeness rules (official 64×64 UV only; do not inven
 - Feminine / anime / slim arms → slim: true when appropriate.
 - Long coats, wizard robes, cloaks, open jackets → prefer top.style "jacket" (or "hoodie" if hooded, "suit" for formal blazer+tie); dark outer + accent lining/trim via color/accent/extra.
 - Short skirts / pleated mini skirts → bottom.style: "skirt"; long skirts / maxi dresses / gowns → bottom.style: "longskirt".
+- ANY visible hair clip, hairpin, barrette, bow/ribbon, flower, headband, cat/animal ears, or star ornament on the head → ALWAYS set hairAcc: { style: "clip"|"bow"|"flower"|"headband"|"ears"|"star", color: "#rrggbb", side: "left"|"right"|"both" }. Perspective: side="left" is the wearer's left (viewer's RIGHT side of the photo); side="right" is the wearer's right (viewer's LEFT side); symmetrical/centered uses "both".
 - Fabric superhero suits, spandex bodysuits, ninja/masked outfits (NOT metal armor):
   - top.style MUST be "bodysuit" (NEVER metal armor).
   - **Separate capes from the body**: NEVER bleed a cape's color onto the arms, torso sides, or thighs! Put any cape color in top.cape (e.g. "#be1e28" for Superman); omit top.cape if there is no cape.
@@ -52,6 +54,7 @@ mouth: ${ENUM.mouth.join("|")}
 blush: true 或 false
 glasses: true 或 false, glassesColor: "#rrggbb"
 hat: {style: ${ENUM.hat.join("|")}, color: "#rrggbb", color2: "#rrggbb"}（helmet 时 color=盔壳、color2=面甲；mask 时 color=面罩主色、color2=纹路/眼眶色）
+hairAcc: {style: ${ENUM.hairAcc.join("|")}, color: "#rrggbb", side: "left"|"right"|"both"}（可选；头饰如发卡 clip/蝴蝶结 bow/小花 flower/发箍 headband/猫耳 ears/星星 star）
 top: {style: ${ENUM.top.join("|")}, color: "#rrggbb", accent: "#rrggbb", detail: ${ENUM.detail.join("|")}, extra: "#rrggbb", cape?: "#rrggbb", gloves?: true|false}（extra 是领结/徽章/网纹/发光色；cape 仅在有披风时填写披风颜色；gloves 仅用于战衣，false=裸手）
 bottom: {style: ${ENUM.bottom.join("|")}, color: "#rrggbb", accent: "#rrggbb"}（accent 用于腰带或裙摆边）
 socks: {style: ${ENUM.socks.join("|")}, color: "#rrggbb", stripe: "#rrggbb"}
@@ -85,6 +88,7 @@ mouth: ${ENUM.mouth.join("|")}
 blush: true or false
 glasses: true or false, glassesColor: "#rrggbb"
 hat: {style: ${ENUM.hat.join("|")}, color: "#rrggbb", color2: "#rrggbb"} (for helmet: color=shell, color2=faceplate)
+hairAcc: {style: ${ENUM.hairAcc.join("|")}, color: "#rrggbb", side: "left"|"right"|"both"} (optional; ALWAYS fill when a hair clip, bow, flower, headband, animal ears, or star pin is visible; side="left" = wearer's left / viewer's RIGHT)
 top: {style: ${ENUM.top.join("|")}, color: "#rrggbb", accent: "#rrggbb", detail: ${ENUM.detail.join("|")}, emblem: ${ENUM.emblem.join("|")}, extra: "#rrggbb", cape?: "#rrggbb", gloves?: true|false} (extra is bow / emblem symbol / web / armor glow color; cape only when a cape is worn; gloves=false for bare hands on a bodysuit)
 bottom: {style: ${ENUM.bottom.join("|")}, color: "#rrggbb", accent: "#rrggbb"} (accent is belt or skirt trim)
 socks: {style: ${ENUM.socks.join("|")}, color: "#rrggbb", stripe: "#rrggbb"}

@@ -3,6 +3,8 @@ export const ENUM = {
   eyes: ["normal", "anime", "round", "angled", "slit", "visor"] as const,
   mouth: ["smile", "flat", "open", "none"] as const,
   hat: ["none", "cap", "beanie", "helmet", "mask", "hood", "crown"] as const,
+  hairAcc: ["none", "clip", "bow", "flower", "headband", "ears", "star"] as const,
+  hairAccSide: ["left", "right", "both"] as const,
   top: ["tshirt", "hoodie", "sailor", "jacket", "armor", "bodysuit", "suit"] as const,
   detail: ["plain", "stripes", "emblem", "web", "vneck", "zipper", "plaid"] as const,
   emblem: ["none", "spider", "reactor", "star", "heart", "lightning", "shield", "crest"] as const,
@@ -17,6 +19,8 @@ export type HairStyle = (typeof ENUM.hair)[number];
 export type EyesStyle = (typeof ENUM.eyes)[number];
 export type MouthStyle = (typeof ENUM.mouth)[number];
 export type HatStyle = (typeof ENUM.hat)[number];
+export type HairAccStyle = (typeof ENUM.hairAcc)[number];
+export type HairAccSide = (typeof ENUM.hairAccSide)[number];
 export type TopStyle = (typeof ENUM.top)[number];
 export type DetailStyle = (typeof ENUM.detail)[number];
 export type EmblemStyle = (typeof ENUM.emblem)[number];
@@ -60,6 +64,11 @@ export type SkinSpec = {
   glasses: boolean;
   glassesColor: string;
   hat: { style: HatStyle; color: string; color2: string };
+  /**
+   * Optional decorative hair/head accessory painted on headO (locked against muddy shading).
+   * Perspective: side "left" = wearer's left (viewer's right); "right" = wearer's right (viewer's left).
+   */
+  hairAcc?: { style: HairAccStyle; color: string; side?: HairAccSide };
   top: {
     style: TopStyle;
     color: string;

@@ -540,6 +540,172 @@ export function paintHead(p: Painter, S: SkinSpec) {
   glasses(p, S);
   p.lockOn = false;
   hat(p, S);
+  p.lockOn = true;
+  hairAccessory(p, S);
+  p.lockOn = false;
+}
+
+/**
+ * Decorative hair/head accessories on headO (locked crisp so lighting never muddies them).
+ * Perspective: side="left" means wearer's left temple (viewer's RIGHT on head front, x=5..7).
+ */
+function hairAccessory(p: Painter, S: SkinSpec) {
+  const A = S.hairAcc;
+  if (!A || A.style === "none") return;
+  if (S.hat.style === "helmet" || S.hat.style === "mask" || S.hat.style === "hood") return;
+
+  const c = A.color;
+  const hi = mix(c, "#ffffff", 0.30);
+  const dk = mul(c, 0.72);
+  const side = A.side ?? "left";
+  const sides: ("left" | "right")[] = side === "both" ? ["right", "left"] : [side];
+
+  if (A.style === "clip") {
+    // Crisp diagonal triangle barrette / hairpin on bangs/temple, wrapping cleanly onto the side face.
+    for (const s of sides) {
+      if (s === "left") {
+        // Viewer's right (x=5..7 on front, wrapping to headO.left x=0..1).
+        p.px("headO", "front", 5, 1, hi, 0);
+        p.px("headO", "front", 6, 1, c, 0);
+        p.px("headO", "front", 7, 1, dk, 0);
+        p.px("headO", "front", 6, 2, c, 0);
+        p.px("headO", "left", 0, 1, c, 0);
+        p.px("headO", "left", 1, 1, hi, 0);
+      } else {
+        // Viewer's left (x=0..2 on front, wrapping to headO.right x=6..7).
+        p.px("headO", "front", 2, 1, hi, 0);
+        p.px("headO", "front", 1, 1, c, 0);
+        p.px("headO", "front", 0, 1, dk, 0);
+        p.px("headO", "front", 1, 2, c, 0);
+        p.px("headO", "right", 7, 1, c, 0);
+        p.px("headO", "right", 6, 1, hi, 0);
+      }
+    }
+    return;
+  }
+
+  if (A.style === "star") {
+    // Crisp 3x3 sparkle/star hairpin perched at the temple corner.
+    for (const s of sides) {
+      if (s === "left") {
+        p.px("headO", "front", 6, 0, hi, 0);
+        p.px("headO", "front", 5, 1, c, 0);
+        p.px("headO", "front", 6, 1, hi, 0);
+        p.px("headO", "front", 7, 1, c, 0);
+        p.px("headO", "front", 6, 2, dk, 0);
+        p.px("headO", "left", 0, 1, c, 0);
+        p.px("headO", "left", 1, 0, hi, 0);
+      } else {
+        p.px("headO", "front", 1, 0, hi, 0);
+        p.px("headO", "front", 0, 1, c, 0);
+        p.px("headO", "front", 1, 1, hi, 0);
+        p.px("headO", "front", 2, 1, c, 0);
+        p.px("headO", "front", 1, 2, dk, 0);
+        p.px("headO", "right", 7, 1, c, 0);
+        p.px("headO", "right", 6, 0, hi, 0);
+      }
+    }
+    return;
+  }
+
+  if (A.style === "flower") {
+    // 3x3 blossom with contrasting warm center (cream if petals are already bright yellow).
+    const center = pixelLum(c) > 190 ? "#e87838" : "#f7dc64";
+    for (const s of sides) {
+      if (s === "left") {
+        p.px("headO", "front", 6, 0, hi, 0);
+        p.px("headO", "front", 5, 1, c, 0);
+        p.px("headO", "front", 6, 1, center, 0);
+        p.px("headO", "front", 7, 1, c, 0);
+        p.px("headO", "front", 6, 2, dk, 0);
+        p.px("headO", "left", 0, 1, c, 0);
+        p.px("headO", "left", 1, 1, hi, 0);
+        p.px("headO", "left", 0, 0, hi, 0);
+      } else {
+        p.px("headO", "front", 1, 0, hi, 0);
+        p.px("headO", "front", 0, 1, c, 0);
+        p.px("headO", "front", 1, 1, center, 0);
+        p.px("headO", "front", 2, 1, c, 0);
+        p.px("headO", "front", 1, 2, dk, 0);
+        p.px("headO", "right", 7, 1, c, 0);
+        p.px("headO", "right", 6, 1, hi, 0);
+        p.px("headO", "right", 7, 0, hi, 0);
+      }
+    }
+    return;
+  }
+
+  if (A.style === "bow") {
+    // Ribbon bow: side bow wraps temple corner; "both" places a cute centered bow on top forehead.
+    if (side === "both") {
+      p.rect("headO", "front", 1, 0, 2, 2, c, 0);
+      p.rect("headO", "front", 5, 0, 2, 2, c, 0);
+      p.px("headO", "front", 1, 0, hi, 0);
+      p.px("headO", "front", 6, 0, hi, 0);
+      p.rect("headO", "front", 3, 0, 2, 1, dk, 0);
+      p.px("headO", "front", 3, 1, hi, 0);
+      p.px("headO", "front", 4, 1, dk, 0);
+      p.rect("headO", "top", 1, 6, 6, 2, c, 0);
+      p.rect("headO", "top", 3, 6, 2, 2, dk, 0);
+      return;
+    }
+    for (const s of sides) {
+      if (s === "left") {
+        // Clean horizontal 3x2 butterfly bow (wings at x=5 and x=7, dark knot at x=6).
+        p.px("headO", "front", 5, 1, hi, 0);
+        p.px("headO", "front", 5, 2, c, 0);
+        p.px("headO", "front", 6, 1, dk, 0);
+        p.px("headO", "front", 7, 1, c, 0);
+        p.px("headO", "front", 7, 2, dk, 0);
+        p.px("headO", "front", 6, 0, c, 0);
+        p.px("headO", "left", 0, 1, c, 0);
+        p.px("headO", "left", 0, 2, dk, 0);
+        p.px("headO", "left", 1, 1, hi, 0);
+      } else {
+        p.px("headO", "front", 2, 1, hi, 0);
+        p.px("headO", "front", 2, 2, c, 0);
+        p.px("headO", "front", 1, 1, dk, 0);
+        p.px("headO", "front", 0, 1, c, 0);
+        p.px("headO", "front", 0, 2, dk, 0);
+        p.px("headO", "front", 1, 0, c, 0);
+        p.px("headO", "right", 7, 1, c, 0);
+        p.px("headO", "right", 7, 2, dk, 0);
+        p.px("headO", "right", 6, 1, hi, 0);
+      }
+    }
+    return;
+  }
+
+  if (A.style === "headband") {
+    // Clean continuous headband across top of head and down both temples.
+    p.rect("headO", "top", 0, 3, 8, 2, c, 0);
+    p.rect("headO", "top", 1, 3, 6, 1, hi, 0);
+    p.rect("headO", "right", 3, 0, 2, 4, c, 0);
+    p.px("headO", "right", 3, 0, hi, 0);
+    p.rect("headO", "left", 3, 0, 2, 4, c, 0);
+    p.px("headO", "left", 4, 0, hi, 0);
+    // Subtle front corner anchor.
+    p.px("headO", "front", 0, 0, dk, 0);
+    p.px("headO", "front", 7, 0, dk, 0);
+    return;
+  }
+
+  if (A.style === "ears") {
+    // Cat/fox headband ears resting at the top-front corners of headO.
+    const inner = mix(c, "#ffd4dc", 0.52);
+    p.rect("headO", "top", 0, 2, 2, 4, c, 0);
+    p.rect("headO", "top", 6, 2, 2, 4, c, 0);
+    p.px("headO", "top", 1, 3, inner, 0);
+    p.px("headO", "top", 6, 3, inner, 0);
+    p.rect("headO", "front", 0, 0, 2, 1, c, 0);
+    p.rect("headO", "front", 6, 0, 2, 1, c, 0);
+    p.px("headO", "front", 1, 0, inner, 0);
+    p.px("headO", "front", 6, 0, inner, 0);
+    p.px("headO", "right", 5, 0, dk, 0);
+    p.px("headO", "right", 6, 0, c, 0);
+    p.px("headO", "left", 2, 0, dk, 0);
+    p.px("headO", "left", 1, 0, c, 0);
+  }
 }
 
 const AF = ["front", "back", "outer", "inner", "top"] as const;
