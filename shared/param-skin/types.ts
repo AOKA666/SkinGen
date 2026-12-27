@@ -98,7 +98,7 @@ export type SkinSpec = {
   gloves?: { style: Exclude<GlovesStyle, "none">; color: string; cuff?: string };
   photo?: {
     backpack?: string;
-    sleeves?: "short" | "elbow" | "long" | "none";
+    sleeves?: "sleeveless" | "short" | "elbow" | "long" | "none";
     strap?: "left" | "right" | "both";
     headphones?: string;
     necklace?: string;

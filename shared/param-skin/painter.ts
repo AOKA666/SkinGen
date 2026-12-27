@@ -875,7 +875,7 @@ function top(p: Painter, S: SkinSpec) {
   torso(p, 9, m);
   if (T.style === "tshirt") {
     const sRows = S.photo?.sleeves === "long" ? 10 : S.photo?.sleeves === "elbow" ? 6 : 4;
-    sleeve(p, sRows, m, mul(m, 0.84), true);
+    if (S.photo?.sleeves !== "sleeveless") sleeve(p, sRows, m, mul(m, 0.84), true);
     (["front", "back"] as const).forEach((f) => p.rect("body", f, 2, 0, 4, 1, a, 0));
     if (T.detail === "stripes") SIDES.forEach((f) => [3, 5].forEach((y) => p.rect("body", f, 0, y, 8, 1, a, 0)));
     if (T.emblem && T.emblem !== "none") paintEmblemOnBody(p, T.emblem, e, a, T.badgeColors);
@@ -1547,7 +1547,7 @@ function bottom(p: Painter, S: SkinSpec) {
       p.fill(k, "top", m, 0.6);
       SIDES.forEach((f) => p.rect(k, f, 0, 0, 4, 12, m, 1));
     });
-    // Lift belt & buckle onto bodyO y=9 for real 3D waist relief!
+    if (S.photo && S.photo.waist !== "belt") return;
     SIDES.forEach((f) => p.rect("bodyO", f, 0, 9, p.dims("body", f)[0], 1, a, 0.5));
     p.lockOn = true;
     p.px("body", "front", 3, 9, "#d9c46c", 0);
@@ -1563,7 +1563,7 @@ function bottom(p: Painter, S: SkinSpec) {
         p.rect(k, f, 0, 5, 4, 1, mul(m, 0.8), 0);
       });
     });
-    // Lift belt & buckle onto bodyO y=9 for real 3D waist relief!
+    if (S.photo && S.photo.waist !== "belt") return;
     SIDES.forEach((f) => p.rect("bodyO", f, 0, 9, p.dims("body", f)[0], 1, a, 0.5));
     p.lockOn = true;
     p.px("body", "front", 3, 9, "#d9c46c", 0);

@@ -154,7 +154,7 @@ export function sanitize(r: unknown): SkinSpec {
     slim: raw.slim === true,
     ...(raw.photo && typeof raw.photo === "object" ? {
       photo: {
-        sleeves: one(photo.sleeves, ["short", "elbow", "long", "none"] as const, "none"),
+        sleeves: one(photo.sleeves, ["sleeveless", "short", "elbow", "long", "none"] as const, "none"),
         strap: one(photo.strap, ["left", "right", "both"] as const, "both"),
         backpack: hexOk(photo.backpack) ? col(photo.backpack, "") : undefined,
         headphones: hexOk(photo.headphones) ? col(photo.headphones, "") : undefined,
@@ -255,6 +255,13 @@ export function sanitize(r: unknown): SkinSpec {
     })(),
   };
   if (art) out.art = art;
+  // A single sleeveless shirt has no inner tee or open jacket panels.
+  if (out.photo?.sleeves === "sleeveless" && ["tshirt", "jacket"].includes(out.top.style)) {
+    out.top.style = "tshirt";
+    if (out.top.overtop) out.top.color = out.top.overtop.color;
+    delete out.top.overtop;
+    if (out.top.detail === "plain") out.top.accent = out.top.color;
+  }
   return out;
 }
 

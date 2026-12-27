@@ -667,7 +667,7 @@ export default function Home() {
         <div className="gen-float-bar is-ready" role="status" aria-live="polite">
           <span className="gen-float-check" aria-hidden="true">✓</span>
           <span className="gen-float-text">
-            <strong>Your skin is ready!</strong> Scroll back to preview and download.
+            <strong>Your skin is ready!</strong> Preview, edit on 3D or download.
           </span>
           <div className="gen-float-actions">
             <button
@@ -750,7 +750,7 @@ export default function Home() {
               </button>
             </nav>
             {leftStep === "edit" && hasSkin ? (
-              <div className="bench-edit-3d-wrap" id="studio-edit">
+              <div className="bench-edit-3d-wrap" id="studio-edit" tabIndex={-1}>
                 <div className="editor3d-page-card">
                   <div className="panel-head">
                     <span>3D Direct Editor · {skinName ?? "Current skin"}</span>
@@ -1064,6 +1064,23 @@ export default function Home() {
                   )}
                 </div>
                 <div className="stage-dock">
+                  {showViewer && (
+                    <button
+                      type="button"
+                      className="btn stage-edit-next"
+                      onClick={() => {
+                        setLeftStep("edit");
+                        requestAnimationFrame(() => {
+                          const editor = document.getElementById("studio-edit");
+                          editor?.focus({ preventScroll: true });
+                          editor?.scrollIntoView({ block: "start" });
+                        });
+                      }}
+                    >
+                      <span>Step 2 &middot; Optional</span>
+                      <strong>Edit on 3D &rarr;</strong>
+                    </button>
+                  )}
                   <div className="stage-bar">
                     <span className="stage-name">{stageLabel}</span>
                     <div className="stage-actions">

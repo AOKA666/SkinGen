@@ -1072,3 +1072,23 @@ test("themed style outfit overlay matches bundled showcase PNGs and re-tints bar
     }
   }
 });
+
+test("single sleeveless photo top leaves arms bare and only draws explicit belts", () => {
+  for (const slim of [true, false]) {
+    const spec = sanitize({ slim, skin: "#834e33", photo: { sleeves: "sleeveless", waist: "loose" },
+      top: { style: "jacket", detail: "plain", color: "#ffffff", overtop: { style: "vest", color: "#ffbb00" } },
+      bottom: { style: "jeans" } });
+    assert.equal(spec.top.style, "tshirt");
+    assert.equal(spec.top.color, "#ffbb00");
+    assert.equal(spec.top.overtop, undefined);
+    const { pixels } = render(spec);
+    const index = (x: number, y: number) => (64 * y + x) * 4;
+    for (const [x,y] of [[44,21],[36,53]]) {
+      const i = index(x,y);
+      assert.ok(pixels[i]! > pixels[i+1]! && pixels[i+1]! > pixels[i+2]!);
+    }
+    assert.equal(pixels[index(23,45)+3], 0);
+    const belted = render(sanitize({ ...spec, photo: { ...spec.photo, waist: "belt" } }));
+    assert.equal(belted.pixels[index(23,45)+3], 255);
+  }
+});
