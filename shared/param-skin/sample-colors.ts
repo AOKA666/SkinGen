@@ -710,7 +710,7 @@ function applyArmorUpgrade(out: SkinSpec, cues: ArmorCueReport): void {
   out.mouth = "none";
   if (cues.glow) out.eyes.color = glow;
 
-  if (out.bottom.style === "skirt") out.bottom.style = "jeans";
+  if (out.bottom.style === "skirt" || out.bottom.style === "longskirt") out.bottom.style = "jeans";
   out.bottom.color = plate;
   out.bottom.accent = trim;
   out.shoes.style =
@@ -779,7 +779,7 @@ export function refineSpecColorsFromImage(spec: SkinSpec, img: RgbaBuffer): Skin
       out.eyes.color = toHex(cues.glow);
       if (out.top.detail === "plain") out.top.detail = "emblem";
     }
-    if (out.bottom.style === "skirt") out.bottom.style = "jeans";
+    if (out.bottom.style === "skirt" || out.bottom.style === "longskirt") out.bottom.style = "jeans";
     out.bottom.color = out.top.color;
     out.bottom.accent = out.top.accent;
     out.shoes.color = out.top.accent;

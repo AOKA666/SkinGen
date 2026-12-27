@@ -6,7 +6,7 @@ export const ENUM = {
   top: ["tshirt", "hoodie", "sailor", "jacket", "armor", "bodysuit", "suit"] as const,
   detail: ["plain", "stripes", "emblem", "web", "vneck", "zipper", "plaid"] as const,
   emblem: ["none", "spider", "reactor", "star", "heart", "lightning", "shield", "crest"] as const,
-  bottom: ["jeans", "shorts", "skirt"] as const,
+  bottom: ["jeans", "shorts", "skirt", "longskirt"] as const,
   socks: ["none", "knee", "ankle"] as const,
   shoes: ["sneaker", "boot", "loafer", "barefoot"] as const,
   texture: ["none", "fine", "mid"] as const,

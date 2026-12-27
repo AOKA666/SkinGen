@@ -131,6 +131,7 @@ export default function Home() {
   });
   const setStyle = (value: SkinStyleId) => patchWorkbench({ style: value });
   const setPrompt = (value: string) => patchWorkbench({ prompt: value });
+  const setModel = (value: "classic" | "slim") => patchWorkbench({ model: value });
   const setPhase = (value: Phase) => patchWorkbench({ phase: value });
   const setDirty = (value: boolean) => patchWorkbench({ dirty: value });
   const setSpinning = (value: boolean) => patchWorkbench({ spinning: value });
@@ -986,6 +987,29 @@ export default function Home() {
                           </button>
                         );
                       })}
+                    </div>
+                  </div>
+                  <div className="model-type" role="group" aria-label="Arm width">
+                    <div className="gen-field-label">Model type</div>
+                    <div className="model-type-tabs">
+                      <button
+                        type="button"
+                        className={`model-type-tab${model === "classic" ? " is-on" : ""}`}
+                        aria-pressed={model === "classic"}
+                        disabled={busy}
+                        onClick={() => setModel("classic")}
+                      >
+                        Classic · 4px arms
+                      </button>
+                      <button
+                        type="button"
+                        className={`model-type-tab${model === "slim" ? " is-on" : ""}`}
+                        aria-pressed={model === "slim"}
+                        disabled={busy}
+                        onClick={() => setModel("slim")}
+                      >
+                        Slim · 3px arms
+                      </button>
                     </div>
                   </div>
                   <div className="gen-card-spacer" aria-hidden="true" />

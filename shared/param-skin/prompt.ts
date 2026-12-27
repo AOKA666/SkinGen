@@ -7,7 +7,7 @@ const LIKENESS_RULES_ZH = `像度规则（官方 64×64 UV，不要编造新字�
 - 发色尽量贴近参考（青绿/水色用青绿 hex，不要一律写成棕色）
 - 偏女性 / 二次元 / 细手臂 → slim: true
 - 长外套 / 巫师袍 / 斗篷 / 敞开夹克 → top.style 优先 "jacket"（有帽子兜帽可用 hoodie，西装用 suit）；深色外层 + 内衬/滚边用 color / accent / extra
-- 裙子 / 百褶裙 → bottom.style: "skirt"
+- 短裙 / 百褶裙 → bottom.style: "skirt"；长裙 / 连衣裙 / 过膝裙 → bottom.style: "longskirt"
 - 紧身战衣 / 超级英雄服 / 忍者服（非金属硬甲）：
   - top.style 必须用 "bodysuit"（不要错用成金属 armor）。
   - **严格区分披风与身体**：绝不要把背后的披风颜色污染到手臂、躯干两侧或大腿上！有披风时把披风颜色单独写进 top.cape（如超人 "#be1e28"），无披风则省略 top.cape。
@@ -26,7 +26,7 @@ const LIKENESS_RULES_EN = `Likeness rules (official 64×64 UV only; do not inven
 - Match hair color closely (teal/aqua → a teal hex, not brown).
 - Feminine / anime / slim arms → slim: true when appropriate.
 - Long coats, wizard robes, cloaks, open jackets → prefer top.style "jacket" (or "hoodie" if hooded, "suit" for formal blazer+tie); dark outer + accent lining/trim via color/accent/extra.
-- Skirts / pleated → bottom.style: "skirt".
+- Short skirts / pleated mini skirts → bottom.style: "skirt"; long skirts / maxi dresses / gowns → bottom.style: "longskirt".
 - Fabric superhero suits, spandex bodysuits, ninja/masked outfits (NOT metal armor):
   - top.style MUST be "bodysuit" (NEVER metal armor).
   - **Separate capes from the body**: NEVER bleed a cape's color onto the arms, torso sides, or thighs! Put any cape color in top.cape (e.g. "#be1e28" for Superman); omit top.cape if there is no cape.

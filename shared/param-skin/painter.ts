@@ -13,6 +13,7 @@ export type Painter = {
   rect: (k: string, f: string, x: number, y: number, w: number, h: number, col: string, nz: number) => void;
   fill: (k: string, f: string, col: string, nz: number) => void;
   clear: (k: string, f: string) => void;
+  clearRect: (k: string, f: string, x: number, y: number, w: number, h: number) => void;
   pat: (
     k: string,
     f: string,
@@ -38,6 +39,7 @@ export function Painter(P: Parts, seed: number, amp: number): Painter {
     rect: () => {},
     fill: () => {},
     clear: () => {},
+    clearRect: () => {},
     pat: () => {},
     dims: () => [0, 0],
   };
@@ -69,10 +71,10 @@ export function Painter(P: Parts, seed: number, amp: number): Painter {
     }
   }
   const fill = (k: string, f: string, col: string, nz: number) => fillRect(k, f, 0, 0, 99, 99, col, nz);
-  function clear(k: string, f: string) {
+  function clearRect(k: string, f: string, x: number, y: number, w: number, h: number) {
     const r = rect(P[k as keyof Parts], f);
-    for (let j = 0; j < r[3]; j++) {
-      for (let i = 0; i < r[2]; i++) {
+    for (let j = Math.max(0, y); j < Math.min(r[3], y + h); j++) {
+      for (let i = Math.max(0, x); i < Math.min(r[2], x + w); i++) {
         const idx = (r[1] + j) * 64 + r[0] + i;
         const o = idx * 4;
         buf[o] = 0;
@@ -82,6 +84,10 @@ export function Painter(P: Parts, seed: number, amp: number): Painter {
         lock[idx] = 0;
       }
     }
+  }
+  function clear(k: string, f: string) {
+    const r = rect(P[k as keyof Parts], f);
+    clearRect(k, f, 0, 0, r[2], r[3]);
   }
   function pat(
     k: string,
@@ -102,6 +108,7 @@ export function Painter(P: Parts, seed: number, amp: number): Painter {
   api.rect = fillRect;
   api.fill = fill;
   api.clear = clear;
+  api.clearRect = clearRect;
   api.pat = pat;
   api.dims = dims;
   return api;
@@ -876,18 +883,208 @@ function top(p: Painter, S: SkinSpec) {
   }
 }
 
+function isSkirtStyle(style: SkinSpec["bottom"]["style"]): boolean {
+  return style === "skirt" || style === "longskirt";
+}
+
+function colorDist(a: string, b: string): number {
+  const [ar, ag, ab] = rgb(a);
+  const [br, bg, bb] = rgb(b);
+  return Math.hypot(ar - br, ag - bg, ab - bb);
+}
+
+/**
+ * Pleat shading factor across an 8px front/back (or 4px side) skirt panel.
+ * Aligns seamlessly across torso (0..7) and right/left legs (0..3 each).
+ */
+function pleatFactor(gx: number, w: number, yFromWaist: number): number {
+  const isSide = w === 4;
+  // Soft cylindrical rounding at outer torso edges + crisp alternating pleat ridges/valleys.
+  const base = isSide
+    ? gx === 0 || gx === 3
+      ? 0.80
+      : gx === 1
+        ? 1.04
+        : 0.86
+    : gx === 0 || gx === 7
+      ? 0.78
+      : gx === 2 || gx === 6
+        ? 0.82
+        : gx === 4
+          ? 0.88
+          : gx === 3 || gx === 5
+            ? 1.06
+            : 0.98;
+  // Subtle flare gradient: tucked slightly darker at waist, brighter mid-pleat, grounded at hem.
+  const vert = yFromWaist === 0 ? 0.88 : yFromWaist === 1 ? 0.96 : yFromWaist <= 3 ? 1.02 : 0.94;
+  return base * vert;
+}
+
+function shadeCol(hex: string, factor: number): string {
+  return factor >= 1 ? mix(hex, "#ffffff", Math.min(0.22, (factor - 1) * 1.6)) : mul(hex, factor);
+}
+
+function paintSkirt(p: Painter, S: SkinSpec) {
+  const B = S.bottom;
+  const m = B.color;
+  const a = B.accent;
+  const deep = mul(m, 0.50);
+  const hasTrim = colorDist(a, m) > 38;
+
+  // 1. Torso waist (y=9 tucked on base only) + flared upper skirt (y=10..11 on base + bodyO).
+  SIDES.forEach((f) => {
+    const w = p.dims("body", f)[0];
+    p.clearRect("bodyO", f, 0, 9, w, 3);
+    for (let x = 0; x < w; x++) {
+      // Fitted waistband at y=9 bridges naturally from tops/hoodies without a harsh flat stripe.
+      p.px("body", f, x, 9, shadeCol(m, pleatFactor(x, w, 0)), 0.7);
+      // Flared upper pleats on y=10..11 (both base and overlay so no seam gap ever peeks through).
+      for (let y = 10; y < 12; y++) {
+        const col = shadeCol(m, pleatFactor(x, w, y - 9));
+        p.px("body", f, x, y, col, 0.75);
+        p.px("bodyO", f, x, y, col, 0.75);
+      }
+    }
+  });
+  p.fill("body", "bottom", deep, 0.4);
+
+  // 2. Legs: fill base layer under skirt (y=0..2 + top cap) with shaded fabric so walking never
+  // reveals a skin slit/hole; add flared 3D skirt overlay + soft 1px warm shadow on bare thigh.
+  const thighShadow = mix(S.skin, "#7d4530", 0.14);
+  (["rLeg", "lLeg"] as const).forEach((k) => {
+    const outerFace = k === "rLeg" ? "right" : "left";
+    const innerFace = k === "rLeg" ? "left" : "right";
+    p.fill(k, "top", deep, 0.4);
+
+    SIDES.forEach((f) => {
+      const isSideFace = f === outerFace || f === innerFace;
+      const w = isSideFace ? 4 : 8;
+      for (let x = 0; x < 4; x++) {
+        const gx = f === "front" ? (k === "rLeg" ? x : x + 4) : f === "back" ? (k === "lLeg" ? x : x + 4) : x;
+        for (let y = 0; y < 3; y++) {
+          const factor = pleatFactor(gx, w, y + 3);
+          const isHem = y === 2;
+          const trimFactor = f === innerFace ? factor * 0.78 : factor;
+          const col = isHem && hasTrim ? shadeCol(a, trimFactor) : shadeCol(m, f === innerFace ? factor * 0.68 : factor);
+          // Base layer is always darkened interior skirt cloth (ZERO bare skin under skirt!).
+          p.px(k, f, x, y, f === innerFace ? deep : mul(col, 0.86), 0.5);
+          // Outer overlay forms the raised pleated skirt silhouette.
+          if (f !== innerFace) {
+            p.px(k + "O", f, x, y, col, 0.75);
+          } else if (y < 2) {
+            // Soft upper inner-edge wrap so wide walking angles stay solid in 3D.
+            p.px(k + "O", f, x, y, mul(m, 0.68), 0.5);
+          }
+        }
+        // Subtle 1px cast shadow on bare upper thigh directly beneath the skirt hem.
+        p.px(k, f, x, 3, f === innerFace ? mul(S.skin, 0.76) : thighShadow, 0.4);
+      }
+    });
+  });
+}
+
+function paintLongSkirt(p: Painter, S: SkinSpec) {
+  const B = S.bottom;
+  const m = B.color;
+  const a = B.accent;
+  const deep = mul(m, 0.48);
+  const hasTrim = colorDist(a, m) > 38;
+
+  // Soft drapery fold function (wider, smoother vertical waves than mini pleats).
+  const drapeFactor = (gx: number, w: number, yFromWaist: number, maxLen: number): number => {
+    const t = yFromWaist / Math.max(1, maxLen);
+    const wave =
+      w === 4
+        ? gx === 0 || gx === 3
+          ? 0.80
+          : gx === 1
+            ? 1.04
+            : 0.90
+        : gx === 0 || gx === 7
+          ? 0.78
+          : gx === 1 || gx === 6
+            ? 0.94
+            : gx === 2 || gx === 5
+              ? 0.84
+              : 1.06;
+    // Slight darkening toward waist tuck and near the bottom hem for natural fabric weight.
+    const vert = t < 0.12 ? 0.88 : t > 0.86 ? 0.86 : 1.0 - Math.abs(t - 0.42) * 0.14;
+    return wave * vert;
+  };
+
+  // 1. Torso waist (y=9 tucked) + flowing upper skirt flare (y=10..11 on base + bodyO).
+  SIDES.forEach((f) => {
+    const w = p.dims("body", f)[0];
+    p.clearRect("bodyO", f, 0, 9, w, 3);
+    for (let x = 0; x < w; x++) {
+      // Smooth continuous sash/waistband (avoid dotted/checkered pixels) matching drapery folds.
+      const df = drapeFactor(x, w, 0, 12);
+      const waistCol = hasTrim ? shadeCol(mix(m, a, 0.80), df) : shadeCol(m, df * 0.96);
+      p.px("body", f, x, 9, waistCol, 0.45);
+      for (let y = 10; y < 12; y++) {
+        const col = shadeCol(m, drapeFactor(x, w, y - 9, 12));
+        p.px("body", f, x, y, col, 0.75);
+        p.px("bodyO", f, x, y, col, 0.75);
+      }
+    }
+  });
+  p.fill("body", "bottom", deep, 0.4);
+
+  // 2. Legs: full waist-to-ankle draped skirt (y=0..9 on base, y=0..8 on outer overlay + hem row at y=9).
+  (["rLeg", "lLeg"] as const).forEach((k) => {
+    const outerFace = k === "rLeg" ? "right" : "left";
+    const innerFace = k === "rLeg" ? "left" : "right";
+    p.fill(k, "top", deep, 0.4);
+
+    SIDES.forEach((f) => {
+      const isSideFace = f === outerFace || f === innerFace;
+      const w = isSideFace ? 4 : 8;
+      for (let x = 0; x < 4; x++) {
+        const gx = f === "front" ? (k === "rLeg" ? x : x + 4) : f === "back" ? (k === "lLeg" ? x : x + 4) : x;
+        for (let y = 0; y < 10; y++) {
+          const factor = drapeFactor(gx, w, y + 3, 12);
+          const isHem = y === 9;
+          const isInner = f === innerFace;
+          const col =
+            isHem && hasTrim
+              ? shadeCol(a, isInner ? factor * 0.75 : factor)
+              : shadeCol(m, isInner ? factor * 0.66 : factor);
+          // Base layer carries full shaded skirt fabric so walking splits stay draped & natural.
+          p.px(k, f, x, y, isInner ? mul(col, 0.85) : mul(col, 0.90), 0.7);
+          // Outer drapery overlay lifts the skirt off the ankle/shoe for real 3D depth.
+          if (!isInner && y < 9) {
+            p.px(k + "O", f, x, y, col, 0.75);
+          } else if (!isInner && isHem && hasTrim) {
+            p.px(k + "O", f, x, y, col, 0.6);
+          } else if (isInner && y < 3) {
+            p.px(k + "O", f, x, y, mul(m, 0.68), 0.5);
+          }
+        }
+      }
+    });
+  });
+}
+
 function bottom(p: Painter, S: SkinSpec) {
   const B = S.bottom;
   const m = B.color;
   const a = B.accent;
   const legs = (fn: (k: string) => void) => ["rLeg", "lLeg"].forEach(fn);
+  if (B.style === "skirt") {
+    paintSkirt(p, S);
+    return;
+  }
+  if (B.style === "longskirt") {
+    paintLongSkirt(p, S);
+    return;
+  }
   SIDES.forEach((f) => {
     p.rect("body", f, 0, 9, 8, 3, m, 1);
     p.rect("body", f, 0, 9, 8, 1, a, 0);
   });
   p.fill("body", "bottom", m, 1);
   // Full-body bodysuit: proper thigh/trunks/boot color assignment (never invert top & bottom!).
-  if (S.top.style === "bodysuit" && B.style !== "skirt") {
+  if (S.top.style === "bodysuit" && !isSkirtStyle(B.style)) {
     const isWebSuit = S.top.detail === "web" || S.top.emblem === "spider";
     const hasTrunks = !isWebSuit && B.style === "shorts" && m !== S.top.color;
     // Trunks-over-tights (Superman/Batman): thighs stay suit primary (top.color), hip shows trunks trim!
@@ -947,7 +1144,7 @@ function bottom(p: Painter, S: SkinSpec) {
     return;
   }
   // Full-body armor: plate the legs with knee/shin accent + top cap instead of denim rivets.
-  if (S.top.style === "armor" && B.style !== "skirt") {
+  if (S.top.style === "armor" && !isSkirtStyle(B.style)) {
     const plate = S.top.color;
     const trim = S.top.accent;
     const dk = mul(plate, 0.75);
@@ -983,24 +1180,13 @@ function bottom(p: Painter, S: SkinSpec) {
     });
     p.px("body", "front", 3, 9, "#d9c46c", 0);
     p.px("body", "front", 4, 9, "#d9c46c", 0);
-  } else {
-    const pl = (x: number) => (x % 2 ? mul(m, 0.88) : m);
-    SIDES.forEach((f) => {
-      for (let x = 0; x < 8; x++) for (let y = 9; y < 12; y++) p.px("bodyO", f, x, y, pl(x), 1);
-    });
-    legs((k) =>
-      SIDES.forEach((f) => {
-        for (let x = 0; x < 4; x++) for (let y = 0; y < 3; y++) p.px(k + "O", f, x, y, pl(x), 1);
-        p.rect(k + "O", f, 0, 2, 4, 1, a, 0);
-      }),
-    );
   }
 }
 
 function socks(p: Painter, S: SkinSpec) {
   const K = S.socks;
   const B = S.bottom.style;
-  if (K.style === "none" || B === "jeans") return;
+  if (K.style === "none" || B === "jeans" || B === "longskirt") return;
   const knee = K.style === "knee";
   const y0 = knee ? (B === "shorts" ? 6 : 5) : 8;
   const ys = knee ? [y0, y0 + 2] : [y0];
@@ -1013,7 +1199,7 @@ function socks(p: Painter, S: SkinSpec) {
 }
 
 function shoes(p: Painter, S: SkinSpec) {
-  if (S.top.style === "bodysuit" && S.bottom.style !== "skirt") return;
+  if (S.top.style === "bodysuit" && !isSkirtStyle(S.bottom.style)) return;
   const H = S.shoes;
   const c = H.color;
   ["rLeg", "lLeg"].forEach((k) => {
@@ -1311,7 +1497,7 @@ function paintCheckedShirt(p: Painter, S: SkinSpec) {
 function paintPhotoDetails(p: Painter, S: SkinSpec, d: NonNullable<SkinSpec["photo"]>) {
   const shirt = S.top.color;
   const white = "#f7f7fa";
-  if (S.bottom.style !== "skirt" && !["armor", "bodysuit"].includes(S.top.style)) {
+  if (!isSkirtStyle(S.bottom.style) && !["armor", "bodysuit"].includes(S.top.style)) {
     if (d.waist !== "belt") {
       for (const f of SIDES) p.rect("body", f, 0, 9, p.dims("body", f)[0], 1, S.bottom.color, 1);
     }

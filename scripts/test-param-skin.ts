@@ -740,3 +740,91 @@ test("classic caped bodysuit keeps blue thighs, red boots, bare hands, yellow em
   assert.match(txtPrompt, /top\.cape/);
   assert.match(txtPrompt, /top\.gloves/);
 });
+
+test("pleated skirt fills base layer under skirt (no walking skin gaps) and keeps upper bodyO intact", () => {
+  const spec = sanitize({
+    slim: true,
+    shade: "rich",
+    skin: "#c9976f",
+    hair: { style: "bob", color: "#1d2830" },
+    eyes: { style: "round", color: "#1d2228" },
+    mouth: "smile",
+    top: { style: "hoodie", color: "#7f9994", accent: "#d9e0df", detail: "plain", extra: "#7f9994" },
+    bottom: { style: "skirt", color: "#3d6b47", accent: "#3d6b47" },
+    socks: { style: "ankle", color: "#dfe4e6", stripe: "#c4cbce" },
+    shoes: { style: "loafer", color: "#684836" },
+  });
+  assert.equal(spec.slim, true);
+  assert.equal(spec.bottom.style, "skirt");
+  const { pixels, rep } = render(spec, false);
+  assert.equal(rep.stray, 0);
+  assert.equal(rep.partial, 0);
+  assert.equal(rep.baseHole, 0);
+
+  const P = parts(true);
+  // Base layer of upper thighs (y=0..2) must be green skirt fabric (g > r), NOT bare skin (r > g)!
+  for (const leg of ["rLeg", "lLeg"] as const) {
+    for (const face of ["front", "back", "left", "right"] as const) {
+      const [lx, ly] = rect(P[leg], face);
+      for (let y = 0; y < 3; y++) {
+        for (let x = 0; x < 4; x++) {
+          const o = ((ly + y) * 64 + (lx + x)) * 4;
+          assert.ok(pixels[o + 1]! > pixels[o]!, `${leg}.${face} (${x},${y}) base under skirt must be skirt green, got rgb(${pixels[o]},${pixels[o + 1]},${pixels[o + 2]})`);
+        }
+      }
+    }
+    // Top cap of each leg must be dark skirt fabric, never bare skin.
+    const [tx, ty] = rect(P[leg], "top");
+    const to = (ty * 64 + tx) * 4;
+    assert.ok(pixels[to + 1]! >= pixels[to]!, `${leg}.top must be skirt shadow, not skin`);
+  }
+
+  // Body bottom cap must be skirt shadow.
+  const [bbx, bby] = rect(P.body, "bottom");
+  const bbo = (bby * 64 + bbx) * 4;
+  assert.ok(pixels[bbo + 1]! >= pixels[bbo]!, "body.bottom must be skirt shadow");
+
+  // bodyO upper rows (hoodie strings on y=1..5) must stay preserved when skirt paints y=9..11!
+  const [box, boy] = rect(P.bodyO, "front");
+  let upperBodyO = 0;
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      if (pixels[((boy + y) * 64 + (box + x)) * 4 + 3] === 255) upperBodyO++;
+    }
+  }
+  assert.ok(upperBodyO > 0, "bodyO upper hoodie details must not be wiped by skirt");
+});
+
+test("longskirt renders waist-to-ankle draped fabric cleanly with zero holes", () => {
+  const spec = sanitize({
+    slim: true,
+    shade: "rich",
+    skin: "#f1c7a5",
+    hair: { style: "long", color: "#3d2b1f" },
+    eyes: { style: "anime", color: "#4e7ab5" },
+    mouth: "smile",
+    top: { style: "tshirt", color: "#e8ecf2", accent: "#c8a96e", detail: "plain", extra: "#c8a96e" },
+    bottom: { style: "longskirt", color: "#314b7a", accent: "#e8c547" },
+    socks: { style: "knee", color: "#ffffff", stripe: "#c8a96e" },
+    shoes: { style: "loafer", color: "#4a3022" },
+  });
+  assert.equal(spec.bottom.style, "longskirt");
+  const { pixels, rep } = render(spec, false);
+  assert.equal(rep.stray, 0);
+  assert.equal(rep.partial, 0);
+  assert.equal(rep.baseHole, 0);
+
+  const P = parts(true);
+  // Check leg base y=0..8 stays blue skirt fabric (b > r) and y=9 shows gold trim, no white sock bleed.
+  const [lx, ly] = rect(P.rLeg, "front");
+  for (let y = 0; y < 9; y++) {
+    const o = ((ly + y) * 64 + (lx + 1)) * 4;
+    assert.ok(pixels[o + 2]! > pixels[o]!, `rLeg.front y=${y} must be blue longskirt`);
+  }
+  const hemO = ((ly + 9) * 64 + (lx + 1)) * 4;
+  assert.ok(pixels[hemO]! > 150 && pixels[hemO + 1]! > 120, `rLeg.front y=9 hem trim expected gold, got rgb(${pixels[hemO]},${pixels[hemO + 1]},${pixels[hemO + 2]})`);
+
+  // Prompts mention longskirt.
+  assert.match(buildImagePrompt("long blue skirt"), /longskirt/);
+  assert.match(buildPrompt("蓝色长裙"), /longskirt/);
+});
