@@ -36,15 +36,18 @@ export {
   type SkinSpec,
 } from "./spec";
 export type {
+  BangsSide,
   BottomStyle,
   DetailStyle,
   EmblemStyle,
   EyesStyle,
+  GlovesStyle,
   HairAccSide,
   HairAccStyle,
   HairStyle,
   HatStyle,
   MouthStyle,
+  OvertopStyle,
   ShadeStyle,
   ShoesStyle,
   SocksStyle,

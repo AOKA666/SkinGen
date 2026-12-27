@@ -940,3 +940,83 @@ test("wide cartoon eyes and 2x2 left-chest badge render cleanly on hoodie and pr
   assert.match(buildPrompt("大白眼 校徽 卫衣"), /badge/);
   assert.match(buildPrompt("大白眼 校徽 卫衣"), /wide/);
 });
+
+test("side-swept bangs, layered camisole overtop, fingerless gloves, and 3D overlays render cleanly", () => {
+  const spec = sanitize({
+    slim: true,
+    shade: "rich",
+    skin: "#d8eef2",
+    hair: { style: "long", color: "#485178", bangs: "left" },
+    eyes: { style: "wide", color: "#2d3556" },
+    mouth: "smile",
+    top: {
+      style: "tshirt",
+      color: "#f2a6c9",
+      accent: "#f2a6c9",
+      detail: "emblem",
+      emblem: "heart",
+      extra: "#f5c542",
+      overtop: { style: "camisole", color: "#32a4d8", trim: "#f5c542" },
+    },
+    bottom: { style: "shorts", color: "#f5c542", accent: "#2d3247" },
+    shoes: { style: "boot", color: "#4a382b" },
+    gloves: { style: "fingerless", color: "#80d62e", cuff: "#66b81e" },
+  });
+  assert.equal(spec.hair.bangs, "left");
+  assert.equal(spec.top.overtop?.style, "camisole");
+  assert.equal(spec.gloves?.style, "fingerless");
+
+  const { pixels, rep } = render(spec, false);
+  assert.equal(rep.stray, 0);
+  assert.equal(rep.partial, 0);
+  assert.equal(rep.baseHole, 0);
+
+  const P = parts(true);
+  // Left bangs cover viewer's RIGHT eye (headO.front x=5, y=4 opaque dark hair).
+  const [hx, hy] = rect(P.headO, "front");
+  const bangPx = ((hy + 4) * 64 + (hx + 5)) * 4;
+  assert.equal(pixels[bangPx + 3], 255, "side bangs must cover viewer's right eye on headO");
+  assert.ok(pixels[bangPx + 2]! > pixels[bangPx]!, "side bangs must be blue-purple hair color");
+
+  // Draping lock extends onto bodyO.front shoulder (x=7, y=1).
+  const [box, boy] = rect(P.bodyO, "front");
+  const lockPx = ((boy + 1) * 64 + (box + 7)) * 4;
+  assert.equal(pixels[lockPx + 3], 255, "draping hair lock must connect onto bodyO.front");
+
+  // Layered camisole raises blue onto bodyO.front (x=0, y=5) while keeping pink tee midriff at body.front y=8!
+  const [bx, by] = rect(P.body, "front");
+  const camiPx = ((boy + 5) * 64 + (box + 0)) * 4;
+  assert.equal(pixels[camiPx + 3], 255, "camisole overlay must be opaque on bodyO");
+  assert.ok(pixels[camiPx + 2]! > pixels[camiPx]! + 40, "camisole must stay sky blue");
+  const midriffPx = ((by + 8) * 64 + (bx + 4)) * 4;
+  assert.ok(pixels[midriffPx]! > pixels[midriffPx + 1]! + 30, "inner pink tee midriff must remain visible at y=8");
+
+  // Raised yellow heart centered on camisole (bodyO.front x=2, y=5).
+  const heartPx = ((boy + 5) * 64 + (box + 2)) * 4;
+  assert.ok(pixels[heartPx]! > 200 && pixels[heartPx + 1]! > 160 && pixels[heartPx + 2]! < 100, "heart emblem must paint yellow on camisole overlay");
+
+  // Standalone fingerless green gloves raised on rArmO (y=9) with bare cool-skin fingers at rArm y=11!
+  const [aox, aoy] = rect(P.rArmO, "front");
+  const [ax, ay] = rect(P.rArm, "front");
+  const glovePx = ((aoy + 9) * 64 + (aox + 1)) * 4;
+  assert.equal(pixels[glovePx + 3], 255, "glove must be raised on rArmO");
+  assert.ok(pixels[glovePx + 1]! > pixels[glovePx]! + 40, "glove must be green");
+  const fingerPx = ((ay + 11) * 64 + (ax + 1)) * 4;
+  assert.ok(pixels[fingerPx + 2]! > pixels[fingerPx + 1]!, "fingerless glove must leave cool skin fingers visible at y=11");
+
+  // Cool pale skin stays luminous (NOT darkened into muddy brown-grey!).
+  const [hbx, hby] = rect(P.head, "front");
+  const cheekPx = ((hby + 6) * 64 + (hbx + 2)) * 4;
+  assert.ok(pixels[cheekPx + 2]! >= pixels[cheekPx]! - 5 && pixels[cheekPx + 1]! > 170, `cool pale skin must stay clean & luminous, got rgb(${pixels[cheekPx]},${pixels[cheekPx + 1]},${pixels[cheekPx + 2]})`);
+
+  // Raised 3D belt on bodyO.front y=9 and raised boot on rLegO.front y=10.
+  assert.equal(pixels[((boy + 9) * 64 + (box + 1)) * 4 + 3], 255, "belt must be raised on bodyO");
+  const [lox, loy] = rect(P.rLegO, "front");
+  assert.equal(pixels[((loy + 10) * 64 + (lox + 1)) * 4 + 3], 255, "boot must be raised on rLegO");
+
+  // Prompts mention bangs, overtop, and gloves.
+  assert.match(buildImagePrompt("girl with bangs, camisole over shirt, green fingerless gloves"), /bangs/);
+  assert.match(buildImagePrompt("girl with bangs, camisole over shirt, green fingerless gloves"), /overtop/);
+  assert.match(buildImagePrompt("girl with bangs, camisole over shirt, green fingerless gloves"), /gloves/);
+  assert.match(buildPrompt("斜刘海 叠穿吊带 绿色半指手套"), /overtop/);
+});

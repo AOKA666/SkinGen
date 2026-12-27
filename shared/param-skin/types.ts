@@ -1,5 +1,8 @@
 export const ENUM = {
   hair: ["none", "short", "long", "bob", "spiky"] as const,
+  bangs: ["none", "left", "right"] as const,
+  overtop: ["none", "camisole", "vest", "apron"] as const,
+  gloves: ["none", "fingerless", "full"] as const,
   eyes: ["normal", "anime", "round", "wide", "angled", "slit", "visor"] as const,
   mouth: ["smile", "flat", "open", "none"] as const,
   hat: ["none", "cap", "beanie", "helmet", "mask", "hood", "crown"] as const,
@@ -16,6 +19,9 @@ export const ENUM = {
 };
 
 export type HairStyle = (typeof ENUM.hair)[number];
+export type BangsSide = (typeof ENUM.bangs)[number];
+export type OvertopStyle = (typeof ENUM.overtop)[number];
+export type GlovesStyle = (typeof ENUM.gloves)[number];
 export type EyesStyle = (typeof ENUM.eyes)[number];
 export type MouthStyle = (typeof ENUM.mouth)[number];
 export type HatStyle = (typeof ENUM.hat)[number];
@@ -57,7 +63,7 @@ export type SkinSpec = {
   texture: TextureStyle;
   shade: ShadeStyle;
   skin: string;
-  hair: { style: HairStyle; color: string };
+  hair: { style: HairStyle; color: string; bangs?: BangsSide };
   eyes: { style: EyesStyle; color: string };
   mouth: MouthStyle;
   blush: boolean;
@@ -78,6 +84,8 @@ export type SkinSpec = {
     emblem?: EmblemStyle;
     /** Optional 4-color quadrants [TL, TR, BL, BR] for the 2x2 left-chest school/club badge patch. */
     badgeColors?: [string, string, string, string];
+    /** Optional layered outer garment worn over the base shirt (e.g. camisole over tee). */
+    overtop?: { style: Exclude<OvertopStyle, "none">; color: string; trim?: string };
     /** Optional back cape hex color rendered on body back + bodyO back without bleeding onto arms/legs. */
     cape?: string;
     /** Optional glove override for bodysuit: true = gloved hands, false = bare skin hands. */
@@ -86,6 +94,8 @@ export type SkinSpec = {
   bottom: { style: BottomStyle; color: string; accent: string };
   socks: { style: SocksStyle; color: string; stripe: string };
   shoes: { style: ShoesStyle; color: string };
+  /** Optional standalone gloves / fingerless gloves / arm warmers for ANY outfit (rendered raised on armO). */
+  gloves?: { style: Exclude<GlovesStyle, "none">; color: string; cuff?: string };
   photo?: {
     backpack?: string;
     sleeves?: "short" | "elbow" | "long" | "none";

@@ -1,9 +1,10 @@
 import { FACES, hex, rect, rgb, type Parts } from "./uv";
 
-/** Violet clothing shadows; warm skin shadows; warm highlights. */
-const SHADOW: [number, number, number] = [58, 48, 110];
-const SKIN_SHADOW: [number, number, number] = [150, 72, 86];
-const LIGHT: [number, number, number] = [255, 243, 214];
+/** Soft cool-indigo shadows for clothing; warm shadows for warm skin, cool periwinkle for cool/pale skin. */
+const SHADOW: [number, number, number] = [74, 68, 128];
+const SKIN_SHADOW: [number, number, number] = [158, 92, 98];
+const COOL_SKIN_SHADOW: [number, number, number] = [128, 148, 198];
+const LIGHT: [number, number, number] = [255, 246, 226];
 
 const AMP: Record<string, number> = {
   head: 0.8,
@@ -20,18 +21,19 @@ function mixc(a: number[], b: number[], t: number): [number, number, number] {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 }
 
-/** lv runs from -3 (deep shadow) to +3 (bright highlight); skin uses its own warmer ramp. */
-export function tone(c: number[], lv: number, skin: boolean): [number, number, number] {
+/** lv runs from -3 (deep shadow) to +3 (bright highlight); skin preserves warm vs cool hue cleanly. */
+export function tone(c: number[], lv: number, skin: boolean, coolSkin = false): [number, number, number] {
   if (!lv) return [c[0], c[1], c[2]];
   if (lv < 0) {
     const a = -lv / 3;
-    const m = skin ? mixc(c, SKIN_SHADOW, 0.22 * a) : mixc(c, SHADOW, 0.18 * a);
-    const k = 1 - (skin ? 0.22 : 0.34) * a;
+    const sh = skin ? (coolSkin ? COOL_SKIN_SHADOW : SKIN_SHADOW) : SHADOW;
+    const m = mixc(c, sh, (skin ? 0.16 : 0.13) * a);
+    const k = 1 - (skin ? 0.15 : 0.24) * a;
     return [m[0] * k, m[1] * k, m[2] * k];
   }
   const a = lv / 3;
-  const k = 1 + 0.3 * a;
-  return mixc([c[0] * k, c[1] * k, c[2] * k], LIGHT, 0.12 * a);
+  const k = 1 + 0.24 * a;
+  return mixc([c[0] * k, c[1] * k, c[2] * k], LIGHT, 0.10 * a);
 }
 
 /** Same colour one shading step lighter or darker (clothing / hair helpers). */
@@ -117,14 +119,13 @@ export function apply(p: LightingTarget, strength: number): void {
               alpha(k, f, x, y - 1) === false ||
               alpha(k, f, x, y + 1) === false
             ) {
-              e -= 1.2;
+              e -= 0.7;
             }
           } else {
             const a = (xx: number, yy: number) => alpha(ok, f, xx, yy) === true;
             if (!a(x, y)) {
-              if (a(x, y - 1)) e -= 3;
-              else if (a(x, y - 2)) e -= 1.5;
-              if (a(x - 1, y) || a(x + 1, y)) e -= 1;
+              if (a(x, y - 1)) e -= 1.0;
+              if (a(x - 1, y) || a(x + 1, y)) e -= 0.4;
             }
           }
           const lv = Math.max(-3, Math.min(3, Math.round(g * strength) + Math.round(e * strength)));
@@ -133,7 +134,8 @@ export function apply(p: LightingTarget, strength: number): void {
           const g0 = buf[o + 1];
           const b0 = buf[o + 2];
           const isSkin = Math.abs(r0 - sk[0]) + Math.abs(g0 - sk[1]) + Math.abs(b0 - sk[2]) < 70;
-          const c = tone([r0, g0, b0], lv, isSkin);
+          const coolSkin = sk[2] >= sk[0] - 6;
+          const c = tone([r0, g0, b0], lv, isSkin, coolSkin);
           buf[o] = c[0];
           buf[o + 1] = c[1];
           buf[o + 2] = c[2];

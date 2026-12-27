@@ -146,6 +146,8 @@ export function sanitize(r: unknown): SkinSpec {
   const bt = obj(raw.bottom);
   const sk = obj(raw.socks);
   const sh = obj(raw.shoes);
+  const gl = obj(raw.gloves);
+  const ot = obj(tp.overtop);
   const art = sanitizeArt(raw.art);
   const photo = obj(raw.photo);
   const out: SkinSpec = {
@@ -169,7 +171,11 @@ export function sanitize(r: unknown): SkinSpec {
     texture: one(raw.texture, ENUM.texture, d.texture),
     shade: one(raw.shade, ENUM.shade, d.shade),
     skin: col(raw.skin, d.skin),
-    hair: { style: one(hr.style, ENUM.hair, d.hair.style), color: col(hr.color, d.hair.color) },
+    hair: {
+      style: one(hr.style, ENUM.hair, d.hair.style),
+      color: col(hr.color, d.hair.color),
+      ...(hr.bangs === "left" || hr.bangs === "right" ? { bangs: hr.bangs } : {}),
+    },
     eyes: { style: one(ey.style, ENUM.eyes, d.eyes.style), color: col(ey.color, d.eyes.color) },
     mouth: one(raw.mouth, ENUM.mouth, d.mouth),
     blush: raw.blush === true,
@@ -211,6 +217,17 @@ export function sanitize(r: unknown): SkinSpec {
             ] as [string, string, string, string],
           }
         : {}),
+      ...(() => {
+        const otStyle = one(ot.style, ENUM.overtop, "none");
+        if (otStyle === "none") return {};
+        return {
+          overtop: {
+            style: otStyle,
+            color: col(ot.color, "#34a4d8"),
+            ...(hexOk(ot.trim) ? { trim: col(ot.trim, "") } : {}),
+          },
+        };
+      })(),
       ...(hexOk(tp.cape) ? { cape: col(tp.cape, "") } : {}),
       ...(typeof tp.gloves === "boolean" ? { gloves: tp.gloves } : {}),
     },
@@ -225,6 +242,17 @@ export function sanitize(r: unknown): SkinSpec {
       stripe: col(sk.stripe, d.socks.stripe),
     },
     shoes: { style: one(sh.style, ENUM.shoes, d.shoes.style), color: col(sh.color, d.shoes.color) },
+    ...(() => {
+      const glStyle = one(gl.style, ENUM.gloves, "none");
+      if (glStyle === "none") return {};
+      return {
+        gloves: {
+          style: glStyle,
+          color: col(gl.color, "#84d936"),
+          ...(hexOk(gl.cuff) ? { cuff: col(gl.cuff, "") } : {}),
+        },
+      };
+    })(),
   };
   if (art) out.art = art;
   return out;
