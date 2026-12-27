@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SkinViewer } from "skinview3d";
-import { Raycaster, Vector2, type Object3D } from "three";
+import { DirectionalLight, Raycaster, Vector2, type Object3D } from "three";
 import type { PartKey } from "@shared/param-skin/uv";
 import { getEditorPixelCache, setEditorPixelCache } from "../lib/editor-pixel-cache";
+import { applyVoxelOuterLayers, clearVoxelOuterLayers } from "../lib/voxel-outer-layer";
 import {
   FACE_LABELS,
   PART_LABELS,
@@ -15,7 +16,7 @@ import {
 import type { EditorPixelsSnapshot } from "./PixelEditor";
 
 export type Editor3DTool = "pencil" | "eraser" | "fill" | "eyedropper" | "rotate";
-export type Editor3DLayer = "base" | "overlay";
+export type Editor3DLayer = "auto" | "base" | "overlay";
 export type CameraPreset = "iso" | "front" | "back" | "left" | "right" | "top";
 
 type BodyGroupKey = "head" | "body" | "rightArm" | "leftArm" | "rightLeg" | "leftLeg";
@@ -105,7 +106,7 @@ export function SkinEditor3D({
 
   const [tool, setTool] = useState<Editor3DTool>("pencil");
   const [brushSize, setBrushSize] = useState<1 | 2>(1);
-  const [activeLayer, setActiveLayer] = useState<Editor3DLayer>("base");
+  const [activeLayer, setActiveLayer] = useState<Editor3DLayer>("auto");
   const [showBase, setShowBase] = useState(true);
   const [showOverlay, setShowOverlay] = useState(true);
   const [symmetry, setSymmetry] = useState(true);
@@ -134,6 +135,11 @@ export function SkinEditor3D({
   layerRef.current = activeLayer;
   const symmetryRef = useRef(symmetry);
   symmetryRef.current = symmetry;
+  const showBaseRef = useRef(showBase);
+  showBaseRef.current = showBase;
+  const showOverlayRef = useRef(showOverlay);
+  showOverlayRef.current = showOverlay;
+  const strokeLayerRef = useRef<"base" | "overlay" | null>(null);
   const colorRef = useRef(color);
   colorRef.current = color;
   const modelRef = useRef(model);
@@ -224,6 +230,13 @@ export function SkinEditor3D({
     ctx.putImageData(new ImageData(display, SIZE, SIZE), 0, 0);
     const map = viewer.playerObject.skin.map;
     if (map) map.needsUpdate = true;
+    // Keep 3D extruded voxels synced live with painted pixels + overlay hover preview!
+    if (showOverlayRef.current) {
+      applyVoxelOuterLayers(viewer, modelRef.current === "slim", target);
+    } else {
+      clearVoxelOuterLayers(viewer);
+      viewer.playerObject.skin.setOuterLayerVisible(false);
+    }
   }, []);
 
   const commitSnapshot = useCallback(
@@ -338,6 +351,15 @@ export function SkinEditor3D({
     viewer.controls.enablePan = false;
     viewer.playerWrapper.rotation.set(0.1, 0.45, 0);
 
+    // Match SkinPreview3D's 360° camera-attached studio lighting so back & sides edit clearly.
+    viewer.globalLight.intensity = 2.15;
+    viewer.cameraLight.intensity = 0.25;
+    const keyLight = new DirectionalLight(0xfffaf0, 1.35);
+    keyLight.position.set(16, 14, 14);
+    const fillLight = new DirectionalLight(0xdce8ff, 0.6);
+    fillLight.position.set(-16, 6, 8);
+    viewer.camera.add(keyLight, keyLight.target, fillLight, fillLight.target);
+
     // Tag every mesh with its official Minecraft PartKey for exact raycast mapping.
     const skin = viewer.playerObject.skin;
     for (const group of BODY_GROUPS) {
@@ -366,19 +388,25 @@ export function SkinEditor3D({
 
     return () => {
       ro?.disconnect();
+      clearVoxelOuterLayers(viewer);
       viewer.dispose();
       viewerRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model, compact]);
 
-  // Sync layer and body-part visibility onto the 3D rig.
+  // Sync layer and body-part visibility onto the 3D rig (including extruded voxels).
   useEffect(() => {
     const viewer = viewerRef.current;
     if (!viewer || viewer.disposed) return;
     const skin = viewer.playerObject.skin;
     skin.setInnerLayerVisible(showBase);
-    skin.setOuterLayerVisible(showOverlay);
+    if (showOverlay) {
+      applyVoxelOuterLayers(viewer, modelRef.current === "slim", viewer.skinCanvas);
+    } else {
+      clearVoxelOuterLayers(viewer);
+      skin.setOuterLayerVisible(false);
+    }
     for (const g of BODY_GROUPS) {
       skin[g.key].visible = visibleParts[g.key];
     }
@@ -511,14 +539,25 @@ export function SkinEditor3D({
       );
 
       const skin = viewer.playerObject.skin;
+      const mode: Editor3DLayer = forEyedropper
+        ? "auto"
+        : strokeLayerRef.current ?? layerRef.current;
       const targets: Object3D[] = [];
+      const savedOuterVis: Array<[Object3D, boolean]> = [];
+
       for (const g of BODY_GROUPS) {
         if (!visiblePartsRef.current[g.key]) continue;
         const bp = skin[g.key];
-        if (forEyedropper) {
-          if (showOverlay) targets.push(bp.outerLayer);
-          if (showBase) targets.push(bp.innerLayer);
-        } else if (layerRef.current === "overlay") {
+        if (mode === "auto") {
+          if (showOverlayRef.current) {
+            savedOuterVis.push([bp.outerLayer, bp.outerLayer.visible]);
+            bp.outerLayer.visible = true;
+            targets.push(bp.outerLayer);
+          }
+          if (showBaseRef.current) targets.push(bp.innerLayer);
+        } else if (mode === "overlay") {
+          savedOuterVis.push([bp.outerLayer, bp.outerLayer.visible]);
+          bp.outerLayer.visible = true;
           targets.push(bp.outerLayer);
         } else {
           targets.push(bp.innerLayer);
@@ -526,26 +565,33 @@ export function SkinEditor3D({
       }
       if (!targets.length) return null;
 
-      viewer.playerWrapper.updateMatrixWorld(true);
-      raycasterRef.current.setFromCamera(ndc, viewer.camera);
-      const hits = raycasterRef.current.intersectObjects(targets, false);
-      const slim = modelRef.current === "slim";
+      try {
+        viewer.playerWrapper.updateMatrixWorld(true);
+        raycasterRef.current.setFromCamera(ndc, viewer.camera);
+        const hits = raycasterRef.current.intersectObjects(targets, false);
+        const slim = modelRef.current === "slim";
 
-      for (const h of hits) {
-        if (!h.uv) continue;
-        const partKey = h.object.userData?.partKey as PartKey | undefined;
-        if (!partKey) continue;
-        const texHit = uvToTexelHit(partKey, h.uv.x, h.uv.y, slim);
-        if (forEyedropper && partKey.endsWith("O")) {
-          // Skip transparent overlay pixels so eyedropper picks the visible base beneath.
-          const idx = (texHit.ty * SIZE + texHit.tx) * 4;
-          if (pixelsRef.current[idx + 3] < 128) continue;
+        for (const h of hits) {
+          if (!h.uv) continue;
+          const partKey = h.object.userData?.partKey as PartKey | undefined;
+          if (!partKey) continue;
+          const texHit = uvToTexelHit(partKey, h.uv.x, h.uv.y, slim);
+          if (mode === "auto" && partKey.endsWith("O")) {
+            // Skip transparent overlay pixels so Auto & Eyedropper fall through to visible Base beneath.
+            const idx = (texHit.ty * SIZE + texHit.tx) * 4;
+            if (pixelsRef.current[idx + 3] < 128) continue;
+          }
+          return texHit;
         }
-        return texHit;
+        return null;
+      } finally {
+        // Restore flat outerLayer visibility immediately (voxel mesh stays visible!).
+        for (const [obj, vis] of savedOuterVis) {
+          obj.visible = vis;
+        }
       }
-      return null;
     },
-    [showBase, showOverlay],
+    [],
   );
 
   const applyToolAt = useCallback(
@@ -664,6 +710,12 @@ export function SkinEditor3D({
       viewer.controls.enabled = false;
       canvas.setPointerCapture(e.pointerId);
       hoverHitRef.current = hit;
+      // Lock the stroke's layer on pointerDown in Auto mode so drags don't flicker between Base & Overlay.
+      if (layerRef.current === "auto") {
+        strokeLayerRef.current = hit.partKey.endsWith("O") ? "overlay" : "base";
+      } else {
+        strokeLayerRef.current = layerRef.current;
+      }
 
       if (toolRef.current !== "eyedropper") {
         pushUndo();
@@ -716,6 +768,7 @@ export function SkinEditor3D({
     const stopPaint = () => {
       const viewer = viewerRef.current;
       paintingRef.current = false;
+      strokeLayerRef.current = null;
       lastPaintedKeyRef.current = "";
       if (viewer && !viewer.disposed) {
         viewer.controls.enabled = true;
@@ -849,13 +902,15 @@ export function SkinEditor3D({
           <span className="free-label">Paint layer:</span>
           <button
             type="button"
-            className={`chip${activeLayer === "base" ? " is-on" : ""}`}
+            className={`chip${activeLayer === "auto" ? " is-on" : ""}`}
             onClick={() => {
-              setActiveLayer("base");
+              setActiveLayer("auto");
               setShowBase(true);
+              setShowOverlay(true);
             }}
+            title="Paint directly on whatever you see: opaque 3D overlay pixels OR base skin beneath"
           >
-            Base (Body)
+            Auto (Visible)
           </button>
           <button
             type="button"
@@ -864,8 +919,20 @@ export function SkinEditor3D({
               setActiveLayer("overlay");
               setShowOverlay(true);
             }}
+            title="Paint new raised 3D voxels anywhere on the outer layer (hair, clips, gloves, armor)"
           >
-            Overlay (3D Hat/Cape)
+            Overlay (3D)
+          </button>
+          <button
+            type="button"
+            className={`chip${activeLayer === "base" ? " is-on" : ""}`}
+            onClick={() => {
+              setActiveLayer("base");
+              setShowBase(true);
+            }}
+            title="Paint strictly on the inner body layer"
+          >
+            Base (Body)
           </button>
         </div>
         <div className="editor3d-layer-group">
