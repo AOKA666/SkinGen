@@ -383,7 +383,7 @@ export function HomeLower({
           </div>
           <div className="btn-row">
             <Link className="btn" to="/faq">
-              See all FAQs
+              Browse the Minecraft skin FAQ
             </Link>
             <Link className="btn" to="/pricing">
               View pricing
