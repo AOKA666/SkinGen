@@ -48,6 +48,7 @@
     "scripts/test-job-raw.ts",
     "scripts/test-relay-diagnostics.ts",
     "scripts/test-result-feedback.ts",
+    "scripts/test-share.ts",
     "scripts/test-stale-jobs.ts",
     "scripts/test-waffo-payments.ts"
   ]

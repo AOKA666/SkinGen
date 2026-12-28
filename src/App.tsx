@@ -11,6 +11,7 @@ import PricingPage from "./pages/PricingPage";
 import ContactPage from "./pages/ContactPage";
 import LoginPage from "./pages/LoginPage";
 import EditorPage from "./pages/EditorPage";
+import SharePage from "./pages/SharePage";
 import privacy from "./content/privacy.html?raw";
 import terms from "./content/terms.html?raw";
 import cookies from "./content/cookies.html?raw";
@@ -29,20 +30,22 @@ export default function App() {
     document.documentElement.lang = "en";
     document.documentElement.setAttribute("translate", "no");
     const tool = tools.find(t => t.path === location.pathname);
-    if (tool || location.pathname === "/") window.scrollTo(0,0);
-    const meta = JSON.parse(document.getElementById("route-meta")?.textContent || "{}")[location.pathname];
-    document.title = meta?.title ?? tool?.title ?? "SkinGen — Minecraft AI Skin Generator from Image";
-    if (meta) {
-      document.querySelector('meta[name="description"]')?.setAttribute("content", meta.description);
-      document.querySelector('meta[name="robots"]')?.setAttribute("content", meta.index ? "index, follow" : "noindex, nofollow");
-      document.querySelector('link[rel="canonical"]')?.remove();
-      document.querySelector('meta[property="og:url"]')?.remove();
-      if (meta.canonical) {
-        document.head.append(Object.assign(document.createElement("link"), {rel:"canonical", href:meta.canonical}));
-        const og = document.createElement("meta");
-        og.setAttribute("property", "og:url");
-        og.content = meta.canonical;
-        document.head.append(og);
+    if (tool || location.pathname === "/" || location.pathname.startsWith("/s/")) window.scrollTo(0,0);
+    if (!location.pathname.startsWith("/s/")) {
+      const meta = JSON.parse(document.getElementById("route-meta")?.textContent || "{}")[location.pathname];
+      document.title = meta?.title ?? tool?.title ?? "SkinGen — Minecraft AI Skin Generator from Image";
+      if (meta) {
+        document.querySelector('meta[name="description"]')?.setAttribute("content", meta.description);
+        document.querySelector('meta[name="robots"]')?.setAttribute("content", meta.index ? "index, follow" : "noindex, nofollow");
+        document.querySelector('link[rel="canonical"]')?.remove();
+        document.querySelector('meta[property="og:url"]')?.remove();
+        if (meta.canonical) {
+          document.head.append(Object.assign(document.createElement("link"), {rel:"canonical", href:meta.canonical}));
+          const og = document.createElement("meta");
+          og.setAttribute("property", "og:url");
+          og.content = meta.canonical;
+          document.head.append(og);
+        }
       }
     }
     trackPageView(location.pathname);
@@ -72,6 +75,7 @@ export default function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/account" element={<AccountPage />} />
         <Route path="/editor" element={<EditorPage />} />
+        <Route path="/s/:shareId" element={<SharePage />} />
         <Route path="*" element={<StaticPage body={notFound} />} />
       </Routes>
     </>
