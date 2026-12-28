@@ -4368,11 +4368,47 @@ body:has(.error-banner) {
   border-radius: 10px;
 }
 .history-preview canvas { width: 76px; height: 152px; image-rendering: pixelated; }
-.history-card .btn { margin-top: 6px; }
+.history-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+.history-actions .btn {
+  flex: 1;
+  min-height: 40px;
+  padding: 0 5px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.history-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #50473c;
+  cursor: pointer;
+}
+.history-icon svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.history-icon:hover, .history-icon:focus-visible { background: #e9dfcf; }
+.history-icon:disabled { opacity: .45; cursor: wait; }
 
 .history-preview { cursor: pointer; border: 0; color: inherit; font-weight: 700; height: 200px; }
 .history-preview:hover { outline: 2px solid #408c65; }
-.history-card .history-delete { color: #a92d29; background: #fff5f4; border-color: #edd1cd; }
+.history-delete { color: #ac4237; margin-left: auto; }
+.history-delete:hover, .history-delete:focus-visible { background: #fbe0db; }
 .skin-viewer { width: min(92vw, 500px); margin: auto; padding: 16px; border: 0; border-radius: 18px; color: #17352c; background: #eff7f2; }
 .skin-viewer::backdrop { background: #061913ac; }
 .skin-viewer .stage-preview-figure { height: min(62dvh, 480px); cursor: grab; }

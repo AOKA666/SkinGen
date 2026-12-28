@@ -55,9 +55,23 @@ function SkinCard({ skin, remove }: { skin: Skin; remove: () => void }) {
       <strong>{label}</strong>
       <time dateTime={skin.created_at}>{new Date(skin.created_at).toLocaleString()}</time>
       <small>Expires {new Date(skin.expires_at).toLocaleString()}</small>
-      {!missing && <Link className="btn" to={`/editor#skin=${encodeURIComponent(skin.job_id)}&model=${skin.model}`}>Edit skin</Link>}
-      {!missing && <a className="btn btn-primary" href={url} download={"skin-" + skin.job_id + ".png"}>Download PNG</a>}
-      <button className="btn history-delete" disabled={busy} onClick={deleteSkin}>{busy ? "Deleting..." : "Delete skin"}</button>
+      <div className="history-actions">
+        {!missing && <a className="btn btn-primary" href={url} download={"skin-" + skin.job_id + ".png"}>Download PNG</a>}
+        {!missing && (
+          <Link className="history-icon" aria-label="Edit skin" title="Edit skin"
+            to={`/editor#skin=${encodeURIComponent(skin.job_id)}&model=${skin.model}`}>
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="m4 16 12-12a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4" />
+            </svg>
+          </Link>
+        )}
+        <button className="history-icon history-delete" disabled={busy} onClick={deleteSkin}
+          aria-label={busy ? "Deleting skin" : "Delete skin"} title="Delete skin">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M3 6h18M9 6V3h6v3M5 6l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13M10 10v7m4-7v7" />
+          </svg>
+        </button>
+      </div>
       {error && <p role="alert">{error}</p>}
     </article>
   );
