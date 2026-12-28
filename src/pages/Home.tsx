@@ -654,11 +654,19 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
           "Generate skin"
         )}
       </button>
-      {quotaExhausted && (
-        <Link className="quota-inline-topup" to={isGuestRemaining ? "/login?reason=quota" : remaining?.pricingHref ?? "/pricing"}>
-          {isGuestRemaining ? "Sign in with Google" : "Top up Emeralds"}
-        </Link>
-      )}
+      {quotaExhausted &&
+        (isGuestRemaining ? (
+          <a
+            className="quota-inline-topup"
+            href={`/api/auth/google?next=${encodeURIComponent(location.pathname || "/")}`}
+          >
+            Sign in with Google (+1 free Emerald)
+          </a>
+        ) : (
+          <Link className="quota-inline-topup" to={remaining?.pricingHref ?? "/pricing"}>
+            Top up Emeralds
+          </Link>
+        ))}
       <p className="upload-hint">{generateHelper}</p>
       {!compact && (
         <p className="value-strip">

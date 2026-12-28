@@ -29,10 +29,20 @@ export function AccountMenu({
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const signOutRef = useRef<HTMLButtonElement>(null);
+  const leaveTimerRef = useRef<number | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
   const menuId = useId();
   const visible = forceOpen || open || hover;
+
+  const cancelLeaveTimer = () => {
+    if (leaveTimerRef.current !== null) {
+      window.clearTimeout(leaveTimerRef.current);
+      leaveTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => cancelLeaveTimer(), []);
 
   useEffect(() => {
     if (!visible) return;
@@ -107,8 +117,17 @@ export function AccountMenu({
     <div
       className="nav-account"
       ref={wrapRef}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
+      onMouseEnter={() => {
+        cancelLeaveTimer();
+        setHover(true);
+      }}
+      onMouseLeave={() => {
+        cancelLeaveTimer();
+        leaveTimerRef.current = window.setTimeout(() => {
+          setHover(false);
+          leaveTimerRef.current = null;
+        }, 180);
+      }}
     >
       <button
         type="button"

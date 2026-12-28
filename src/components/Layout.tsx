@@ -5,6 +5,7 @@ import { getSession } from "../lib/api";
 import { AccountMenu, navUserLabel } from "./AccountMenu";
 import { useSpaAnchorNavigation } from "../lib/spa-navigate";
 import { track, GEM_GRANT_EVENT, GEMS_SHORT_EVENT } from "../lib/site-events";
+import { startPackCheckout, type PackSku } from "../lib/checkout";
 import AnalyticsTags from "./AnalyticsTags";
 import ErrorBanner from "./ErrorBanner";
 import { EmeraldIcon } from "./EmeraldIcon";
@@ -106,6 +107,23 @@ export function Skip() {
 export function GemToast() {
   const [grants, setGrants] = useState<{ id: number; amount: number }[]>([]);
   const [shortInfo, setShortInfo] = useState<{ balance: number; cost: number } | null>(null);
+  const [buyingSku, setBuyingSku] = useState<PackSku | null>(null);
+  const [buyError, setBuyError] = useState<string | null>(null);
+
+  const handleDirectBuy = async (sku: PackSku) => {
+    if (buyingSku) return;
+    setBuyingSku(sku);
+    setBuyError(null);
+    const result = await startPackCheckout(sku, {
+      source: "gems_short",
+      moment: "gems_short",
+      guest: false,
+    });
+    if (!result.ok) {
+      setBuyingSku(null);
+      setBuyError(result.message);
+    }
+  };
 
   useEffect(() => {
     const timers: number[] = [];
@@ -122,6 +140,8 @@ export function GemToast() {
     };
     const onShort = (event: Event) => {
       const detail = (event as CustomEvent).detail as { balance?: unknown; cost?: unknown } | undefined;
+      setBuyingSku(null);
+      setBuyError(null);
       track("paywall_shown", { reason: "gems_short", moment: "gems_short", guest: false });
       setShortInfo({
         balance: typeof detail?.balance === "number" ? detail.balance : 0,
@@ -160,20 +180,40 @@ export function GemToast() {
             </p>
             <p>
               Each custom skin costs {shortInfo.cost} Emerald gem{shortInfo.cost === 1 ? "" : "s"}, and your wallet
-              has {shortInfo.balance}. Pick a prepaid pack to keep creating — packs are one-time purchases with no
-              subscription.
+              has {shortInfo.balance}. Pick a prepaid pack to open checkout immediately — one-time purchase, never
+              expires, failed generations auto-refunded.
             </p>
+            {buyError ? (
+              <p className="callout callout-error" role="alert" style={{ margin: "0 0 12px" }}>
+                {buyError}
+              </p>
+            ) : null}
             <div className="btn-row gem-short-packs">
-              <Link className="btn btn-primary" to="/pricing">
-                20 Emeralds — $5.00
-              </Link>
-              <Link className="btn btn-primary" to="/pricing">
-                100 Emeralds — $15.00
-              </Link>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={buyingSku !== null}
+                onClick={() => void handleDirectBuy("emerald_20")}
+              >
+                {buyingSku === "emerald_20" ? "Starting checkout…" : "20 Emeralds — $5.00"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={buyingSku !== null}
+                onClick={() => void handleDirectBuy("emerald_100")}
+              >
+                {buyingSku === "emerald_100" ? "Starting checkout…" : "100 Emeralds — $15.00"}
+              </button>
             </div>
-            <button type="button" className="btn" onClick={() => setShortInfo(null)}>
-              Not now
-            </button>
+            <div className="btn-row" style={{ marginTop: "8px" }}>
+              <Link className="btn" to="/pricing" onClick={() => setShortInfo(null)}>
+                Pricing details
+              </Link>
+              <button type="button" className="btn" disabled={buyingSku !== null} onClick={() => setShortInfo(null)}>
+                Not now
+              </button>
+            </div>
           </div>
         </div>
       ) : null}
