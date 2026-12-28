@@ -3,45 +3,420 @@
     "path": "/minecraft-skin-maker",
     "h": "Free Minecraft Skin Maker",
     "label": "Maker",
-    "description": "Build a skin without AI credits. Start with a preset, change the outfit and download your 64\u00d764 PNG.",
-    "question": "How to make a skin from scratch",
-    "tip": "Choose a base, then match the hair, outfit and shoes. Check the back before you export. For small details like a sleeve stripe, switch to Edit on 3D.",
-    "title": "Free Minecraft Skin Maker | SkinGen"
+    "shortDescription": "Build a custom 64×64 skin from presets, outfits, and colors with zero AI credits.",
+    "description": "Build a custom Minecraft skin online without AI credits. Start with a preset, customize hair, outfits, and colors in 3D, and download a clean 64×64 PNG for Java or Bedrock.",
+    "question": "How to make a Minecraft skin from scratch",
+    "tip": "Choose a starter preset, match the hair, jacket, pants, and shoes, then rotate the 3D model to inspect the back before exporting. For custom details like a sleeve stripe or emblem, switch straight into Edit on 3D.",
+    "title": "Free Minecraft Skin Maker — Create Custom Skins Online | SkinGen",
+    "free": true,
+    "highlights": [
+      {
+        "title": "100% free, zero AI credits",
+        "body": "Build and rebuild as many Minecraft skins as you want in your browser without using monthly generations or Emeralds."
+      },
+      {
+        "title": "Modular presets & palettes",
+        "body": "Start from a curated preset, then adjust skin tone, hairstyle, tops, trousers, shoes, and accent colors in real time."
+      },
+      {
+        "title": "Classic (4px) & Slim (3px) ready",
+        "body": "Switch arm widths live and watch the 3D preview update immediately so your sleeves line up in-game."
+      },
+      {
+        "title": "Seamless 3D pixel handoff",
+        "body": "Need a stripe, scarf, or custom eye color? Move your finished build directly into the 3D Skin Editor before downloading."
+      }
+    ],
+    "steps": [
+      {
+        "name": "Pick a starter preset",
+        "text": "Open the Free Builder tab above and choose a base preset close to the style you want, or randomize for fresh ideas."
+      },
+      {
+        "name": "Customize outfit and colors",
+        "text": "Adjust hair, skin tone, top, bottoms, footwear, and accent shades while watching the live 3D model update."
+      },
+      {
+        "name": "Check Classic or Slim arms",
+        "text": "Select Classic (4-pixel arms) or Slim (3-pixel arms) and rotate the character to verify the back and sides."
+      },
+      {
+        "name": "Download or paint details",
+        "text": "Export a clean 64×64 PNG (or optional Bedrock .mcpack), or click Edit skin to refine individual pixels in 3D."
+      }
+    ],
+    "sections": [
+      {
+        "heading": "When to use the Free Skin Maker vs AI generation",
+        "paragraphs": [
+          "The Free Minecraft Skin Maker is ideal when you already know the outfit colors you want, need quick variations for friends or a server team, or want unlimited iterations without spending Emeralds. Because every piece is assembled procedurally onto the 64×64 UV layout, lines stay crisp and symmetrical.",
+          "When you want to translate a real-world photo, drawing, or specific fantasy concept into pixel art automatically, switch to the Image-to-Skin or Text-to-Skin mode on the same workbench. Both workflows output the exact same standard 64×64 texture format and open in the same 3D editor."
+        ]
+      },
+      {
+        "heading": "Getting clean results in Java and Bedrock",
+        "paragraphs": [
+          "Always save the downloaded PNG at its native 64×64 pixel resolution without resizing or screenshotting it. When uploading the file inside Minecraft Launcher (Java Edition) or the Dressing Room (Bedrock on Windows, iOS, and Android), choose the exact same Classic or Slim arm model you selected while building."
+        ]
+      }
+    ],
+    "faqs": [
+      {
+        "q": "Is the Minecraft Skin Maker completely free?",
+        "a": "Yes. Building skins with the Free Builder, previewing in 3D, editing pixels, and downloading 64×64 PNGs are completely free and never consume AI credits or Emeralds."
+      },
+      {
+        "q": "Do I need an account to make and download a skin?",
+        "a": "No. You can design, preview, edit, and download clean, watermark-free PNG skin files immediately without signing in."
+      },
+      {
+        "q": "Can I paint custom pixels after using the maker?",
+        "a": "Yes. Switch to the Edit skin step at any time to paint directly on the 3D character's base or outer overlay layer."
+      },
+      {
+        "q": "Will my skin work on both Minecraft Java and Bedrock?",
+        "a": "Yes. The exported 64×64 PNG works in Minecraft Java Edition and on Bedrock platforms that support custom skin imports (Windows, iOS, and Android). Consoles (Xbox, PlayStation, and Switch) do not allow custom PNG imports."
+      },
+      {
+        "q": "Should I pick Classic or Slim arms?",
+        "a": "Classic uses 4-pixel-wide arms (Steve) and Slim uses 3-pixel-wide arms (Alex). Pick whichever silhouette you prefer, then select the matching model when applying the skin inside Minecraft."
+      }
+    ]
   },
   {
     "path": "/minecraft-skin-editor",
     "h": "Minecraft Skin Editor",
     "label": "3D editor",
-    "description": "Paint directly on a Minecraft skin in 3D. Import a 64\u00d764 PNG or start with a template, then export your edits.",
-    "question": "Which arm width should I use?",
-    "tip": "Classic arms are four pixels wide. Slim arms are three. If a stripe appears along the sleeve, check the model before painting. Save a copy before leaving.",
-    "title": "Minecraft Skin Editor | SkinGen"
+    "shortDescription": "Paint directly on a 3D Minecraft model, toggle outer layers, and export clean PNGs.",
+    "description": "Free online 3D Minecraft skin editor. Import any 64×64 PNG or start from a template, paint directly on the rotatable 3D model across base and overlay layers, and export clean PNG or .mcpack files.",
+    "question": "How to edit a Minecraft skin without 2D UV guesswork",
+    "tip": "Rotate the 3D character as you paint so front, side, and back pixels meet cleanly at the seams. Toggle the outer overlay layer to add depth for hair bangs, jackets, hoods, or glasses, and confirm Classic (4px) vs Slim (3px) before exporting.",
+    "title": "Minecraft Skin Editor — Free Online 3D Skin Editor | SkinGen",
+    "free": true,
+    "highlights": [
+      {
+        "title": "Direct 3D painting",
+        "body": "Paint, erase, pick colors, and undo directly on the rotatable 3D Minecraft character instead of guessing flattened 2D texture boxes."
+      },
+      {
+        "title": "Base & outer 3D overlay layers",
+        "body": "Switch cleanly between the inner body layer and the raised outer layer for hair volume, sleeves, cuffs, collars, and accessories."
+      },
+      {
+        "title": "Import any existing 64×64 skin",
+        "body": "Upload a skin PNG you already own, remix any SkinGen gallery design, or start from a blank or starter template for free."
+      },
+      {
+        "title": "Clean PNG & .mcpack export",
+        "body": "Download standard 64×64 PNG files with proper transparency, or export a ready-to-import Bedrock .mcpack package."
+      }
+    ],
+    "steps": [
+      {
+        "name": "Load a skin or template",
+        "text": "Click Import PNG to open an existing 64×64 Minecraft skin, pick a starter preset, or open any character from the Skins Gallery."
+      },
+      {
+        "name": "Match your arm model",
+        "text": "Select Classic (4px) or Slim (3px) at the top bar so sleeve widths match the texture layout you plan to use in-game."
+      },
+      {
+        "name": "Paint across base and overlay layers",
+        "text": "Use the brush, eyedropper, and eraser directly on the 3D model, toggling body parts or layers to reach inner arms and legs."
+      },
+      {
+        "name": "Export your finished skin",
+        "text": "Download the clean 64×64 PNG for Java Edition or Bedrock, or export an optional .mcpack skin pack."
+      }
+    ],
+    "sections": [
+      {
+        "heading": "How Minecraft base and overlay layers work",
+        "paragraphs": [
+          "Modern 64×64 Minecraft skins contain two stacked texture layers for every body part: the inner base layer and a slightly larger outer overlay layer. Putting base skin tone and shirt fabric on the inner layer while painting hair strands, jacket lapels, rolled cuffs, and belt buckles on the outer layer gives your character genuine 3D depth in game.",
+          "If a stray pixel appears to float around the head or wrists after editing, check the outer overlay layer with the eraser tool — unused overlay pixels must stay fully transparent."
+        ]
+      },
+      {
+        "heading": "Preventing arm seam and model mismatches",
+        "paragraphs": [
+          "The most common editing issue is painting a Slim (3px) texture while previewing Classic (4px), or vice versa. If you notice a vertical dark stripe along the outer arm edge, toggle the arm model switch before repainting so you preserve the original sleeve pixels."
+        ]
+      }
+    ],
+    "faqs": [
+      {
+        "q": "Can I upload and edit my existing Minecraft skin PNG?",
+        "a": "Yes. Click Import PNG in the editor to load any standard 64×64 Minecraft skin PNG from your computer or phone. Importing and editing are completely free."
+      },
+      {
+        "q": "Does the 3D Skin Editor require an account or AI credits?",
+        "a": "No. The 3D Skin Editor is free to use without signing in and never uses monthly generations or Emeralds."
+      },
+      {
+        "q": "Why does a Minecraft skin have two layers?",
+        "a": "The base layer forms the solid character body, while the outer overlay layer renders slightly raised above it for 3D details like hair, hats, hoods, jackets, and sleeves."
+      },
+      {
+        "q": "Can I edit the inner sides of arms and legs?",
+        "a": "Yes. Rotate the 3D view or toggle body-part visibility to paint inside arm faces, inner legs, and under the chin cleanly."
+      },
+      {
+        "q": "What file formats can I export from the editor?",
+        "a": "You can export a standard 64×64 transparent PNG (compatible with Java Edition and supported Bedrock platforms) or an optional .mcpack skin pack."
+      }
+    ]
   },
   {
     "path": "/text-to-minecraft-skin",
     "h": "AI Minecraft Skin Generator from Text",
     "label": "From text",
-    "description": "Describe a character, choose a style and turn your words into a Minecraft skin. Preview the result before downloading.",
-    "question": "How to write a skin prompt",
-    "tip": "Start with a main color and one recognizable feature. Try a navy jacket with a yellow lightning bolt. Large shapes read better than lettering on a small texture.",
-    "title": "AI Minecraft Skin Generator from Text | SkinGen"
+    "shortDescription": "Describe any character in plain English and turn your prompt into a 64×64 skin.",
+    "description": "Turn a text description into a playable 64×64 Minecraft skin with AI. Pick a character idea or prompt, preview in 3D, refine details in the built-in pixel editor, and download for Java or Bedrock.",
+    "question": "How to write a prompt that makes a clean Minecraft skin",
+    "tip": "Lead with one clear silhouette and two to three strong colors — for example, a dark steel knight with a crimson cape and glowing visor. Broad shapes like jackets, scarves, hoods, and boots translate far better onto a 64×64 texture than tiny text or logos.",
+    "title": "AI Minecraft Skin Generator from Text — Prompt to 64×64 Skin | SkinGen",
+    "free": false,
+    "highlights": [
+      {
+        "title": "Plain English to 64×64 PNG",
+        "body": "Describe a character's hair, outfit, colors, and theme — SkinGen generates a wearable Minecraft skin texture instead of a flat illustration."
+      },
+      {
+        "title": "One-click starter prompts",
+        "body": "Try curated fantasy, cyberpunk, casual, and cozy prompts directly in the generator, then tweak colors or accessories to make them yours."
+      },
+      {
+        "title": "Built-in 3D preview & editor",
+        "body": "Inspect every side of your generated character right away and touch up eyes, cuffs, or colors for free in the 3D editor."
+      },
+      {
+        "title": "No monthly subscriptions",
+        "body": "Guests get 1 free successful generation each month without signing in, and optional one-time Emerald packs never expire."
+      }
+    ],
+    "steps": [
+      {
+        "name": "Describe your character",
+        "text": "Type a concise description covering hair, outfit, main colors, and one standout detail — or click a starter prompt to prefill the box."
+      },
+      {
+        "name": "Choose Classic or Slim arms",
+        "text": "Select Classic (4px) or Slim (3px) arm width before generating so sleeve proportions match your target Minecraft model."
+      },
+      {
+        "name": "Generate and inspect in 3D",
+        "text": "Rotate the generated 3D skin to check the face, back, sleeves, and boots from all angles."
+      },
+      {
+        "name": "Touch up and download",
+        "text": "Use the free 3D editor for small pixel adjustments, then download your watermark-free 64×64 PNG or .mcpack file."
+      }
+    ],
+    "sections": [
+      {
+        "heading": "Prompt structure that works best at 64×64 pixels",
+        "paragraphs": [
+          "A Minecraft character's face is only 8×8 pixels wide, and the front torso is 8×12 pixels. Prompts packed with tiny text, intricate jewelry, or subtle color gradients tend to blur together at pixel scale.",
+          "For crisp results, specify four clear elements: hair color and style, top garment (hoodie, plate armor, sailor jacket, knit sweater), lower outfit and footwear, and one high-contrast accent such as a red scarf, golden crown, or cyan visor."
+        ]
+      },
+      {
+        "heading": "Refining AI drafts into your final skin",
+        "paragraphs": [
+          "Treat the first AI generation as an 85% draft. Once generated, you can adjust colors or paint specific pixels in the 3D editor without spending another credit — and if a generation ever fails on the server, your Emerald or monthly allowance is automatically preserved."
+        ]
+      }
+    ],
+    "faqs": [
+      {
+        "q": "Can I try the Text-to-Minecraft Skin generator for free?",
+        "a": "Yes. Guests get 1 free successful generation per calendar month without creating an account, and your first Google sign-in adds 1 extra free Emerald once."
+      },
+      {
+        "q": "What makes a good Minecraft skin text prompt?",
+        "a": "Focus on clear clothing pieces and strong color contrast (for example, 'green frog hoodie, black jeans, white sneakers') rather than tiny lettering or fine facial wrinkles."
+      },
+      {
+        "q": "What happens if an AI generation fails?",
+        "a": "Failed or canceled generations never count against your guest allowance, and any Emerald used by a signed-in account is automatically returned."
+      },
+      {
+        "q": "Can I edit the generated skin before downloading?",
+        "a": "Yes. Every generated skin opens in the 3D preview and built-in pixel editor so you can refine the face, hair, or outfit for free before exporting."
+      },
+      {
+        "q": "Is the output a real Minecraft skin or just a picture?",
+        "a": "SkinGen outputs a real, unfolded 64×64 PNG Minecraft skin texture (plus optional .mcpack) ready to import into Java Edition and supported Bedrock platforms."
+      }
+    ]
   },
   {
     "path": "/minecraft-skin-viewer",
     "h": "Minecraft Skin Viewer",
     "label": "3D viewer",
-    "description": "Preview a 64\u00d764 Minecraft skin PNG in your browser. Rotate the model, test a walking pose and compare Classic and Slim arms.",
-    "question": "Check the seams in motion",
-    "tip": "Turn the model around to inspect the back of the head. Start walking to see the inside of the arms and legs. Your selected file stays in this browser.",
-    "title": "Minecraft Skin Viewer | SkinGen"
+    "shortDescription": "Inspect any 64×64 skin PNG in 3D with walking animation and Classic/Slim comparison.",
+    "description": "Free browser-based 3D Minecraft skin viewer. Open any 64×64 PNG locally to rotate the character, test walking animation, inspect inner seams, and compare Classic (4px) vs Slim (3px) arms.",
+    "question": "What to inspect in a 3D skin viewer before importing",
+    "tip": "Drag around to check the back of the head and coat hem, then turn on Walk so inner arm and leg faces become visible. Toggle Classic and Slim to make sure no black bars or shifted sleeve pixels appear.",
+    "title": "Minecraft Skin Viewer — Free 3D PNG Skin Preview Online | SkinGen",
+    "free": true,
+    "highlights": [
+      {
+        "title": "100% local in your browser",
+        "body": "Selected skin PNG files stay on your device and are never uploaded to a server just to preview them."
+      },
+      {
+        "title": "Walk & spin animation",
+        "body": "Watch the arms and legs swing in motion to spot unpainted inner faces, stray overlay dots, and cuff seams before playing."
+      },
+      {
+        "title": "Classic vs Slim comparison",
+        "body": "Flip between 4-pixel Classic arms and 3-pixel Slim arms in one click to verify which model a downloaded PNG was drawn for."
+      },
+      {
+        "title": "Quick presets & camera angles",
+        "body": "Jump straight to Front, Back, or Arms framing, or drag freely to inspect every angle on desktop and mobile."
+      }
+    ],
+    "steps": [
+      {
+        "name": "Choose a 64×64 PNG skin",
+        "text": "Click the file picker to load any 64×64 PNG skin from your computer or phone, or inspect one of the curated gallery skins."
+      },
+      {
+        "name": "Check front, back, and arms",
+        "text": "Use the Front, Back, and Arms buttons — or drag the canvas — to inspect hair wrap, jacket alignment, and boots."
+      },
+      {
+        "name": "Test Walk and Spin motion",
+        "text": "Turn on Walk to reveal inner arm and leg surfaces that stay hidden in a static front pose."
+      },
+      {
+        "name": "Confirm Classic or Slim",
+        "text": "Toggle Classic (4px) and Slim (3px) to confirm which arm width fits cleanly, then open the skin in the 3D Editor if anything needs fixing."
+      }
+    ],
+    "sections": [
+      {
+        "heading": "Why checking inner seams matters before uploading",
+        "paragraphs": [
+          "A flat 64×64 skin PNG makes it hard to tell whether the left and right edges of a hoodie meet cleanly around the ribs, or whether the inner faces of the arms were accidentally left blank. Running a quick Walk animation in the 3D viewer exposes those hidden surfaces in seconds.",
+          "Inspecting the skin first also saves time when downloading third-party skins: you can immediately tell whether the artist designed it for Classic (Steve) or Slim (Alex) arms before importing it into Minecraft."
+        ]
+      },
+      {
+        "heading": "Spotting Classic vs Slim mismatches immediately",
+        "paragraphs": [
+          "If a 3-pixel Slim skin is loaded onto a 4-pixel Classic model, a narrow black or transparent stripe appears down the back edge of each arm. Conversely, loading a Classic skin onto a Slim model trims one column of pixels off the sleeve. Testing both switches here tells you the exact setting to choose in Minecraft Launcher or Bedrock Dressing Room."
+        ]
+      }
+    ],
+    "faqs": [
+      {
+        "q": "Are my PNG files uploaded to a server when I preview them?",
+        "a": "No. The 3D Skin Viewer reads your selected PNG locally inside your browser using the FileReader API; your file never leaves your device."
+      },
+      {
+        "q": "What image dimensions does the Minecraft Skin Viewer support?",
+        "a": "It supports standard modern 64×64 PNG Minecraft skin files under 2 MB with base and outer 3D overlay layers."
+      },
+      {
+        "q": "Why do black stripes show up on my character's arms?",
+        "a": "A black or missing strip along the arm usually means a Slim (3px) skin is being viewed on a Classic (4px) model. Click the Slim (3px) toggle to confirm."
+      },
+      {
+        "q": "Can I edit a skin after checking it in the viewer?",
+        "a": "Yes. Open the 3D Minecraft Skin Editor and import the same PNG — or click Edit from any gallery card — to repaint any misplaced pixels for free."
+      },
+      {
+        "q": "Does the 3D Skin Viewer work on phones and tablets?",
+        "a": "Yes. You can load a 64×64 PNG from your mobile Photos or Files app and rotate the 3D character by touch."
+      }
+    ]
   },
   {
     "path": "/minecraft-skins",
     "h": "Minecraft Skins Gallery",
     "label": "Skins",
-    "description": "Explore 11 Minecraft skins in 3D. Download a free PNG or open a design in the editor to make your own version.",
-    "question": "Make a design your own",
-    "tip": "Drag a character to see the back. Choose Edit to change a detail, or download the original PNG and import it into Minecraft.",
-    "title": "Minecraft Skins Gallery | SkinGen"
+    "shortDescription": "Browse 11 curated 3D skins, download clean 64×64 PNGs, or remix any look in the editor.",
+    "description": "Explore 11 curated Minecraft skins in interactive 3D. Filter by Fantasy, Anime, Sci-Fi, Casual, Adventure, or Cozy styles, download clean 64×64 PNGs for free, or open any design in the 3D editor to customize it.",
+    "question": "How to download and remix a gallery skin into your own character",
+    "tip": "Drag any 3D card to inspect the back and sleeves before downloading. Click Edit on any skin to load it straight into the 3D Skin Editor where you can recolor outfits, swap hair shades, or add custom details for free.",
+    "title": "Minecraft Skins Gallery — Free 3D Skins to Download & Edit | SkinGen",
+    "free": true,
+    "highlights": [
+      {
+        "title": "Interactive 3D cards",
+        "body": "Every skin in the gallery renders on a live 3D character you can rotate before downloading — no static thumbnails hiding unfinished backs."
+      },
+      {
+        "title": "Clean 64×64 PNG downloads",
+        "body": "Every download is a native, watermark-free 64×64 PNG with full outer 3D overlay layers, ready for Java Edition and supported Bedrock devices."
+      },
+      {
+        "title": "One-click Remix in 3D Editor",
+        "body": "Like the outfit silhouette but want a different hair color or jacket palette? Click Edit to customize any skin pixel-by-pixel for free."
+      },
+      {
+        "title": "Filter by theme",
+        "body": "Browse Fantasy, Anime, Sci-Fi, Casual, Cozy, Adventure, Everyday, and Formal designs in one lightweight catalog."
+      }
+    ],
+    "steps": [
+      {
+        "name": "Browse or filter by style",
+        "text": "Use the style chips above to narrow the gallery to Fantasy, Anime, Sci-Fi, Casual, Cozy, Adventure, Everyday, or Formal skins."
+      },
+      {
+        "name": "Inspect in 3D",
+        "text": "Drag directly on a character card or click View to open the full 3D Skin Viewer with walking animation and Classic/Slim toggle."
+      },
+      {
+        "name": "Download or remix for free",
+        "text": "Click Download PNG to save the original 64×64 file immediately, or click Edit to open the skin inside the 3D Skin Editor."
+      },
+      {
+        "name": "Import into Minecraft",
+        "text": "Apply the downloaded PNG in Minecraft Java Launcher or Bedrock Dressing Room using the matching Classic or Slim arm setting."
+      }
+    ],
+    "sections": [
+      {
+        "heading": "Turn any gallery skin into a unique custom look",
+        "paragraphs": [
+          "Starting from a well-shaded gallery skin is one of the fastest ways to create a personal Minecraft character. Open any design in the 3D Skin Editor to shift jacket colors, repaint the hair, tweak eye tones, or remove an accessory on the outer overlay layer — all without needing AI credits or an account.",
+          "If you want a skin based on your own photo, drawing, or original text concept instead, jump to the Image-to-Skin or Text-to-Skin generator anytime."
+        ]
+      },
+      {
+        "heading": "Where downloaded gallery skins work",
+        "paragraphs": [
+          "All gallery PNGs follow the official 64×64 Minecraft skin layout and work on Minecraft Java Edition (Windows, macOS, Linux) as well as Minecraft Bedrock Edition on Windows PC, iOS, and Android. Console editions (Xbox, PlayStation, and Nintendo Switch) do not support custom PNG imports."
+        ]
+      }
+    ],
+    "faqs": [
+      {
+        "q": "Are all skins in the SkinGen gallery free to download?",
+        "a": "Yes. Every skin in the gallery is free to preview in 3D, download as a clean 64×64 PNG, and customize in the 3D editor with no account required."
+      },
+      {
+        "q": "Can I edit a gallery skin without using AI credits?",
+        "a": "Yes. Click Edit on any skin card to open it directly in the 3D Skin Editor and customize colors, hair, or outfit pixels completely free."
+      },
+      {
+        "q": "Do these skins include outer 3D overlay layers?",
+        "a": "Yes. Every 64×64 PNG includes both the base body layer and raised outer 3D overlay details such as hair, jackets, collars, and cuffs."
+      },
+      {
+        "q": "How do I put a downloaded skin into Minecraft?",
+        "a": "In Java Edition, open Minecraft Launcher → Skins → New Skin and upload the PNG. In Bedrock (Windows/Mobile), open Dressing Room → Owned Skins → Choose New Skin."
+      },
+      {
+        "q": "Can I use custom PNG skins on Xbox, PlayStation, or Nintendo Switch?",
+        "a": "No. Mojang's console editions do not currently support importing custom PNG skins; custom PNGs work on Java Edition and Bedrock on PC and mobile."
+      }
+    ]
   }
 ]

@@ -1,17 +1,12 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import tools from "../../shared/tools.json";
+import gallerySkins from "../../shared/skins.json";
 import { InnerChrome } from "../components/Layout";
 import { GallerySkin } from "../components/GallerySkin";
 import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
-import { INSPIRATION_SKINS } from "./HomeLower";
 
-const skins = [
-  ...INSPIRATION_SKINS,
-  { id: "forest-scout", title: "Forest scout", tag: "Adventure", tint: "sage", skin: "/assets/skins/remix/remix-forest-scout-64.png" },
-  { id: "royal-blue", title: "Royal blue", tag: "Fantasy", tint: "sky", skin: "/assets/skins/remix/remix-royal-blue-64.png" },
-  { id: "sunset-heart", title: "Sunset heart", tag: "Anime", tint: "peach", skin: "/assets/skins/remix/remix-sunset-heart-64.png" },
-];
+const skins = gallerySkins;
 
 export function selectedSkin() {
   const id = new URLSearchParams(location.search).get("sample");
@@ -20,12 +15,68 @@ export function selectedSkin() {
 
 export function Tips({tool}: {tool: typeof tools[number]}) {
   return <section className="wrap tool-tips">
-    <h2>{tool.question}</h2><p>{tool.tip}</p>
-    <nav className="tool-links" aria-label="Related skin tools">
-      <Link to="/">From image</Link>
-      {tools.filter(t => t.path !== tool.path).map(t => <Link key={t.path} to={t.path}>{t.label}</Link>)}
-      <Link to="/how-to-apply">How to apply</Link>
-    </nav>
+    <div className="seo-block">
+      <p className="kicker">Key features</p>
+      <h2>Why use the {tool.h}</h2>
+      <div className="seo-card-grid">
+        {tool.highlights.map(item => (
+          <article key={item.title} className="seo-card">
+            <h3>{item.title}</h3>
+            <p>{item.body}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+
+    <div className="seo-block">
+      <p className="kicker">Step by step</p>
+      <h2>{tool.question}</h2>
+      <p className="seo-lead">{tool.tip}</p>
+      <ol className="seo-steps">
+        {tool.steps.map((step, i) => (
+          <li key={step.name}>
+            <span className="import-step-num" aria-hidden="true">{i + 1}</span>
+            <div>
+              <h3>{step.name}</h3>
+              <p>{step.text}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+
+    {tool.sections.map(sec => (
+      <div key={sec.heading} className="seo-block seo-prose">
+        <h2>{sec.heading}</h2>
+        {sec.paragraphs.map((para, idx) => <p key={idx}>{para}</p>)}
+      </div>
+    ))}
+
+    <div className="seo-block">
+      <p className="kicker">Answers</p>
+      <h2>{tool.h} FAQ</h2>
+      <div className="faq">
+        {tool.faqs.map((item, idx) => (
+          <details key={item.q} open={idx === 0}>
+            <summary>{item.q}</summary>
+            <p>{item.a}</p>
+          </details>
+        ))}
+      </div>
+    </div>
+
+    <div className="seo-block">
+      <p className="kicker">Explore more</p>
+      <h2>More Minecraft skin tools &amp; guides</h2>
+      <nav className="tool-links" aria-label="Related skin tools">
+        <Link to="/">Image to Skin AI</Link>
+        {tools.filter(t => t.path !== tool.path).map(t => <Link key={t.path} to={t.path}>{t.h}</Link>)}
+        <Link to="/image-to-minecraft-skin">Image conversion guide</Link>
+        <Link to="/how-to-apply">How to apply a skin</Link>
+        <Link to="/faq">Full FAQ</Link>
+        <Link to="/pricing">Pricing</Link>
+      </nav>
+    </div>
   </section>;
 }
 
