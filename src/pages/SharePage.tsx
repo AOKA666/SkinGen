@@ -93,7 +93,7 @@ export default function SharePage() {
       <main id="main" className="wrap share-page">
         <div className="share-layout">
           <section className="share-stage-card" aria-label="3D skin preview">
-            <div className="stage-frame share-stage-frame">
+            <div className="stage-frame stage-space share-stage-frame">
               <SkinPreview3D
                 variant="stage"
                 model={share.model}

@@ -4575,6 +4575,16 @@ body:has(.error-banner) {
   overflow: hidden;
   position: relative;
 }
+.share-stage-frame.stage-space .stage-preview-figure {
+  cursor: grab;
+}
+.share-stage-frame.stage-space .stage-preview-figure:active {
+  cursor: grabbing;
+}
+.share-stage-frame .stage-preview-figure canvas {
+  margin: 0 auto;
+  display: block;
+}
 .share-viewer-controls {
   display: flex;
   gap: 8px;
