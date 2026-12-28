@@ -76,6 +76,7 @@ export default function Home() {
     startedAt,
     selectedFile,
     remaining,
+    progressStage,
     globalError,
     softNotice,
   } = useWorkbench();
@@ -1066,6 +1067,7 @@ export default function Home() {
                       source={job?.source ?? (genMode === "free" ? "text" : genMode)}
                       style={style}
                       isGuest={remaining?.kind === "guest"}
+                      progressStage={progressStage ?? job?.progress_stage ?? null}
                     />
                   ) : (
                     <div className="stage-example-wrap" aria-label="Image to skin style preview">

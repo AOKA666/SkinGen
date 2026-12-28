@@ -1,4 +1,5 @@
 import { paintDesign } from "./design";
+import { col as hueCol, makeRamp } from "./lighting";
 import { FACES, hash, mix, mul, rgb, rect, type Parts } from "./uv";
 import type { SkinSpec } from "./types";
 
@@ -129,25 +130,41 @@ const HAIR: Record<string, { f: number[]; b: number[]; s: number[] }> = {
 function eyes(p: Painter, S: SkinSpec) {
   const ec = S.eyes.color;
   const st = S.eyes.style;
-  const W = S.photo ? mix("#f4f6fb", S.skin, 0.24) : "#f4f6fb";
+  const W = S.photo ? mix("#f4f6fb", S.skin, 0.24) : "#f6f8ff";
   const K = "#1c1b26";
+  const hr = makeRamp(S.hair.color);
   const darkHair = pixelLum(S.hair.color) < 55;
   const brow =
     S.hair.style === "none"
-      ? mix(S.skin, "#2a1c14", 0.55)
+      ? mix(S.skin, "#3a2420", 0.50)
       : darkHair
-        ? mix(S.hair.color, S.skin, 0.18)
-        : mul(S.hair.color, 0.75);
+        ? mix(hr.mid, S.skin, 0.22)
+        : mix(hr.dark, S.skin, 0.16);
   // A gap between a dark brow and the fringe reads as a hole in the hair.
   if (!(S.photo?.fringe && S.hair.style === "short" && S.hat.style === "none" && S.top.style !== "bodysuit")) {
     [1, 2, 5, 6].forEach((x) => p.px("head", "front", x, 3, brow, 0));
   }
   if (st === "normal") {
-    ([[1, W], [2, ec], [5, ec], [6, W]] as const).forEach(([x, c]) => p.px("head", "front", x, 4, c, 0));
+    const er = makeRamp(ec);
+    ([[1, W], [2, er.mid], [5, er.mid], [6, W]] as const).forEach(([x, c]) => p.px("head", "front", x, 4, c, 0));
   } else if (st === "anime") {
-    [1, 2, 5, 6].forEach((x) => p.px("head", "front", x, 4, K, 0));
-    const lt = mix(ec, "#ffffff", 0.55);
-    ([[1, ec], [2, lt], [5, lt], [6, ec]] as const).forEach(([x, c]) => p.px("head", "front", x, 5, c, 0));
+    // High-craft 2x2 Minecraft anime eyes: crisp outer catchlight/sclera, deep hue-shifted upper iris,
+    // soft lower sclera rim, and luminous jewel lower iris.
+    const er = makeRamp(ec);
+    const deepIris = mix(er.deep, "#1c1930", 0.45);
+    const jewelIris = mix(er.light, "#ffffff", 0.28);
+    const softSclera = mix(er.hi, "#eef2ff", 0.62);
+    const catchlight = "#f8faff";
+    // Top row: outer catchlight, inner deep upper iris/pupil
+    p.px("head", "front", 1, 4, catchlight, 0);
+    p.px("head", "front", 2, 4, deepIris, 0);
+    p.px("head", "front", 5, 4, deepIris, 0);
+    p.px("head", "front", 6, 4, catchlight, 0);
+    // Bottom row: outer soft tinted sclera, inner bright jewel iris
+    p.px("head", "front", 1, 5, softSclera, 0);
+    p.px("head", "front", 2, 5, jewelIris, 0);
+    p.px("head", "front", 5, 5, jewelIris, 0);
+    p.px("head", "front", 6, 5, softSclera, 0);
   } else if (st === "wide") {
     // Expressive cartoon wide eyes: crisp bright white sclera + small dark pupil.
     const sclera = "#f7f9fc";
@@ -170,33 +187,79 @@ function eyes(p: Painter, S: SkinSpec) {
 }
 
 function mouth(p: Painter, S: SkinSpec) {
-  const m = ({ smile: mix(S.skin, "#b0403a", 0.8), flat: mix(S.skin, "#6a3a30", 0.7), open: "#5a1d22" } as Record<
-    string,
-    string
-  >)[S.mouth];
+  const skRgb = rgb(S.skin);
+  const coolSkin = skRgb[2] >= skRgb[0] - 6;
+  const m = ({
+    smile: mix(S.skin, "#be555c", S.eyes.style === "anime" ? 0.48 : 0.72),
+    flat: mix(S.skin, "#7a4442", S.eyes.style === "anime" ? 0.42 : 0.65),
+    open: "#62222c",
+  } as Record<string, string>)[S.mouth];
   if (m) {
     [3, 4].forEach((x) => p.px("head", "front", x, 6, S.photo && S.mouth !== "open" ? mix(S.skin, m, 0.42) : m, 0));
-    if (S.mouth === "open") [3, 4].forEach((x) => p.px("head", "front", x, 7, mix("#5a1d22", S.skin, 0.25), 0));
+    if (S.mouth === "open") [3, 4].forEach((x) => p.px("head", "front", x, 7, mix("#62222c", S.skin, 0.25), 0));
   }
-  if (S.blush) [1, 6].forEach((x) => p.px("head", "front", x, 6, mix(S.skin, "#ff7a8a", 0.5), 0));
+  const blushTint = coolSkin ? "#d89ad6" : "#ff889e";
+  if (S.blush) {
+    [1, 6].forEach((x) => p.px("head", "front", x, 6, mix(S.skin, blushTint, 0.44), 0));
+    if (S.eyes.style === "anime") {
+      [2, 5].forEach((x) => p.px("head", "front", x, 6, mix(S.skin, blushTint, 0.16), 0));
+    }
+  } else if (S.eyes.style === "anime") {
+    // Delicate rosy cheek warmth so stylized anime faces stay luminous and alive.
+    [1, 6].forEach((x) => p.px("head", "front", x, 6, mix(S.skin, blushTint, 0.20), 0));
+  }
+}
+
+/**
+ * Structured hair strand tone selector using a hue-shifted ramp.
+ * Creates alternating glossy/base/shadow vertical strands + a curved specular highlight band.
+ */
+function hairStrandColor(
+  hr: ReturnType<typeof makeRamp>,
+  face: string,
+  x: number,
+  y: number,
+  depth: number,
+  isOverlay: boolean,
+): string {
+  // Repeating organic strand rhythm (0 = shadow valley, 1 = base strand, 2 = bright glossy strand)
+  const rhythm = face === "front" ? [0, 1, 2, 2, 1, 2, 1, 0] : [0, 1, 2, 1, 0, 2, 1, 0];
+  const strand = rhythm[x & 7] ?? 1;
+  const isTip = y === depth - 1;
+  const isEdge = x === 0 || x === 7;
+  // Curved specular sheen halo around y=1..2 (slightly arched across the head)
+  const haloY = face === "front" ? (x === 3 || x === 4 ? 1 : 2) : x >= 2 && x <= 5 ? 2 : 1;
+  const inHalo = isOverlay && y === haloY && !isEdge;
+  const inSubHalo = isOverlay && y === haloY - 1 && strand === 2 && !isEdge;
+
+  if (!isOverlay) {
+    // Base layer under headO carries deeper framing depth & shadow crevices.
+    if (isTip) return hr.deep;
+    return strand === 0 ? hr.deep : strand === 2 ? hr.mid : hr.dark;
+  }
+  if (inHalo) return strand === 2 ? hr.spec : strand === 1 ? hr.hi : hr.light;
+  if (inSubHalo) return hr.hi;
+  if (isTip && depth >= 4) return isEdge ? hr.dark : hr.mid;
+  if (isEdge && y >= 3) return y >= 5 ? hr.dark : hr.mid;
+  if (y === 0) return strand === 2 ? hr.hi : strand === 1 ? hr.light : hr.base;
+  if (y >= 6) return strand === 0 ? hr.dark : hr.mid;
+  return strand === 2 ? hr.light : strand === 0 ? hr.mid : hr.base;
 }
 
 function hair(p: Painter, S: SkinSpec) {
   const H = HAIR[S.hair.style];
   if (!H) return;
   const c = S.hair.color;
-  const isDark = pixelLum(c) < 55;
-  const dark = isDark ? mix(c, "#0a0d16", 0.35) : mul(c, 0.8);
-  const mid = isDark ? mix(c, "#28344e", 0.32) : c;
-  const light = isDark ? mix(c, "#4d618a", 0.42) : mix(c, "#ffffff", 0.2);
+  const hr = makeRamp(c);
+  const { deep, dark, mid, light, hi, spec } = hr;
   const tousled = S.photo?.fringe && S.hair.style === "short" && S.hat.style === "none";
   const heroCurl = S.hair.style === "short" && S.top.style === "bodysuit" && S.hat.style === "none";
 
-  // Top of head: rich base + subtle parted highlight band.
-  p.fill("head", "top", dark, 1.2);
-  p.rect("head", "top", 1, 1, 6, 6, c, 1.0);
-  p.rect("head", "top", 2, 2, 4, 1, mid, 0.6);
-  p.rect("head", "top", 2, 3, 4, 1, light, 0.5);
+  // Top of head: layered crown gradient + glossy part highlight.
+  p.fill("head", "top", dark, 0.7);
+  p.rect("head", "top", 1, 1, 6, 6, c, 0.5);
+  p.rect("head", "top", 2, 2, 4, 1, light, 0.3);
+  p.rect("head", "top", 2, 3, 4, 1, hi, 0.2);
 
   if (S.hair.style === "short") {
     // Paint sleek sculpted short hair on the base head so it never inflates into a thick helmet/bucket.
@@ -211,8 +274,8 @@ function hair(p: Painter, S: SkinSpec) {
         for (let y = 0; y < d && y < 8; y++) {
           const isBottom = y === d - 1;
           const isSheen = y === 1 || (f === "back" && y === 2 && x >= 1 && x <= 6);
-          const col = isBottom ? dark : isSheen && x % 2 === 1 ? light : (x + y) % 3 === 0 ? mid : c;
-          p.px("head", f, x, y, col, 1.1);
+          const col = isBottom ? dark : isSheen && x % 2 === 1 ? hi : (x + y) % 3 === 0 ? mid : c;
+          p.px("head", f, x, y, col, 0.65);
         }
       }),
     );
@@ -223,73 +286,102 @@ function hair(p: Painter, S: SkinSpec) {
       p.px("head", "front", 3, 2, c, 0);
       p.px("head", "front", 4, 2, dark, 0);
       // Slight sculpted brow-line volume on outer temples only (skip solid top cube!).
-      p.rect("headO", "top", 1, 1, 6, 5, c, 1.0);
-      p.rect("headO", "top", 2, 2, 3, 1, light, 0.4);
-      p.px("headO", "top", 0, 2, c, 0.6);
-      p.px("headO", "top", 7, 2, c, 0.6);
+      p.rect("headO", "top", 1, 1, 6, 5, c, 0.6);
+      p.rect("headO", "top", 2, 2, 3, 1, hi, 0.25);
+      p.px("headO", "top", 0, 2, mid, 0.4);
+      p.px("headO", "top", 7, 2, mid, 0.4);
       // Light textured fringe tufts on front (leaves center/brows open and sleek).
-      p.px("headO", "front", 0, 0, mid, 0.4);
-      p.px("headO", "front", 1, 0, light, 0.4);
-      p.px("headO", "front", 2, 0, c, 0.4);
-      p.px("headO", "front", 4, 0, light, 0.4);
-      p.px("headO", "front", 5, 0, mid, 0.4);
-      p.px("headO", "front", 6, 0, c, 0.4);
-      p.px("headO", "front", 3, 1, c, 0.2);
-      p.px("headO", "front", 0, 1, dark, 0.2);
-      p.px("headO", "front", 7, 1, dark, 0.2);
+      p.px("headO", "front", 0, 0, mid, 0.25);
+      p.px("headO", "front", 1, 0, light, 0.25);
+      p.px("headO", "front", 2, 0, c, 0.25);
+      p.px("headO", "front", 4, 0, hi, 0.25);
+      p.px("headO", "front", 5, 0, mid, 0.25);
+      p.px("headO", "front", 6, 0, c, 0.25);
+      p.px("headO", "front", 3, 1, c, 0.15);
+      p.px("headO", "front", 0, 1, dark, 0.15);
+      p.px("headO", "front", 7, 1, dark, 0.15);
       // Minimal upper back tuft only — NO heavy horizontal bar across the nape.
-      p.rect("headO", "back", 1, 0, 6, 1, mid, 0.6);
-      p.px("headO", "back", 2, 1, light, 0.4);
-      p.px("headO", "back", 5, 1, c, 0.4);
-      p.px("headO", "back", 3, 2, dark, 0.3);
-      p.px("headO", "back", 4, 2, c, 0.3);
+      p.rect("headO", "back", 1, 0, 6, 1, mid, 0.4);
+      p.px("headO", "back", 2, 1, light, 0.25);
+      p.px("headO", "back", 5, 1, c, 0.25);
+      p.px("headO", "back", 3, 2, dark, 0.2);
+      p.px("headO", "back", 4, 2, c, 0.2);
       // Subtle upper side tufts.
-      p.rect("headO", "right", 1, 0, 4, 1, c, 0.5);
-      p.rect("headO", "left", 3, 0, 4, 1, c, 0.5);
+      p.rect("headO", "right", 1, 0, 4, 1, c, 0.35);
+      p.rect("headO", "left", 3, 0, 4, 1, c, 0.35);
     } else {
       // Non-hero short hair: light crown + airy fringe accents (no bulbous solid headO cube).
-      p.rect("headO", "top", 1, 1, 6, 6, c, 1.0);
-      p.rect("headO", "top", 2, 3, 4, 1, light, 0.6);
+      p.rect("headO", "top", 1, 1, 6, 6, c, 0.6);
+      p.rect("headO", "top", 2, 2, 4, 1, light, 0.3);
+      p.rect("headO", "top", 2, 3, 4, 1, hi, 0.25);
       for (let x = 0; x < 8; x++) {
-        if (x === 0 || x === 7 || x === 2 || x === 4 || x === 5) p.px("headO", "front", x, 0, x % 2 ? light : c, 0.8);
-        if (tousled && (x === 1 || x === 3 || x === 6)) p.px("headO", "front", x, 1, mid, 0.6);
+        if (x === 0 || x === 7 || x === 2 || x === 4 || x === 5) p.px("headO", "front", x, 0, x % 2 ? hi : light, 0.45);
+        if (tousled && (x === 1 || x === 3 || x === 6)) p.px("headO", "front", x, 1, mid, 0.35);
       }
-      p.rect("headO", "back", 1, 0, 6, 2, c, 0.9);
-      p.px("headO", "back", 2, 2, dark, 0.5);
-      p.px("headO", "back", 5, 2, dark, 0.5);
-      p.rect("headO", "right", 1, 0, 5, 1, c, 0.8);
-      p.rect("headO", "left", 2, 0, 5, 1, c, 0.8);
+      p.rect("headO", "back", 1, 0, 6, 2, c, 0.55);
+      p.px("headO", "back", 2, 1, light, 0.25);
+      p.px("headO", "back", 5, 1, light, 0.25);
+      p.px("headO", "back", 2, 2, dark, 0.3);
+      p.px("headO", "back", 5, 2, dark, 0.3);
+      p.rect("headO", "right", 1, 0, 5, 1, c, 0.5);
+      p.rect("headO", "left", 2, 0, 5, 1, c, 0.5);
     }
     return;
   }
 
-  p.fill("head", "top", dark, 1.5);
-  p.fill("headO", "top", c, 1.5);
-  p.rect("headO", "top", 1, 3, 6, 1, light, 1);
+  // Crown overlay with layered gradient & crisp central specular shine.
+  p.fill("head", "top", dark, 0.6);
+  p.fill("headO", "top", mid, 0.5);
+  p.rect("headO", "top", 1, 1, 6, 6, c, 0.45);
+  p.rect("headO", "top", 1, 2, 6, 1, light, 0.25);
+  p.rect("headO", "top", 2, 3, 4, 1, hi, 0.15);
+  p.rect("headO", "top", 3, 3, 2, 1, spec, 0);
+  // Subtle dark outer crown rim for volumetric roundness.
+  p.rect("headO", "top", 0, 0, 8, 1, dark, 0.3);
+  p.rect("headO", "top", 0, 7, 8, 1, mid, 0.3);
+
   const prof: Record<string, number[]> = { front: H.f, back: H.b, right: H.s, left: H.s.slice().reverse() };
   SIDES.forEach((f) =>
     prof[f].forEach((d, x) => {
       for (let y = 0; y < d && y < 8; y++) {
-        p.px("head", f, x, y, dark, 1.5);
-        const shade = y === 0 && f === "front" ? light : c;
-        p.px("headO", f, x, y, shade, 1.5);
+        p.px("head", f, x, y, hairStrandColor(hr, f, x, y, d, false), 0.5);
+        p.px("headO", f, x, y, hairStrandColor(hr, f, x, y, d, true), 0.45);
       }
     }),
   );
-  // Long: extra headO fringe on back + rear side columns only (keep front face window open).
+
+  // Delicate center hair highlight strand & soft forehead framing on long/bob styles
+  // (keeps y=4..5 eye window completely clear and leaves (3,1) richly hair-colored).
+  if (S.hair.style === "long" || S.hair.style === "bob") {
+    p.px("headO", "front", 3, 0, hi, 0);
+    p.px("headO", "front", 4, 0, spec, 0);
+    p.px("headO", "front", 3, 1, light, 0);
+    p.px("headO", "front", 4, 1, hi, 0);
+    // Feathery center lock tip at y=2 (above eye/brow line) for anime-grade silhouette.
+    if (S.hair.style === "long") {
+      p.px("headO", "front", 3, 2, hi, 0);
+      p.px("headO", "front", 4, 2, light, 0);
+      // Tapered outer face-framing side-lock tips at y=6 on headO (leaves cheeks/mouth open).
+      p.px("headO", "front", 0, 6, deep, 0.2);
+      p.px("headO", "front", 7, 6, deep, 0.2);
+    }
+  }
+
+  // Long: sculpted shaded tips on back + rear side columns (keep front face window open).
   if (S.hair.style === "long") {
     for (let x = 0; x < 8; x++) {
-      p.px("headO", "back", x, 7, dark, 1.2);
-      if (x === 0 || x === 7) p.px("headO", "back", x, 6, mul(c, 0.9), 1.2);
+      p.px("headO", "back", x, 7, x % 2 === 0 ? dark : mid, 0.35);
+      if (x === 0 || x === 7) p.px("headO", "back", x, 6, dark, 0.35);
     }
     // Side rear edge (local x near back): deepen without covering front eye columns.
     for (let y = 4; y < 8; y++) {
-      p.px("headO", "right", 0, y, c, 1.2);
-      p.px("headO", "right", 1, y, dark, 1.2);
-      p.px("headO", "left", 7, y, c, 1.2);
-      p.px("headO", "left", 6, y, dark, 1.2);
+      p.px("headO", "right", 0, y, y >= 6 ? dark : mid, 0.35);
+      p.px("headO", "right", 1, y, y >= 6 ? mid : c, 0.35);
+      p.px("headO", "left", 7, y, y >= 6 ? dark : mid, 0.35);
+      p.px("headO", "left", 6, y, y >= 6 ? mid : c, 0.35);
     }
   }
+
   // Asymmetric side-swept bangs covering one eye (e.g. bangs="left" covers wearer's left / viewer's RIGHT).
   if (S.hair.bangs === "left" || S.hair.bangs === "right") {
     const coverLeft = S.hair.bangs === "left";
@@ -298,9 +390,9 @@ function hair(p: Painter, S: SkinSpec) {
       const span = y <= 2 ? [3, 4, 5, 6, 7] : y <= 4 ? [4, 5, 6, 7] : y === 5 ? [5, 6, 7] : [6, 7];
       for (const rawX of span) {
         const x = coverLeft ? rawX : 7 - rawX;
-        const shade = y === 0 ? light : rawX === span[0] ? mid : y >= 6 ? dark : c;
-        p.px("head", "front", x, y, y >= 5 ? dark : mid, 1.0);
-        p.px("headO", "front", x, y, shade, 1.0);
+        const shade = y === 1 && rawX === span[1] ? hi : y === 0 ? light : rawX === span[0] ? mid : y >= 6 ? deep : c;
+        p.px("head", "front", x, y, y >= 5 ? deep : dark, 0.45);
+        p.px("headO", "front", x, y, shade, 0.45);
       }
     }
     // Wrap lower lock onto the matching side face so 3D rotation stays sculpted & seamless.
@@ -309,33 +401,39 @@ function hair(p: Painter, S: SkinSpec) {
       const cols = coverLeft ? [0, 1, 2] : [7, 6, 5];
       for (const x of cols) {
         if (y === 7 && (coverLeft ? x === 2 : x === 5)) continue;
-        p.px("head", sf, x, y, dark, 0.9);
-        p.px("headO", sf, x, y, y % 3 === 0 ? mid : c, 0.9);
+        p.px("head", sf, x, y, dark, 0.45);
+        p.px("headO", sf, x, y, y === 2 ? light : y % 3 === 0 ? mid : c, 0.45);
       }
     }
   }
 }
 
-/** Long hair past the neck: hang opaque strands on bodyO back (and light side columns). */
+/** Long hair past the neck: hang layered vertical strands with specular wave on bodyO back & sides. */
 function longHairHang(p: Painter, S: SkinSpec) {
   const c = S.hair.color;
-  const dark = mul(c, 0.82);
-  const mid = mul(c, 0.92);
+  const hr = makeRamp(c);
+  const { deep, dark, mid, light, hi } = hr;
   if (S.hair.style === "long") {
     // bodyO back is 8×12; leave lower hem for skirts (y>=9 often skirt overlay).
+    const colTone = [0, 1, 2, 1, 2, 1, 0, 0];
     for (let x = 0; x < 8; x++) {
       const len = x === 0 || x === 7 ? 9 : x === 1 || x === 6 ? 8 : 7;
+      const st = colTone[x]!;
       for (let y = 0; y < len; y++) {
-        const col = y % 3 === 0 ? dark : y % 3 === 1 ? c : mid;
-        p.px("bodyO", "back", x, y, col, 1.2);
+        let col = st === 0 ? mid : st === 2 ? light : c;
+        if (y === 0) col = mid; // soft shadow directly beneath head
+        else if (y === 2 && st >= 1) col = st === 2 ? hi : light; // mid-back glossy wave
+        else if (y === len - 1) col = dark;
+        else if (y === len - 2) col = mid;
+        p.px("bodyO", "back", x, y, col, 0.35);
       }
     }
     // Light side columns so 3D reads hair past the neck without filling the torso front.
     for (let y = 0; y < 5; y++) {
-      p.px("bodyO", "right", 0, y, dark, 1);
-      p.px("bodyO", "right", 1, y, mid, 1);
-      p.px("bodyO", "left", 3, y, dark, 1);
-      p.px("bodyO", "left", 2, y, mid, 1);
+      p.px("bodyO", "right", 0, y, y === 4 ? dark : mid, 0.35);
+      p.px("bodyO", "right", 1, y, y === 2 ? light : c, 0.35);
+      p.px("bodyO", "left", 3, y, y === 4 ? dark : mid, 0.35);
+      p.px("bodyO", "left", 2, y, y === 2 ? light : c, 0.35);
     }
   }
   if (S.photo?.frontLocks && S.hair.style === "long") {
@@ -344,7 +442,10 @@ function longHairHang(p: Painter, S: SkinSpec) {
       p.rect("headO", "front", x, 5, 1, 3, mid, 0);
       p.rect("bodyO", "front", x, 0, 1, 4, mid, 0);
       p.rect("bodyO", "front", inner, 0, 1, 8, c, 0);
-      p.px("bodyO", "front", inner, 8, mid, 0);
+      p.px("bodyO", "front", inner, 2, hi, 0);
+      p.px("bodyO", "front", inner, 3, light, 0);
+      p.px("bodyO", "front", inner, 7, mid, 0);
+      p.px("bodyO", "front", inner, 8, dark, 0);
     }
   }
   // Connect asymmetric side-swept bangs seamlessly onto the front shoulder (bodyO.front).
@@ -354,7 +455,7 @@ function longHairHang(p: Painter, S: SkinSpec) {
     for (const x of xs) {
       const len = (coverLeft ? x === 7 : x === 0) ? 4 : 3;
       for (let y = 0; y < len; y++) {
-        p.px("bodyO", "front", x, y, y === len - 1 ? dark : y === 0 ? c : mid, 0.9);
+        p.px("bodyO", "front", x, y, y === len - 1 ? deep : y === 1 ? light : mid, 0.4);
       }
     }
   }
@@ -789,20 +890,67 @@ const arms = (fn: (k: string, F: (r: string) => string) => void) =>
     fn(k, (r) => (r === "outer" ? (l ? "left" : "right") : r === "inner" ? (l ? "right" : "left") : r)),
   );
 
-const sleeve = (p: Painter, rows: number, m: string, cuff?: string, raised = false) =>
+const sleeve = (p: Painter, rows: number, m: string, cuff?: string, raised = false, shaded = true) => {
+  const sr = makeRamp(m);
   arms((k, F) =>
     AF.forEach((r) => {
-      p.rect(k, F(r), 0, 0, 9, rows, m, 1);
-      if (cuff) p.rect(k, F(r), 0, rows - 1, 9, 1, cuff, 0.6);
+      p.rect(k, F(r), 0, 0, 9, rows, m, 0.6);
+      if (shaded && r !== "top" && rows >= 4) {
+        // Subtle fabric drapery: brighter upper cap, soft elbow crease, crisp highlight above cuff.
+        const [aw] = p.dims(k, F(r));
+        p.rect(k, F(r), 0, 0, aw, 1, sr.light, 0.35);
+        if (rows >= 6) p.rect(k, F(r), 0, Math.min(rows - 2, 4), aw, 1, sr.mid, 0.3);
+        if (rows >= 4) p.rect(k, F(r), 0, rows - 2, aw, 1, sr.light, 0.25);
+        if (r === "front" || r === "back") {
+          const innerX = (k === "rArm") === (r === "front") ? aw - 1 : 0;
+          p.rect(k, F(r), innerX, 1, 1, Math.max(1, rows - 2), sr.mid, 0.3);
+        }
+      }
+      if (cuff) p.rect(k, F(r), 0, rows - 1, 9, 1, cuff, 0.45);
       if (raised && rows >= 2) {
         // Lift sleeve onto armO for real 3D silhouette depth in Minecraft & 3D preview.
-        p.rect(k + "O", F(r), 0, 0, 9, rows, m, 0.85);
-        if (cuff) p.rect(k + "O", F(r), 0, rows - 1, 9, 1, cuff, 0.5);
+        p.rect(k + "O", F(r), 0, 0, 9, rows, m, 0.55);
+        if (shaded && r !== "top" && rows >= 4) {
+          const [aw] = p.dims(k + "O", F(r));
+          p.rect(k + "O", F(r), 0, 0, aw, 1, sr.light, 0.25);
+          p.rect(k + "O", F(r), 0, rows - 2, aw, 1, sr.light, 0.2);
+        }
+        if (cuff) p.rect(k + "O", F(r), 0, rows - 1, 9, 1, cuff, 0.35);
       }
     }),
   );
+};
 
-const torso = (p: Painter, rows: number, m: string) => SIDES.forEach((f) => p.rect("body", f, 0, 0, 8, rows, m, 1));
+/** Paint subtle structured cloth folds & highlight clusters across a torso panel. */
+function torsoFolds(p: Painter, rows: number, m: string, shaded: boolean) {
+  SIDES.forEach((f) => p.rect("body", f, 0, 0, 8, rows, m, 0.55));
+  if (!shaded || rows < 6) return;
+  const tr = makeRamp(m);
+  // Front: cylindrical side ribs + soft chest highlight + waist fold.
+  p.rect("body", "front", 0, 1, 1, rows - 2, tr.mid, 0.25);
+  p.rect("body", "front", 7, 1, 1, rows - 2, tr.mid, 0.25);
+  p.rect("body", "front", 1, 2, 2, 2, tr.light, 0.2);
+  p.rect("body", "front", 5, 2, 2, 2, tr.light, 0.2);
+  // Back: smooth shoulder-blade sheen + vertical drape.
+  p.rect("body", "back", 0, 1, 1, rows - 2, tr.mid, 0.25);
+  p.rect("body", "back", 7, 1, 1, rows - 2, tr.mid, 0.25);
+  p.rect("body", "back", 1, 1, 6, 1, tr.light, 0.2);
+  p.rect("body", "back", 2, 2, 4, 2, tr.light, 0.15);
+  if (rows >= 8) {
+    (["front", "back"] as const).forEach((f) => {
+      p.rect("body", f, 2, 6, 4, 1, tr.mid, 0.2);
+      p.px("body", f, 1, 7, tr.light, 0.15);
+      p.px("body", f, 6, 7, tr.light, 0.15);
+      p.rect("body", f, 0, rows - 1, 8, 1, tr.dark, 0.25);
+    });
+  }
+  (["right", "left"] as const).forEach((f) => {
+    p.rect("body", f, 1, 1, 2, rows - 2, tr.mid, 0.25);
+    p.rect("body", f, 0, rows - 1, 4, 1, tr.dark, 0.25);
+  });
+}
+
+const torso = (p: Painter, rows: number, m: string, shaded = false) => torsoFolds(p, rows, m, shaded);
 
 function paintEmblemOnBody(
   p: Painter,
@@ -901,10 +1049,12 @@ function top(p: Painter, S: SkinSpec) {
   const m = T.color;
   const a = T.accent;
   const e = T.extra;
-  torso(p, 9, m);
+  const shaded = S.shade !== "none";
+  const mr = makeRamp(m);
+  torso(p, 9, m, shaded && !["armor", "bodysuit", "sailor"].includes(T.style));
   if (T.style === "tshirt") {
     const sRows = S.photo?.sleeves === "long" ? 10 : S.photo?.sleeves === "elbow" ? 6 : 4;
-    if (S.photo?.sleeves !== "sleeveless") sleeve(p, sRows, m, mul(m, 0.84), true);
+    if (S.photo?.sleeves !== "sleeveless") sleeve(p, sRows, m, mr.dark, true, shaded);
     (["front", "back"] as const).forEach((f) => p.rect("body", f, 2, 0, 4, 1, a, 0));
     if (T.detail === "stripes") SIDES.forEach((f) => [3, 5].forEach((y) => p.rect("body", f, 0, y, 8, 1, a, 0)));
     if (T.emblem && T.emblem !== "none") paintEmblemOnBody(p, T.emblem, e, a, T.badgeColors);
@@ -1040,42 +1190,42 @@ function top(p: Painter, S: SkinSpec) {
     }
   } else if (T.style === "suit") {
     // Formal suit / blazer + crisp shirt V + tie + cuffs.
-    sleeve(p, 10, m, a);
+    sleeve(p, 10, m, a, false, shaded);
     p.rect("body", "front", 2, 0, 4, 6, a, 0.2);
     p.rect("body", "front", 3, 1, 2, 7, e, 0);
-    p.rect("body", "front", 2, 6, 4, 3, m, 0.8);
-    p.rect("bodyO", "front", 1, 0, 1, 9, mul(m, 0.86), 0.8);
-    p.rect("bodyO", "front", 6, 0, 1, 9, mul(m, 0.86), 0.8);
-    p.rect("bodyO", "front", 2, 0, 1, 3, mul(m, 0.82), 0.6);
-    p.rect("bodyO", "front", 5, 0, 1, 3, mul(m, 0.82), 0.6);
+    p.rect("body", "front", 2, 6, 4, 3, m, 0.5);
+    p.rect("bodyO", "front", 1, 0, 1, 9, mr.mid, 0.5);
+    p.rect("bodyO", "front", 6, 0, 1, 9, mr.mid, 0.5);
+    p.rect("bodyO", "front", 2, 0, 1, 3, mr.dark, 0.4);
+    p.rect("bodyO", "front", 5, 0, 1, 3, mr.dark, 0.4);
     if (T.emblem && T.emblem !== "none") paintEmblemOnBody(p, T.emblem, e, a, T.badgeColors);
   } else if (T.style === "hoodie") {
-    sleeve(p, 9, m, a);
+    sleeve(p, 9, m, a, false, shaded);
     // Raise hoodie lower cuffs and front kangaroo pocket edges for real 3D relief.
     arms((k, F) =>
       AF.forEach((r) => {
         if (r === "top") return;
-        p.rect(k + "O", F(r), 0, 7, 9, 2, r === "outer" ? m : mul(m, 0.96), 0.7);
-        p.rect(k + "O", F(r), 0, 8, 9, 1, a, 0.5);
+        p.rect(k + "O", F(r), 0, 7, 9, 2, r === "outer" ? m : mr.mid, 0.5);
+        p.rect(k + "O", F(r), 0, 8, 9, 1, a, 0.4);
       }),
     );
     p.rect("body", "front", 2, 0, 4, 1, a, 0);
-    p.rect("body", "front", 1, 6, 6, 3, mul(m, 0.9), 1);
-    p.rect("body", "front", 1, 6, 6, 1, mul(m, 0.78), 0);
-    p.rect("bodyO", "front", 1, 6, 6, 3, mul(m, 0.94), 0.7);
-    p.rect("bodyO", "front", 2, 6, 4, 1, mul(m, 0.8), 0.5);
+    p.rect("body", "front", 1, 6, 6, 3, mr.mid, 0.5);
+    p.rect("body", "front", 1, 6, 6, 1, mr.dark, 0);
+    p.rect("bodyO", "front", 1, 6, 6, 3, mr.mid, 0.45);
+    p.rect("bodyO", "front", 2, 6, 4, 1, mr.dark, 0.35);
     if (T.emblem === "badge") {
       // Keep drawstrings subtle and clear of the 2x2 chest badge at (5..6, 3..4).
       [2, 5].forEach((x) => p.rect("body", "front", x, 1, 1, 1, mix(m, a, 0.45), 0));
     } else {
       [2, 5].forEach((x) => p.rect("body", "front", x, 1, 1, 3, "#e9ecef", 0));
     }
-    p.rect("bodyO", "back", 0, 0, 8, 3, a, 1);
-    p.rect("bodyO", "front", 2, 0, 4, 1, a, 1);
-    (["right", "left"] as const).forEach((f) => p.rect("bodyO", f, 0, 0, 4, 2, a, 1));
+    p.rect("bodyO", "back", 0, 0, 8, 3, a, 0.6);
+    p.rect("bodyO", "front", 2, 0, 4, 1, a, 0.6);
+    (["right", "left"] as const).forEach((f) => p.rect("bodyO", f, 0, 0, 4, 2, a, 0.6));
     if (T.emblem && T.emblem !== "none") paintEmblemOnBody(p, T.emblem, e, a, T.badgeColors);
   } else if (T.style === "sailor") {
-    sleeve(p, 4, m, undefined, true);
+    sleeve(p, 4, m, undefined, true, shaded);
     arms((k, F) => AF.forEach((r) => p.rect(k, F(r), 0, 2, 9, 1, a, 0)));
     const map: Record<string, string | undefined> = { a, r: e, s: S.skin };
     p.pat("body", "front", ["aaassaaa", "aaarraaa", "aarrrraa", ".aarraa.", "...rr..."], map, 0);
@@ -1084,22 +1234,23 @@ function top(p: Painter, S: SkinSpec) {
   } else if (T.style === "jacket") {
     // Robe / long coat / open jacket: base torso + bodyO volume (collar, open front, hem, back panel).
     const length = S.photo?.sleeves === "short" ? 4 : S.photo?.sleeves === "elbow" ? 6 : 10;
-    sleeve(p, S.photo ? length : 9, m, S.photo ? mul(m, 0.85) : a);
-    p.rect("body", "front", 3, 0, 2, 9, a, 1);
-    p.rect("body", "front", 1, 0, 2, 1, mul(m, 0.8), 0);
-    p.rect("body", "front", 5, 0, 2, 1, mul(m, 0.8), 0);
+    const ar = makeRamp(a);
+    sleeve(p, S.photo ? length : 9, m, S.photo ? mr.dark : a, false, shaded);
+    p.rect("body", "front", 3, 0, 2, 9, a, 0.5);
+    p.rect("body", "front", 1, 0, 2, 1, mr.dark, 0);
+    p.rect("body", "front", 5, 0, 2, 1, mr.dark, 0);
     // Lapel / lining accents on base front.
-    p.rect("body", "front", 2, 1, 1, 7, mul(a, 0.85), 0.4);
-    p.rect("body", "front", 5, 1, 1, 7, mul(a, 0.85), 0.4);
+    p.rect("body", "front", 2, 1, 1, 7, ar.mid, 0.3);
+    p.rect("body", "front", 5, 1, 1, 7, ar.mid, 0.3);
     // Overlay volume: collar, open front edges, lower hem, back panel (reads as coat length).
-    p.rect("bodyO", "front", 2, 0, 4, 1, a, 1);
-    p.rect("bodyO", "front", 2, 1, 1, 8, mul(m, 0.88), 1);
-    p.rect("bodyO", "front", 5, 1, 1, 8, mul(m, 0.88), 1);
-    p.rect("bodyO", "front", 0, 10, 8, 2, mul(m, 0.78), 1);
-    p.rect("bodyO", "back", 0, 9, 8, 3, mul(m, 0.75), 1);
+    p.rect("bodyO", "front", 2, 0, 4, 1, a, 0.5);
+    p.rect("bodyO", "front", 2, 1, 1, 8, mr.mid, 0.5);
+    p.rect("bodyO", "front", 5, 1, 1, 8, mr.mid, 0.5);
+    p.rect("bodyO", "front", 0, 10, 8, 2, mr.dark, 0.5);
+    p.rect("bodyO", "back", 0, 9, 8, 3, mr.dark, 0.5);
     (["right", "left"] as const).forEach((f) => {
-      p.rect("bodyO", f, 0, 0, 4, 2, a, 1);
-      p.rect("bodyO", f, 0, 10, 4, 2, mul(m, 0.78), 1);
+      p.rect("bodyO", f, 0, 0, 4, 2, a, 0.5);
+      p.rect("bodyO", f, 0, 10, 4, 2, mr.dark, 0.5);
     });
     if (T.emblem && T.emblem !== "none") paintEmblemOnBody(p, T.emblem, e, a, T.badgeColors);
   } else {
@@ -1209,8 +1360,10 @@ function pleatFactor(gx: number, w: number, yFromWaist: number): number {
   return base * vert;
 }
 
-function shadeCol(hex: string, factor: number): string {
-  return factor >= 1 ? mix(hex, "#ffffff", Math.min(0.22, (factor - 1) * 1.6)) : mul(hex, factor);
+function shadeCol(hexColor: string, factor: number): string {
+  // Hue-shifted drapery shading: cool-indigo fold valleys and luminous pastel/cream ridges.
+  if (factor >= 1) return hueCol(hexColor, Math.min(2.2, (factor - 1) * 14));
+  return hueCol(hexColor, Math.max(-2.6, (factor - 1) * 6.5));
 }
 
 function paintOvertop(p: Painter, S: SkinSpec) {
@@ -1572,9 +1725,23 @@ function bottom(p: Painter, S: SkinSpec) {
     return;
   }
   if (B.style === "jeans") {
+    const jr = makeRamp(m);
+    const shaded = S.shade !== "none";
     legs((k) => {
-      p.fill(k, "top", m, 0.6);
-      SIDES.forEach((f) => p.rect(k, f, 0, 0, 4, 12, m, 1));
+      p.fill(k, "top", jr.dark, 0.45);
+      SIDES.forEach((f) => {
+        p.rect(k, f, 0, 0, 4, 12, m, 0.6);
+        if (shaded && (f === "front" || f === "back")) {
+          // Subtle cylindrical thigh ridge, knee crease, and inner seam shading.
+          const innerX = (k === "rLeg") === (f === "front") ? 3 : 0;
+          const ridgeX = innerX === 3 ? 1 : 2;
+          p.rect(k, f, ridgeX, 1, 1, 7, jr.light, 0.25);
+          p.rect(k, f, innerX, 0, 1, 11, jr.mid, 0.25);
+          p.rect(k, f, 0, 5, 4, 1, jr.mid, 0.2);
+          p.px(k, f, ridgeX, 4, jr.hi, 0.15);
+          p.rect(k, f, 0, 9, 4, 1, jr.dark, 0.25);
+        }
+      });
     });
     if (S.photo && S.photo.waist !== "belt") return;
     SIDES.forEach((f) => p.rect("bodyO", f, 0, 9, p.dims("body", f)[0], 1, a, 0.5));
@@ -2061,22 +2228,28 @@ function paintCape(p: Painter, S: SkinSpec) {
 function paintRobe(p: Painter, S: SkinSpec) {
   const { color, accent } = S.top;
   const trim = S.photo?.trim;
-  const shadow = mul(color, 0.76);
+  const rr = makeRamp(color);
+  const shadow = rr.dark;
+  const hi = rr.light;
   for (const face of SIDES) {
     const w = p.dims("body", face)[0];
-    p.rect("bodyO", face, 0, 10, w, 2, color, 0.5);
+    p.rect("bodyO", face, 0, 10, w, 2, color, 0.4);
     if (S.photo?.waist === "belt") p.rect("bodyO", face, 0, 9, w, 1, S.bottom.accent, 0);
   }
   p.rect("bodyO", "front", 2, 10, 4, 2, accent, 0);
   for (const right of [true, false]) {
     const leg = right ? "rLegO" : "lLegO";
     const outer = right ? "right" : "left";
-    p.rect(leg, "back", 0, 0, 4, 10, color, 1);
-    p.rect(leg, outer, 0, 0, 4, 10, color, 1);
+    p.rect(leg, "back", 0, 0, 4, 10, color, 0.5);
+    p.rect(leg, outer, 0, 0, 4, 10, color, 0.5);
     p.rect(leg, "back", right ? 0 : 3, 0, 1, 10, shadow, 0);
+    p.rect(leg, "back", right ? 2 : 1, 1, 1, 7, hi, 0.2);
+    p.rect(leg, outer, 1, 1, 1, 7, hi, 0.2);
+    p.rect(leg, outer, 3, 0, 1, 10, shadow, 0.2);
     for (let y = 0; y < 10; y++) {
       const width = y < 3 || y >= 7 ? 2 : 1;
-      p.rect(leg, "front", right ? 0 : 4 - width, y, width, 1, color, 0.5);
+      const fx = right ? 0 : 4 - width;
+      p.rect(leg, "front", fx, y, width, 1, y === 9 ? shadow : y === 2 || y === 3 ? hi : color, 0.35);
       if (y < 4) {
         const lining = y < 2 ? 2 : 1;
         p.rect(leg, "front", right ? width : 4 - width - lining, y, lining, 1, accent, 0);

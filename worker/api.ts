@@ -39,7 +39,7 @@ import {
 } from "./guest-quota";
 import { recoverStaleRunningGenerateJobs } from "./jobs-stale";
 import { completeGenerateFromRawIfNeeded } from "./complete-from-raw";
-import { runLiveGenerateFollowThrough } from "./generate-follow-through";
+import { getLiveJobProgress, runLiveGenerateFollowThrough } from "./generate-follow-through";
 import { rawModelObjectKeys, canServeRawModelBytes, findRawModelObject, rawAssetPath, rawAssetUrlIfPresent } from "./job-raw";
 import { backendMode, isPreview, num, type Env } from "./types";
 import {
@@ -77,11 +77,23 @@ function relayHttpStatus(value: unknown): number | null {
   return null;
 }
 
+function validProgressStage(value: unknown): Job["progress_stage"] {
+  if (value === "preparing" || value === "analyzing" || value === "rendering" || value === "reviewing") {
+    return value;
+  }
+  return null;
+}
+
 function jobToDto(row: Record<string, unknown>, backend: "stub" | "live"): Job {
   const status = String(row.job_status);
+  const jobId = String(row.job_id);
   const stub = backend === "stub" && status === "succeeded";
+  const progressStage =
+    status === "running" || status === "queued"
+      ? (getLiveJobProgress(jobId) ?? validProgressStage(row.progress_stage))
+      : null;
   return {
-    job_id: String(row.job_id),
+    job_id: jobId,
     job_type: row.job_type as Job["job_type"],
     job_status: status as Job["job_status"],
     source: (row.source as Job["source"]) ?? null,
@@ -102,6 +114,7 @@ function jobToDto(row: Record<string, unknown>, backend: "stub" | "live"): Job {
     relay_error_type: typeof row.relay_error_type === "string" && row.relay_error_type ? row.relay_error_type : null,
     relay_error_code: typeof row.relay_error_code === "string" && row.relay_error_code ? row.relay_error_code : null,
     relay_error_summary: typeof row.relay_error_summary === "string" && row.relay_error_summary ? row.relay_error_summary : null,
+    progress_stage: progressStage,
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
     expires_at: (row.expires_at as string) ?? null,
@@ -293,6 +306,7 @@ export async function handleApi(request: Request, env: Env, url: URL, ctx?: Work
     return previewPrepareReference(request, env);
   }
   if (path === "/api/generate" && method === "POST") return generate(request, env, ctx);
+  if (path === "/api/generate/progress" && method === "GET") return generateProgress(request, env);
   if (path === "/api/export" && method === "POST") return exportJob(request, env);
   if (path === "/api/contact" && method === "POST") return contact(request, env);
   const deletion = path.match(/^\/api\/history\/([a-f0-9-]+)$/i);
@@ -878,6 +892,31 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
     }),
     guest.setCookie,
   );
+}
+
+async function generateProgress(request: Request, env: Env): Promise<Response> {
+  const guest = await resolveSubject(env, request);
+  const row = await env.DB.prepare(
+    `SELECT * FROM jobs
+      WHERE subject_id = ? AND job_type = 'generate' AND job_status IN ('running', 'queued')
+      ORDER BY created_at DESC LIMIT 1`,
+  )
+    .bind(guest.subjectId)
+    .first<Record<string, unknown>>();
+  if (!row) {
+    return json({ ok: true, job: null });
+  }
+  const jobId = String(row.job_id);
+  return json({
+    ok: true,
+    job: {
+      job_id: jobId,
+      job_status: String(row.job_status),
+      source: (row.source as Job["source"]) ?? null,
+      progress_stage: getLiveJobProgress(jobId) ?? validProgressStage(row.progress_stage),
+      updated_at: String(row.updated_at),
+    },
+  });
 }
 
 async function jobStatus(request: Request, env: Env, jobId: string): Promise<Response> {

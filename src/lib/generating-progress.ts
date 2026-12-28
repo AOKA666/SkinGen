@@ -1,4 +1,6 @@
-/** Elapsed-time copy and P0 staged progress helpers while POST /api/generate is in flight. Not a fake percent. */
+import type { GenerateProgressStage } from "@contracts/types";
+
+/** Elapsed-time copy and server-driven staged progress helpers while POST /api/generate is in flight. */
 
 export const GENERATING_COPY_PREPARING = "Preparing your photo…";
 export const GENERATING_COPY_WAITING = "Waiting for the image model. This usually takes about a minute.";
@@ -72,8 +74,58 @@ export function generatingStageIndex(seconds: number, source: GeneratingSource):
   return active;
 }
 
-export function generatingStatusCopy(seconds: number, source: GeneratingSource): string {
+const SERVER_STAGE_INDEX: Record<GenerateProgressStage, number> = {
+  preparing: 0,
+  analyzing: 1,
+  rendering: 2,
+  reviewing: 3,
+};
+
+export function generatingStageFromServer(stage?: GenerateProgressStage | null): number | null {
+  if (!stage) return null;
+  return stage in SERVER_STAGE_INDEX ? SERVER_STAGE_INDEX[stage] : null;
+}
+
+/**
+ * Prefer the real server-reported stage whenever available.
+ * When no server stage has arrived yet, never advance past Step 2 ("analyzing")
+ * on a fake timer so we don't falsely display "Final review" while the AI model
+ * is still thinking.
+ */
+export function resolveGeneratingStageIndex(
+  seconds: number,
+  source: GeneratingSource,
+  serverStage?: GenerateProgressStage | null,
+): number {
+  const real = generatingStageFromServer(serverStage);
+  if (real !== null) return real;
+  return Math.min(1, generatingStageIndex(seconds, source));
+}
+
+export function generatingStatusCopy(
+  seconds: number,
+  source: GeneratingSource,
+  serverStage?: GenerateProgressStage | null,
+): string {
   const s = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
+  if (serverStage === "rendering") {
+    return "Painting 64×64 pixels, hair highlights & shading…";
+  }
+  if (serverStage === "reviewing") {
+    return "Running final quality & safety check…";
+  }
+  if (serverStage === "analyzing") {
+    if (source === "text") {
+      if (s >= 20) return "Still designing your skin — you can switch tabs and we’ll mark this tab when it’s ready.";
+      return "Designing outfit, palette & pixel details… Usually takes 5–15 seconds.";
+    }
+    if (s >= 45) return "Still analyzing your image — failed or timed-out runs are refunded automatically.";
+    if (s >= 25) return "Analyzing outfit & fine details — complex characters can take up to ~45 seconds.";
+    return "Reading colors, hair & outfit… Usually takes 15–30 seconds.";
+  }
+  if (serverStage === "preparing") {
+    return source === "text" ? "Checking your description…" : "Uploading and preparing your image…";
+  }
   if (source === "text") {
     if (s >= 20) return "Taking longer than usual. You can switch tabs — we’ll mark this tab when your skin is ready.";
     if (s >= 1) return "Usually takes 5–10 seconds. We’ll mark this tab when your skin is ready.";

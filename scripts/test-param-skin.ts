@@ -1115,3 +1115,59 @@ test("open robe panels, forehead band and paired locks are opt-in", () => {
   assert.ok(before[band] > 200 && after[band] < 60);
   assert.equal(after[alpha(7,41)], 0);
 });
+
+test("V2.1 hue-shifted ramps, anime eyes, multi-layer hair specular, and compact prompt", async () => {
+  const { makeRamp, rgb } = await import("../shared/param-skin/index.ts");
+
+  // Silver-white hair shadows shift toward cool periwinkle-indigo (b > r), never dull grey.
+  const silverRamp = makeRamp("#d8e0f5");
+  const deepRgb = rgb(silverRamp.deep);
+  assert.ok(deepRgb[2] > deepRgb[0] + 10, `expected indigo-shifted shadow for silver hair, got ${silverRamp.deep}`);
+
+  // Dark hair still generates distinct lifted specular highlights.
+  const blackRamp = makeRamp("#161822");
+  const specRgb = rgb(blackRamp.spec);
+  assert.ok(specRgb[2] > 70 && specRgb[2] > specRgb[0], `expected cool lifted highlight for dark hair, got ${blackRamp.spec}`);
+
+  // High-craft anime character (silver-blue hair + dark indigo gown + anime eyes + blush).
+  const spec = sanitize({
+    slim: true,
+    shade: "rich",
+    skin: "#fce2d8",
+    hair: { style: "long", color: "#c8d4f4" },
+    eyes: { style: "anime", color: "#4e5d94" },
+    mouth: "none",
+    blush: true,
+    top: { style: "jacket", color: "#2d2858", accent: "#a8b4e8", detail: "plain", extra: "#e8ecf8" },
+    bottom: { style: "longskirt", color: "#2d2858", accent: "#a8b4e8" },
+    gloves: { style: "full", color: "#2a2352", cuff: "#b4c0ec" },
+    shoes: { style: "boot", color: "#221d40" },
+  });
+  const { pixels, rep } = render(spec, false);
+  assert.equal(rep.stray, 0);
+  assert.equal(rep.partial, 0);
+  assert.equal(rep.baseHole, 0);
+  const P = parts(true);
+  // Crisp white catchlight at outer top anime eye (1,4) and deep upper iris at (2,4).
+  const [hx, hy] = rect(P.head, "front");
+  const catchPx = ((hy + 4) * 64 + (hx + 1)) * 4;
+  const irisTopPx = ((hy + 4) * 64 + (hx + 2)) * 4;
+  assert.ok(pixels[catchPx]! > 235 && pixels[catchPx + 2]! > 240, "anime outer catchlight must stay bright");
+  assert.ok(pixels[irisTopPx]! < 90 && pixels[irisTopPx + 2]! > pixels[irisTopPx]!, "anime upper iris must be deep indigo-tinted");
+  // Hair overlay should exhibit multi-tone strand variation (at least 4 distinct colors on headO.back).
+  const [hbx, hby] = rect(P.headO, "back");
+  const hairColors = new Set<number>();
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      const o = ((hby + y) * 64 + (hbx + x)) * 4;
+      if (pixels[o + 3] === 255) hairColors.add((pixels[o]! << 16) | (pixels[o + 1]! << 8) | pixels[o + 2]!);
+    }
+  }
+  assert.ok(hairColors.size >= 5, `expected rich multi-tone hair strands, got ${hairColors.size} colors`);
+
+  // Compact trimmed prompts keep input tokens lean while preserving lightweight V2 protocol.
+  const imgPrompt = buildImagePrompt("");
+  assert.ok(imgPrompt.length < 4200, `expected trimmed image prompt < 4200 chars, got ${imgPrompt.length}`);
+  assert.match(imgPrompt, /Lightweight mode/i);
+  assert.match(imgPrompt, /\/"-joined/);
+});

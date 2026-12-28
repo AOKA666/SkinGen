@@ -444,7 +444,7 @@ export function unusedTransparency(buf: Uint8ClampedArray | Uint8Array, m: Uint8
 export function render(S: SkinSpec, debug = false): RenderResult {
   const P = parts(S.slim);
   const m = mask(P);
-  const texAmp = TEX_AMP[S.texture] * (S.shade === "none" ? 1 : 0.6);
+  const texAmp = TEX_AMP[S.texture] * (S.shade === "none" ? 1 : 0.35);
   const p = Painter(P, S.seed, texAmp);
   if (debug) paintDebug(p, P);
   else {

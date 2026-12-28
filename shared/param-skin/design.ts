@@ -14,7 +14,11 @@ export function sanitizeDesign(raw: unknown): PixelDesign | undefined {
   if (!object(raw) || !object(raw.palette) || !Array.isArray(raw.patches)) return;
   const palette: Record<string, string> = {};
   for (const [key, color] of Object.entries(raw.palette).slice(0, 32)) {
-    if (/^[A-Za-z0-9]$/.test(key) && typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color)) palette[key] = color;
+    if (!/^[A-Za-z0-9]$/.test(key) || typeof color !== "string") continue;
+    if (/^#[0-9a-f]{6}$/i.test(color)) palette[key] = color.toLowerCase();
+    else if (/^#[0-9a-f]{3}$/i.test(color)) {
+      palette[key] = ("#" + [...color.slice(1)].map((c) => c + c).join("")).toLowerCase();
+    }
   }
   const patches: Patch[] = [];
   for (const item of raw.patches.slice(0, 24)) {

@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import type { GenerateProgressStage } from "@contracts/types";
 import {
   GENERATING_REFUND_NOTE,
   GENERATING_TIPS,
   formatElapsed,
-  generatingStageIndex,
   generatingStagesForSource,
   generatingStatusCopy,
+  resolveGeneratingStageIndex,
   type GeneratingSource,
 } from "../lib/generating-progress";
 import { getSkinStyle, type SkinStyleId } from "@shared/skin-styles";
@@ -236,14 +237,16 @@ export function GeneratingStage({
   source,
   style = "classic",
   isGuest = false,
+  progressStage = null,
 }: {
   elapsedSec: number;
   source: GeneratingSource;
   style?: SkinStyleId;
   isGuest?: boolean;
+  progressStage?: GenerateProgressStage | null;
 }) {
   const stages = generatingStagesForSource(source);
-  const activeStage = generatingStageIndex(elapsedSec, source);
+  const activeStage = resolveGeneratingStageIndex(elapsedSec, source, progressStage);
   const styleDef = getSkinStyle(style);
   const palette = STYLE_PALETTES[styleDef.id] ?? STYLE_PALETTES.classic;
   const [tipIndex, setTipIndex] = useState(0);
@@ -275,7 +278,7 @@ export function GeneratingStage({
             <span className="gen-style-pill">{styleDef.label} style</span>
           )}
         </div>
-        <p className="stage-progress-copy">{generatingStatusCopy(elapsedSec, source)}</p>
+        <p className="stage-progress-copy">{generatingStatusCopy(elapsedSec, source, progressStage)}</p>
       </div>
 
       <ol className="gen-stage-steps" aria-label="Generation progress">
