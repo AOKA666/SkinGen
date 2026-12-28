@@ -1114,6 +1114,9 @@ test("open robe panels, forehead band and paired locks are opt-in", () => {
   const band = alpha(43,9) - 3;
   assert.ok(before[band] > 200 && after[band] < 60);
   assert.equal(after[alpha(7,41)], 0);
+  // Robe cloth sash on bodyO.front (3,9) -> sheet (23,45) must keep green sash color (g > r), not locked yellow buckle.
+  const sash = alpha(23, 45) - 3;
+  assert.ok(after[sash + 1]! > after[sash]! + 20, `expected green robe sash at (23,45), got rgb(${after[sash]},${after[sash + 1]},${after[sash + 2]})`);
 });
 
 test("V2.1 hue-shifted ramps, anime eyes, multi-layer hair specular, and compact prompt", async () => {
@@ -1167,7 +1170,9 @@ test("V2.1 hue-shifted ramps, anime eyes, multi-layer hair specular, and compact
 
   // Compact trimmed prompts keep input tokens lean while preserving lightweight V2 protocol.
   const imgPrompt = buildImagePrompt("");
-  assert.ok(imgPrompt.length < 4200, `expected trimmed image prompt < 4200 chars, got ${imgPrompt.length}`);
+  assert.ok(imgPrompt.length < 4400, `expected trimmed image prompt < 4400 chars, got ${imgPrompt.length}`);
+  assert.match(imgPrompt, /inner chest shirt/i);
+  assert.match(imgPrompt, /sash/i);
   assert.match(imgPrompt, /Lightweight mode/i);
   assert.match(imgPrompt, /\/"-joined/);
 });

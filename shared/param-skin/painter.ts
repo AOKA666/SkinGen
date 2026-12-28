@@ -2234,7 +2234,19 @@ function paintRobe(p: Painter, S: SkinSpec) {
   for (const face of SIDES) {
     const w = p.dims("body", face)[0];
     p.rect("bodyO", face, 0, 10, w, 2, color, 0.4);
-    if (S.photo?.waist === "belt") p.rect("bodyO", face, 0, 9, w, 1, S.bottom.accent, 0);
+    if (S.photo?.waist === "belt") {
+      // Cloth robe sash replaces any locked jeans metal buckle cleanly on both base and overlay.
+      const sr = makeRamp(S.bottom.accent);
+      const prevLock = p.lockOn;
+      p.lockOn = true;
+      p.rect("body", face, 0, 9, w, 1, sr.mid, 0);
+      p.rect("bodyO", face, 0, 9, w, 1, S.bottom.accent, 0);
+      if (face === "front" && w === 8) {
+        p.px("bodyO", "front", 3, 9, sr.light, 0);
+        p.px("bodyO", "front", 4, 9, sr.light, 0);
+      }
+      p.lockOn = prevLock;
+    }
   }
   p.rect("bodyO", "front", 2, 10, 4, 2, accent, 0);
   for (const right of [true, false]) {
