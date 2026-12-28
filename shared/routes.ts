@@ -1,3 +1,4 @@
+import tools from "./tools.json";
 /**
  * Public route table.
  *
@@ -30,6 +31,7 @@ export const LEGAL_ALIASES_308: Record<string, string> = {
 
 export const PAGE_ROUTES = [
   "/",
+  ...tools.map(tool => tool.path),
   "/how-to-apply",
   "/image-to-minecraft-skin",
   "/faq",
@@ -49,6 +51,7 @@ export const PAGE_ROUTES = [
 /** Candidate indexable later, after a confirmed official domain only. */
 export const CANDIDATE_INDEXABLE_AFTER_DOMAIN = [
   "/",
+  ...tools.map(tool => tool.path),
   "/how-to-apply",
   "/image-to-minecraft-skin",
   "/faq",

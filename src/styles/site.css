@@ -4415,3 +4415,36 @@ body:has(.error-banner) {
 .skin-viewer canvas { touch-action: none; max-width: 100%; }
 .skin-viewer canvas:active { cursor: grabbing; }
 .skin-viewer .skin-card-canvas { height: 75%; margin: auto; display: block; image-rendering: pixelated; }
+
+.tool-menu { position:relative; font-size:14px }
+.tool-menu summary {cursor:pointer;list-style:none;font-weight:700}
+.tool-menu > div {position:absolute;top:calc(100% + 8px);left:-45px;display:grid;min-width:168px;background:#fffdf7;border:2px solid #231e18;border-radius:12px;padding:8px;box-shadow:3px 4px #231e18;z-index:99}
+.tool-menu > div a {padding:8px 12px;border-radius:6px}
+.tool-menu > div a:hover,.tool-menu a.active {background:#ffe1c4}
+.tool-links {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:18px 0}
+.tool-links a:not(.btn) {text-decoration:underline;text-underline-offset:4px;font-weight:600}
+.tool-links .chip {text-transform:capitalize;cursor:pointer}
+.tool-links .chip[aria-pressed=true] {background:#251f18;color:white}
+.tool-tips {padding:32px 0;margin-top:32px;border-top:1px solid #c8bead}
+.tool-tips p,.page-head p {max-width:70ch;line-height:1.6}
+.tool-gallery .insp-card {background:#fffdf8}
+.tool-gallery h3,.tool-gallery .tool-links {margin:14px}
+.skin-inspector {display:grid;grid-template-columns:1.3fr 1fr;align-items:center;gap:28px;border:2px solid #231e18;border-radius:16px;overflow:hidden;background:#fffdf7;box-shadow:4px 4px #231e18}
+.skin-inspector input {display:block;margin-top:12px;max-width:100%}
+.skin-inspector > div:last-child {min-width:0;padding:16px}
+.inspect-model {background:#e5efdf;height:450px;position:relative}
+.inspect-model.stage-space .stage-preview-figure {height:100%;width:100%;max-width:none;max-height:none}
+@media(max-width:720px){
+.skin-inspector {grid-template-columns:1fr;gap:0}
+.inspect-model {height:320px}
+.tool-menu {font-size:12px}
+.nav-links > a[href="/faq"] {display:none}
+.nav-links {flex-wrap:wrap}
+.tool-gallery .tool-links {gap:8px;margin:8px}
+.tool-gallery .btn {white-space:normal;padding:6px}
+}
+
+.prompt-card {background:#fffaf0;border:1px solid #c6b99d;color:#24201a;border-radius:12px;padding:15px;font:inherit;font-size:clamp(13px,1.25vw,18px);line-height:1.45;cursor:pointer}
+.prompt-card strong {display:block;margin-top:10px;color:#ad3c0b}
+.tool-links .chip {font-size:13px;color:#41382d;background:#fffdf8}
+.tool-links .chip[aria-pressed=true] {color:white}

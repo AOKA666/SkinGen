@@ -1,3 +1,4 @@
+import tools from "../../shared/tools.json";
 import { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { getSession } from "../lib/api";
@@ -36,10 +37,18 @@ export function Nav({ current }: { current?: string }) {
           <span className="brand-name">SkinGen</span>
         </Link>
         <div className="nav-links">
-          <NavLink to="/how-to-apply">How to apply</NavLink>
+          <details className="tool-menu" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
+            <summary>Tools ▾</summary>
+            <div onClick={e => { e.currentTarget.closest("details")!.open = false; }}>
+              <NavLink to="/">From image</NavLink>
+              {tools.map(t => <NavLink key={t.path} to={t.path}>{t.label}</NavLink>)}
+              <NavLink to="/how-to-apply">How to apply</NavLink>
+              <NavLink to="/contact">Contact</NavLink>
+            </div>
+          </details>
+          <NavLink to="/minecraft-skins">Skins</NavLink>
           <NavLink to="/faq">FAQ</NavLink>
           <NavLink to="/pricing">Pricing</NavLink>
-          <NavLink to="/contact">Contact</NavLink>
           {signedIn ? (
             <AccountMenu userLabel={userLabel} onSignedOut={() => setSignedIn(false)} />
           ) : (

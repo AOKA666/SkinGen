@@ -62,7 +62,7 @@ type InspirationItem = {
   prompt: string;
 };
 
-const INSPIRATION_SKINS: readonly InspirationItem[] = [
+export const INSPIRATION_SKINS: readonly InspirationItem[] = [
   {
     id: "crowned-knight",
     title: "Crowned knight",

@@ -102,7 +102,14 @@ const homeBody = `
 <p class="keyword-lead">See the <a href="/image-to-minecraft-skin">image to Minecraft skin guide</a>, learn <a href="/how-to-apply">how to apply a Minecraft skin</a> in Java or Bedrock, or browse the <a href="/faq">generator FAQ</a>.</p>
 `.trim();
 
+const tools = JSON.parse(readFileSync(join(root, "shared/tools.json"), "utf8"));
+const links = '<nav class="wrap tool-links" aria-label="Skin tools"><a href="/">From image</a>' +
+  tools.map(t => `<a href="${t.path}">${t.h}</a>`).join("") + '</nav>';
 const pages = [
+  ...tools.map(t => ({
+    ...t, file: t.path.slice(1) + "/index.html", indexableLater: true,
+    body: `<main class="wrap page-head"><h1>${t.h}</h1><p>${t.description}</p><h2>${t.question}</h2><p>${t.tip}</p></main>`,
+  })),
   {
     path: "/",
     file: "index.html",
@@ -280,8 +287,12 @@ function upsertTitle(html, title) {
   return html.replace("</head>", `  <title>${title}</title>\n  </head>`);
 }
 
+const routeMeta = JSON.stringify(Object.fromEntries(pages.map(p => [p.path, {
+  title: p.title, description: p.description, index: confirmed && p.indexableLater,
+  canonical: confirmed && (p.indexableLater || p.canonicalEvenNoindex) ? siteUrl + p.path : null
+}]))).replaceAll("<", "\\u003c");
 for (const page of pages) {
-  let html = shell;
+  let html = shell.replace("</head>", `<script id="route-meta" type="application/json">${routeMeta}</script></head>`);
   html = upsertTitle(html, page.title);
   html = upsertMeta(html, "name", "description", page.description);
   const robots = confirmed && page.indexableLater ? "index, follow" : "noindex, nofollow";
@@ -294,7 +305,7 @@ for (const page of pages) {
     html = html.replace("</head>", `  <link rel="canonical" href="${canon}" />\n  <meta property="og:url" content="${canon}" />\n  </head>`);
   }
 
-  const prerender = `\n    <div id="prerender">${page.body}\n${FOOTER}</div>\n`;
+  const prerender = `\n    <div id="prerender">${page.body}${links}\n${FOOTER}</div>\n`;
   if (html.includes('<div id="root"></div>')) {
     html = html.replace('<div id="root"></div>', `<div id="root"></div>${prerender}`);
   } else if (html.includes('<div id="root">')) {

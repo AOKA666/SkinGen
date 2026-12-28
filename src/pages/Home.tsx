@@ -1,3 +1,5 @@
+import { Tips } from "./Tools";
+import tools from "../../shared/tools.json";
 import { track } from "../lib/site-events";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -60,7 +62,8 @@ function isStandardSkinPng(file: File): Promise<boolean> {
   });
 }
 
-export default function Home() {
+export default function Home({ initial = "image" }: { initial?: "image" | "free" | "text" }) {
+  const tool = tools.find(t => t.path === window.location.pathname);
   const {
     session,
     prompt,
@@ -96,7 +99,7 @@ export default function Home() {
   const [stageInView, setStageInView] = useState(true);
   const [readyBannerPending, setReadyBannerPending] = useState(false);
   /** Default generate mode is image-to-skin; text and Free builder are mode tabs. */
-  const [genMode, setGenMode] = useState<"image" | "text" | "free">("image");
+  const [genMode, setGenMode] = useState<"image" | "text" | "free">(initial);
   /** Active parametric spec for Free builder. */
   const [activeSpec, setActiveSpec] = useState<SkinSpec>(() => sanitize(FREE_BUILDER_PRESETS[0]!.spec));
   /** Edit skin opens direct 3D painting; optional after a skin exists. */
@@ -166,7 +169,7 @@ export default function Home() {
   // Tab title notification: when a generation finishes while the user is in
   // another tab, update the title so they notice and come back to download.
   const prevPhaseRef = useRef<Phase>(phase);
-  const baseTitleRef = useRef<string>("");
+  const baseTitleRef = useRef(tool?.title ?? "SkinGen — Minecraft AI Skin Generator from Image");
   const pendingTitleAlertRef = useRef(false);
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -336,6 +339,15 @@ export default function Home() {
   const showingExample = !hasSkin && phase !== "generating";
   const rotating = showingExample ? exampleSpin : spinning && showViewer;
   const busy = phase === "generating";
+  useEffect(() => {
+    if (initial !== "free" || hasSkin || busy) return;
+    let cancelled = false;
+    const { pixels } = renderParamSkin(activeSpec, false);
+    void pixelsToPngBlob(pixels, 64, 64).then(blob => {
+      if (!cancelled) applyLocalSkinBlob(blob, activeSpec, FREE_BUILDER_PRESETS[0]!.name);
+    });
+    return () => { cancelled = true; };
+  }, [initial]);
 
   useEffect(() => {
     if (!hasSkin && leftStep === "edit") setLeftStep("generate");
@@ -724,13 +736,13 @@ export default function Home() {
           <div className={`wrap workbench${leftStep === "edit" ? " is-edit" : " is-generate"}`}>
             <div className="bench-header">
               <div className="bench-header-main">
-                <h1>
+                {tool ? <><h1>{tool.h}</h1><p className="subhead">{tool.description}</p></> : <><h1>
                   <span className="h1-brand">SkinGen</span> — Minecraft AI <span className="h1-accent">skin generator</span> from
                   image
                 </h1>
                 <p className="subhead">
                   Upload a photo or drawing, or switch to describe a character.
-                </p>
+                </p></>}
               </div>
             </div>
             <nav className="workbench-steps workbench-steps-pills" role="tablist" aria-label="Generate or edit">
@@ -969,6 +981,7 @@ export default function Home() {
                         placeholder="A pink-haired girl in a sailor uniform with striped socks"
                         onChange={(e) => setPrompt(e.target.value)}
                       />
+                      {initial === "text" && <div className="tool-links">{[["Frog hoodie","Green frog hoodie with a cream pocket, dark jeans and white sneakers"],["Ice knight","Knight in ice blue armor with a silver crown and dark boots"],["Space pilot","Orange flight suit, navy gloves and a gold visor"]].map(([label,value]) => <button type="button" className="btn btn-mini" key={label} disabled={busy} onClick={() => setPrompt(value)}>{label}</button>)}</div>}
                     </div>
                   )}
                   <div className="style-picker" role="group" aria-label="Generation style">
@@ -1068,11 +1081,11 @@ export default function Home() {
                       isGuest={remaining?.kind === "guest"}
                     />
                   ) : (
-                    <div className="stage-example-wrap" aria-label="Image to skin style preview">
+                    <div className="stage-example-wrap" aria-label="Skin style preview">
                       <div className="stage-example">
                         <figure>
-                          <img src="/assets/illustrations/teen.png" alt="Student wearing a plaid shirt and carrying books" />
-                          <figcaption>Example photo</figcaption>
+                          {genMode === "text" ? <button type="button" className="prompt-card" onClick={() => setPrompt("A student in a red plaid shirt, white tee, dark jeans and sneakers")}>“A student in a red plaid shirt, white tee, dark jeans and sneakers”<br/><strong>Use prompt →</strong></button> : <img src="/assets/illustrations/teen.png" alt="Student wearing a plaid shirt and carrying books" />}
+                          <figcaption>{genMode === "text" ? "Example prompt" : "Example photo"}</figcaption>
                         </figure>
                         <span className="stage-example-arrow" aria-hidden="true">→</span>
                         <figure>
@@ -1202,7 +1215,7 @@ export default function Home() {
           if (f) void onImport(f);
         }}
       />
-      <HomeLower isGenerating={busy} onRemixSkin={handleRemixSkin} />
+      {tool ? <Tips tool={tool} /> : <HomeLower isGenerating={busy} onRemixSkin={handleRemixSkin} />}
       <Footer />
     </div>
   );

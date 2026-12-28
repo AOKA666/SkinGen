@@ -1,0 +1,47 @@
+[
+  {
+    "path": "/minecraft-skin-maker",
+    "h": "Free Minecraft Skin Maker",
+    "label": "Maker",
+    "description": "Build a skin without AI credits. Start with a preset, change the outfit and download your 64\u00d764 PNG.",
+    "question": "How to make a skin from scratch",
+    "tip": "Choose a base, then match the hair, outfit and shoes. Check the back before you export. For small details like a sleeve stripe, switch to Edit on 3D.",
+    "title": "Free Minecraft Skin Maker | SkinGen"
+  },
+  {
+    "path": "/minecraft-skin-editor",
+    "h": "Minecraft Skin Editor",
+    "label": "3D editor",
+    "description": "Paint directly on a Minecraft skin in 3D. Import a 64\u00d764 PNG or start with a template, then export your edits.",
+    "question": "Which arm width should I use?",
+    "tip": "Classic arms are four pixels wide. Slim arms are three. If a stripe appears along the sleeve, check the model before painting. Save a copy before leaving.",
+    "title": "Minecraft Skin Editor | SkinGen"
+  },
+  {
+    "path": "/text-to-minecraft-skin",
+    "h": "AI Minecraft Skin Generator from Text",
+    "label": "From text",
+    "description": "Describe a character, choose a style and turn your words into a Minecraft skin. Preview the result before downloading.",
+    "question": "How to write a skin prompt",
+    "tip": "Start with a main color and one recognizable feature. Try a navy jacket with a yellow lightning bolt. Large shapes read better than lettering on a small texture.",
+    "title": "AI Minecraft Skin Generator from Text | SkinGen"
+  },
+  {
+    "path": "/minecraft-skin-viewer",
+    "h": "Minecraft Skin Viewer",
+    "label": "3D viewer",
+    "description": "Preview a 64\u00d764 Minecraft skin PNG in your browser. Rotate the model, test a walking pose and compare Classic and Slim arms.",
+    "question": "Check the seams in motion",
+    "tip": "Turn the model around to inspect the back of the head. Start walking to see the inside of the arms and legs. Your selected file stays in this browser.",
+    "title": "Minecraft Skin Viewer | SkinGen"
+  },
+  {
+    "path": "/minecraft-skins",
+    "h": "Minecraft Skins Gallery",
+    "label": "Skins",
+    "description": "Explore 11 Minecraft skins in 3D. Download a free PNG or open a design in the editor to make your own version.",
+    "question": "Make a design your own",
+    "tip": "Drag a character to see the back. Choose Edit to change a detail, or download the original PNG and import it into Minecraft.",
+    "title": "Minecraft Skins Gallery | SkinGen"
+  }
+]
