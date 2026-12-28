@@ -113,6 +113,7 @@ function robotsTxt(env: Env): Response {
     });
   }
   const body = [
+    "# SkinGen robots.txt — search and AI crawlers are welcome on public pages.",
     "User-agent: *",
     "Allow: /",
     "Disallow: /login",
@@ -195,6 +196,14 @@ export default {
     if (path === "/sitemap.xml") {
       const preview = isPreview(env);
       return applyCommonHeaders(sitemapXml(env), env, preview);
+    }
+    if (path === "/llms.txt") {
+      const preview = isPreview(env);
+      const res = await env.ASSETS.fetch(request);
+      const headers = new Headers(res.headers);
+      headers.set("content-type", "text/plain; charset=utf-8");
+      headers.set("cache-control", preview ? "no-store" : "public, max-age=300");
+      return applyCommonHeaders(new Response(res.body, { status: res.status, headers }), env, preview);
     }
 
     if (path.startsWith("/api/")) {

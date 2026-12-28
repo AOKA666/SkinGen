@@ -1,0 +1,101 @@
+[
+  {
+    "id": "crowned-knight",
+    "title": "Crowned knight",
+    "tag": "Fantasy",
+    "tint": "sky",
+    "skin": "/assets/skins/remix/remix-crowned-knight-64.png",
+    "prompt": "A knight wearing steel plate armor, dark gauntlets, and a golden crown with a red gem",
+    "featured": true
+  },
+  {
+    "id": "crimson-gold-mech",
+    "title": "Crimson gold mech",
+    "tag": "Sci-Fi",
+    "tint": "peach",
+    "skin": "/assets/skins/remix/remix-crimson-gold-mech-64.png",
+    "prompt": "A futuristic red and gold mech suit with glowing cyan eyes and a chest core",
+    "featured": true
+  },
+  {
+    "id": "sailor-uniform",
+    "title": "Sailor uniform",
+    "tag": "Anime",
+    "tint": "lilac",
+    "skin": "/assets/skins/remix/remix-sailor-uniform-64.png",
+    "prompt": "A brown-haired girl in a classic navy and white sailor uniform with a red cap and striped socks",
+    "featured": true
+  },
+  {
+    "id": "orange-hoodie",
+    "title": "Orange hoodie",
+    "tag": "Casual",
+    "tint": "gold",
+    "skin": "/assets/skins/remix/remix-orange-hoodie-64.png",
+    "prompt": "A casual character wearing an orange hoodie with white drawstrings, dark jeans, and sneakers",
+    "featured": true
+  },
+  {
+    "id": "scarf-sweater",
+    "title": "Scarf sweater",
+    "tag": "Cozy",
+    "tint": "sage",
+    "skin": "/assets/skins/remix/remix-scarf-sweater-64.png",
+    "prompt": "A cozy traveler wearing a cream knit sweater, red scarf, dark pants, and brown lace-up boots",
+    "featured": true
+  },
+  {
+    "id": "trail-backpacker",
+    "title": "Trail backpacker",
+    "tag": "Adventure",
+    "tint": "sage",
+    "skin": "/assets/skins/remix/remix-trail-backpacker-64.png",
+    "prompt": "An explorer in a brown leather jacket, olive backpack straps, jeans, and hiking boots",
+    "featured": true
+  },
+  {
+    "id": "heart-tee-scholar",
+    "title": "Heart tee scholar",
+    "tag": "Everyday",
+    "tint": "sky",
+    "skin": "/assets/skins/remix/remix-heart-tee-scholar-64.png",
+    "prompt": "A student wearing glasses, a white t-shirt with a red heart motif, and dark shorts",
+    "featured": true
+  },
+  {
+    "id": "crimson-tie-coat",
+    "title": "Crimson tie coat",
+    "tag": "Formal",
+    "tint": "lilac",
+    "skin": "/assets/skins/remix/remix-crimson-tie-coat-64.png",
+    "prompt": "A sharp dark suit coat with a deep crimson tie, cuff trim, and tall black boots",
+    "featured": true
+  },
+  {
+    "id": "forest-scout",
+    "title": "Forest scout",
+    "tag": "Adventure",
+    "tint": "sage",
+    "skin": "/assets/skins/remix/remix-forest-scout-64.png",
+    "prompt": "A woodland scout in an olive hooded tunic, leather belt, and dark boots",
+    "featured": false
+  },
+  {
+    "id": "royal-blue",
+    "title": "Royal blue",
+    "tag": "Fantasy",
+    "tint": "sky",
+    "skin": "/assets/skins/remix/remix-royal-blue-64.png",
+    "prompt": "A fantasy adventurer wearing a cobalt blue coat, trim armor accents, and boots",
+    "featured": false
+  },
+  {
+    "id": "sunset-heart",
+    "title": "Sunset heart",
+    "tag": "Anime",
+    "tint": "peach",
+    "skin": "/assets/skins/remix/remix-sunset-heart-64.png",
+    "prompt": "An anime-inspired character with warm pink hair, heart motif outfit, and pastel accents",
+    "featured": false
+  }
+]

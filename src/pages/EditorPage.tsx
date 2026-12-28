@@ -1,3 +1,5 @@
+import { Tips, selectedSkin } from "./Tools";
+import tools from "../../shared/tools.json";
 import { track } from "../lib/site-events";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -26,9 +28,11 @@ export default function EditorPage() {
 }
 
 function Editor({ job, slim }: { job: string | null; slim: boolean }) {
+  const tool = tools.find(t => t.path === location.pathname);
+  const sample = tool ? selectedSkin() : undefined;
   const [status, setStatus] = useState(job ? "loading" : "ready");
-  const [skinUrl, setSkinUrl] = useState<string | null>(BLANK_SKIN_URL);
-  const [skinLabel, setSkinLabel] = useState<string>("Blank template");
+  const [skinUrl, setSkinUrl] = useState<string | null>(sample?.skin ?? BLANK_SKIN_URL);
+  const [skinLabel, setSkinLabel] = useState<string>(sample?.title ?? "Blank template");
   const [model, setModel] = useState<SkinModel>(job && slim ? "slim" : "classic");
   const { gate } = useWorkbench();
   const importRef = useRef<HTMLInputElement>(null);
@@ -80,6 +84,7 @@ function Editor({ job, slim }: { job: string | null; slim: boolean }) {
           </div>
         )}
       </main>
+      {tool && <Tips tool={tool} />}
     </InnerChrome>
   );
 
@@ -128,7 +133,7 @@ function Editor({ job, slim }: { job: string | null; slim: boolean }) {
       <main id="main" className="wrap">
         <div className="page-head">
           <p className="kicker">Direct 3D painting · Preview</p>
-          <h1>Paint directly on the 3D skin</h1>
+          <h1>{tool?.h ?? "Paint directly on the 3D skin"}</h1>{tool && <p>{tool.description}</p>}
         </div>
         {job && <p>Download your edits before leaving. Your original stays in <Link to="/account">My skins</Link>.</p>}
         {gate?.kind === "gems" && (
@@ -224,6 +229,7 @@ function Editor({ job, slim }: { job: string | null; slim: boolean }) {
           }}
         />
       </main>
+      {tool && <Tips tool={tool} />}
     </InnerChrome>
   );
 }
