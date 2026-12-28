@@ -33,6 +33,7 @@ import { GeneratingStage } from "../components/GeneratingStage";
 import { GallerySkin } from "../components/GallerySkin";
 import { EmeraldIcon } from "../components/EmeraldIcon";
 import { ResultFeedback } from "../components/ResultFeedback";
+import { ShareSkinModal } from "../components/ShareSkinModal";
 import { SKIN_STYLES, getSkinStyle, type SkinStyleId } from "@shared/skin-styles";
 import {
   MAX_CLIENT_UPLOAD_BYTES,
@@ -107,6 +108,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
   const [leftStep, setLeftStep] = useState<"generate" | "edit">("generate");
   const [preparingFile, setPreparingFile] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   const [examplePose, setExamplePose] = useState<{ back: boolean }>();
   const [reducedMotion, setReducedMotion] = useState(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -790,6 +792,13 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                       <button
                         type="button"
                         className="btn btn-mini"
+                        onClick={() => setShareOpen(true)}
+                      >
+                        Share
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-mini"
                         onClick={() => void download("mcpack")}
                       >
                         .mcpack
@@ -1173,6 +1182,15 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                       </button>
                       <button
                         type="button"
+                        className="btn btn-stage"
+                        disabled={!showViewer}
+                        aria-disabled={!showViewer}
+                        onClick={() => setShareOpen(true)}
+                      >
+                        Share
+                      </button>
+                      <button
+                        type="button"
                         className="btn btn-primary btn-stage-download"
                         disabled={!showViewer}
                         aria-disabled={!showViewer}
@@ -1216,6 +1234,16 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
           const f = e.target.files?.[0];
           if (f) void onImport(f);
         }}
+      />
+      <ShareSkinModal
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        jobId={job?.job_status === "succeeded" ? job.job_id : null}
+        model={model}
+        defaultTitle={skinName || null}
+        skinSource={liveTextureRef.current || editorCanvasRef.current || skinUrl}
+        includePngBytes={dirty || !job || job.job_status !== "succeeded"}
+        analyticsSource={leftStep === "edit" ? "home_edit" : "home"}
       />
       {tool ? <Tips tool={tool} /> : <HomeLower isGenerating={busy} onRemixSkin={handleRemixSkin} />}
       <Footer />

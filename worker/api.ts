@@ -41,6 +41,13 @@ import { recoverStaleRunningGenerateJobs } from "./jobs-stale";
 import { completeGenerateFromRawIfNeeded } from "./complete-from-raw";
 import { getLiveJobProgress, runLiveGenerateFollowThrough } from "./generate-follow-through";
 import { rawModelObjectKeys, canServeRawModelBytes, findRawModelObject, rawAssetPath, rawAssetUrlIfPresent } from "./job-raw";
+import {
+  handleCreateShare,
+  handleGetShareCard,
+  handleGetShareMcpack,
+  handleGetShareMeta,
+  handleGetShareSkin,
+} from "./share";
 import { backendMode, isPreview, num, type Env } from "./types";
 import {
   createEmeraldCheckoutSession,
@@ -308,6 +315,15 @@ export async function handleApi(request: Request, env: Env, url: URL, ctx?: Work
   if (path === "/api/generate" && method === "POST") return generate(request, env, ctx);
   if (path === "/api/generate/progress" && method === "GET") return generateProgress(request, env);
   if (path === "/api/export" && method === "POST") return exportJob(request, env);
+  if (path === "/api/share" && method === "POST") return handleCreateShare(request, env);
+  const shareSkinMatch = path.match(/^\/api\/share\/([A-Za-z0-9]{8,16})\/skin\.png$/);
+  if (shareSkinMatch && method === "GET") return handleGetShareSkin(env, shareSkinMatch[1]!, url, ctx);
+  const shareCardMatch = path.match(/^\/api\/share\/([A-Za-z0-9]{8,16})\/card\.png$/);
+  if (shareCardMatch && method === "GET") return handleGetShareCard(env, shareCardMatch[1]!);
+  const shareMcpackMatch = path.match(/^\/api\/share\/([A-Za-z0-9]{8,16})\/mcpack$/);
+  if (shareMcpackMatch && method === "GET") return handleGetShareMcpack(env, shareMcpackMatch[1]!, ctx);
+  const shareMetaMatch = path.match(/^\/api\/share\/([A-Za-z0-9]{8,16})$/);
+  if (shareMetaMatch && method === "GET") return handleGetShareMeta(env, shareMetaMatch[1]!, request, ctx);
   if (path === "/api/contact" && method === "POST") return contact(request, env);
   const deletion = path.match(/^\/api\/history\/([a-f0-9-]+)$/i);
   if (deletion && method === "DELETE") {
