@@ -337,6 +337,15 @@ function longHairHang(p: Painter, S: SkinSpec) {
       p.px("bodyO", "left", 2, y, mid, 1);
     }
   }
+  if (S.photo?.frontLocks && S.hair.style === "long") {
+    for (const x of [0, 7]) {
+      const inner = x === 0 ? 1 : 6;
+      p.rect("headO", "front", x, 5, 1, 3, mid, 0);
+      p.rect("bodyO", "front", x, 0, 1, 4, mid, 0);
+      p.rect("bodyO", "front", inner, 0, 1, 8, c, 0);
+      p.px("bodyO", "front", inner, 8, mid, 0);
+    }
+  }
   // Connect asymmetric side-swept bangs seamlessly onto the front shoulder (bodyO.front).
   if (S.hair.bangs === "left" || S.hair.bangs === "right") {
     const coverLeft = S.hair.bangs === "left";
@@ -722,6 +731,25 @@ function hairAccessory(p: Painter, S: SkinSpec) {
   }
 
   if (A.style === "headband") {
+    if (S.photo?.foreheadBand) {
+      for (const face of SIDES) {
+        p.rect("headO", face, 0, 1, 8, 1, c, 0);
+        p.rect("headO", face, 0, 2, 8, 1, dk, 0);
+      }
+      if (S.photo.feather) {
+        const left = side !== "right";
+        const x = left ? 6 : 1;
+        const edge = left ? 7 : 0;
+        const face = left ? "left" : "right";
+        const f = S.photo.feather;
+        p.px("headO", "front", x, 2, S.photo.trim ?? hi, 0);
+        p.px("headO", "front", x, 1, mul(f, 0.85), 0);
+        p.rect("headO", "front", edge, 0, 1, 2, f, 0);
+        p.rect("headO", "top", edge, 5, 1, 3, f, 0);
+        p.rect("headO", face, left ? 0 : 5, 0, 3, 1, f, 0);
+      }
+      return;
+    }
     // Clean continuous headband across top of head and down both temples.
     p.rect("headO", "top", 0, 3, 8, 2, c, 0);
     p.rect("headO", "top", 1, 3, 6, 1, hi, 0);
@@ -2028,6 +2056,38 @@ function paintCape(p: Painter, S: SkinSpec) {
   }
 }
 
+// Split the skirt of an open coat between the moving legs, leaving trousers visible.
+function paintRobe(p: Painter, S: SkinSpec) {
+  const { color, accent } = S.top;
+  const trim = S.photo?.trim;
+  const shadow = mul(color, 0.76);
+  for (const face of SIDES) {
+    const w = p.dims("body", face)[0];
+    p.rect("bodyO", face, 0, 10, w, 2, color, 0.5);
+    if (S.photo?.waist === "belt") p.rect("bodyO", face, 0, 9, w, 1, S.bottom.accent, 0);
+  }
+  p.rect("bodyO", "front", 2, 10, 4, 2, accent, 0);
+  for (const right of [true, false]) {
+    const leg = right ? "rLegO" : "lLegO";
+    const outer = right ? "right" : "left";
+    p.rect(leg, "back", 0, 0, 4, 10, color, 1);
+    p.rect(leg, outer, 0, 0, 4, 10, color, 1);
+    p.rect(leg, "back", right ? 0 : 3, 0, 1, 10, shadow, 0);
+    for (let y = 0; y < 10; y++) {
+      const width = y < 3 || y >= 7 ? 2 : 1;
+      p.rect(leg, "front", right ? 0 : 4 - width, y, width, 1, color, 0.5);
+      if (y < 4) {
+        const lining = y < 2 ? 2 : 1;
+        p.rect(leg, "front", right ? width : 4 - width - lining, y, lining, 1, accent, 0);
+      }
+    }
+    if (trim) {
+      p.pat(leg, outer, [".xx.", "x..x", "x.xx", ".xx."], { x: trim }, 0, 0, 6);
+      p.pat(leg, "front", right ? ["x...", ".x..", "xx.."] : ["...x", "..x.", "..xx"], { x: trim }, 0, 0, 7);
+    }
+  }
+}
+
 export function paintSkin(p: Painter, S: SkinSpec) {
   paintHead(p, S);
   (SIDES as readonly string[]).concat("top").forEach((f) => p.fill("body", f, S.top.color, 1));
@@ -2040,6 +2100,7 @@ export function paintSkin(p: Painter, S: SkinSpec) {
   shoes(p, S);
   paintGloves(p, S);
   if (S.photo) paintPhotoDetails(p, S, S.photo);
+  if (S.photo?.robe && S.top.style === "jacket") paintRobe(p, S);
   if (S.top.cape) paintCape(p, S);
   // After clothes so hanging strands read over bodyO back / neck in 3D.
   longHairHang(p, S);

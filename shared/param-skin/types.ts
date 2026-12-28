@@ -97,6 +97,11 @@ export type SkinSpec = {
   /** Optional standalone gloves / fingerless gloves / arm warmers for ANY outfit (rendered raised on armO). */
   gloves?: { style: Exclude<GlovesStyle, "none">; color: string; cuff?: string };
   photo?: {
+    robe?: boolean;
+    trim?: string;
+    frontLocks?: boolean;
+    foreheadBand?: boolean;
+    feather?: string;
     backpack?: string;
     sleeves?: "sleeveless" | "short" | "elbow" | "long" | "none";
     strap?: "left" | "right" | "both";

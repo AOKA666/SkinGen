@@ -1092,3 +1092,26 @@ test("single sleeveless photo top leaves arms bare and only draws explicit belts
     assert.equal(belted.pixels[index(23,45)+3], 255);
   }
 });
+
+test("open robe panels, forehead band and paired locks are opt-in", () => {
+  const base = {
+    skin: "#ffead7", hair: { style: "long", color: "#ffe2a8" },
+    eyes: { color: "#548ac6" }, hat: { style: "none" },
+    hairAcc: { style: "headband", color: "#252644", side: "left" },
+    top: { style: "jacket", color: "#4b61c1", accent: "#fffafa", detail: "plain" },
+    bottom: { style: "jeans", color: "#302e41", accent: "#85c667" },
+    shoes: { style: "sneaker", color: "#364299" },
+  };
+  const photo = { waist: "belt", sleeves: "long", necklace: "#cda238" };
+  const before = render(sanitize({ ...base, photo })).pixels;
+  const after = render(sanitize({ ...base, photo: { ...photo, robe: true, trim: "#e8b444",
+    foreheadBand: true, feather: "#ffffff", frontLocks: true } })).pixels;
+  const alpha = (x: number, y: number) => 4 * (64 * y + x) + 3;
+  for (const [x, y] of [[4,40],[7,56],[21,42],[26,42]]) {
+    assert.equal(before[alpha(x,y)], 0);
+    assert.equal(after[alpha(x,y)], 255);
+  }
+  const band = alpha(43,9) - 3;
+  assert.ok(before[band] > 200 && after[band] < 60);
+  assert.equal(after[alpha(7,41)], 0);
+});
