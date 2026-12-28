@@ -616,3 +616,45 @@ test("follow-through reports ordered real server progress stages", async () => {
   });
   assert.deepEqual(seenStages, ["analyzing", "rendering"]);
 });
+
+test("image-to-params sends reasoning_effort low and retries once if rejected with HTTP 400", async () => {
+  const { env } = makeEnv();
+  const seenEfforts: Array<unknown> = [];
+  await withFetch(async (_input, init) => {
+    const body = JSON.parse(String((init as RequestInit).body));
+    seenEfforts.push(body.reasoning_effort);
+    if (seenEfforts.length === 1) {
+      return new Response(
+        JSON.stringify({ error: { message: "Unknown parameter: reasoning_effort", type: "invalid_request_error" } }),
+        { status: 400 },
+      );
+    }
+    return new Response(
+      JSON.stringify({
+        model: "deepseek-flash",
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              slim: true,
+              skin: "#f1c7a5",
+              hair: { style: "long", color: "#2a1a10" },
+              top: { style: "hoodie", color: "#3f7fd0", accent: "#ffffff" },
+              bottom: { style: "jeans", color: "#34425e" },
+              shoes: { style: "sneaker", color: "#2e2e36" },
+            }),
+          },
+        }],
+      }),
+      { status: 200 },
+    );
+  }, async () => {
+    const live = await generateParamSkin(env, {
+      source: "image",
+      prompt: "",
+      model: "slim",
+      upload: tinyPng(),
+    });
+    assert.equal(live.method, "param");
+  });
+  assert.deepEqual(seenEfforts, ["low", undefined]);
+});

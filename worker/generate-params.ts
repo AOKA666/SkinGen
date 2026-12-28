@@ -445,42 +445,57 @@ export type ChatUserContent = string | ChatContentPart[];
 async function postChatCompletions(
   env: Env,
   content: ChatUserContent,
-  opts?: { model?: string; timeoutMs?: number },
+  opts?: { model?: string; timeoutMs?: number; reasoningEffort?: "none" | "low" | "medium" | "high" },
 ): Promise<{ text: string; model_id: string; usage?: ImageUsage }> {
   const key = deepseekKey(env);
   if (!key) throw new Error("model_unavailable");
   const model = (opts?.model || deepseekModel(env)).trim() || deepseekModel(env);
   const endpoint = chatCompletionsUrl(deepseekBaseUrl(env));
   const timeoutMs = opts?.timeoutMs ?? PARAM_REQUEST_TIMEOUT_MS;
-  let res: Response;
-  let rawText: string;
-  try {
-    ({ res, rawText } = await fetchTextWithDeadline(
-      endpoint,
-      {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${key}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          model,
-          temperature: 0,
-          messages: [{ role: "user", content }],
-        }),
-      },
-      timeoutMs,
-    ));
-  } catch (err) {
-    const aborted =
-      (err instanceof Error && (err.name === "AbortError" || /aborted|timed out|timeout/i.test(err.message))) ||
-      (typeof err === "object" && err !== null && (err as { name?: string }).name === "AbortError");
-    throw new ParamRelayError(PARAM_MODEL_UNAVAILABLE, {
+
+  const sendOnce = async (includeReasoningEffort: boolean) => {
+    const payload: Record<string, unknown> = {
       model,
-      endpoint: RELAY_ENDPOINT_FORM,
-      outcome: aborted ? "timeout" : "network",
-    });
+      temperature: 0,
+      messages: [{ role: "user", content }],
+    };
+    if (includeReasoningEffort && opts?.reasoningEffort) {
+      payload.reasoning_effort = opts.reasoningEffort;
+    }
+    let res: Response;
+    let rawText: string;
+    try {
+      ({ res, rawText } = await fetchTextWithDeadline(
+        endpoint,
+        {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${key}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(payload),
+        },
+        timeoutMs,
+      ));
+    } catch (err) {
+      const aborted =
+        (err instanceof Error && (err.name === "AbortError" || /aborted|timed out|timeout/i.test(err.message))) ||
+        (typeof err === "object" && err !== null && (err as { name?: string }).name === "AbortError");
+      throw new ParamRelayError(PARAM_MODEL_UNAVAILABLE, {
+        model,
+        endpoint: RELAY_ENDPOINT_FORM,
+        outcome: aborted ? "timeout" : "network",
+      });
+    }
+    return { res, rawText };
+  };
+
+  let { res, rawText } = await sendOnce(Boolean(opts?.reasoningEffort));
+  // Fail-safe: if an upstream gateway rejects reasoning_effort with HTTP 400, retry once without it.
+  if (!res.ok && res.status === 400 && opts?.reasoningEffort && /reasoning_effort|unknown|unrecognized|extra_forbidden/i.test(rawText)) {
+    ({ res, rawText } = await sendOnce(false));
   }
+
   let body: unknown = {};
   let parsed = false;
   try {
@@ -577,7 +592,11 @@ export async function designSpecFromImage(
   ];
   const visionModel = deepseekVisionModel(env);
   try {
-    const ran = await postChatCompletions(env, content, { model: visionModel, timeoutMs: opts?.timeoutMs });
+    const ran = await postChatCompletions(env, content, {
+      model: visionModel,
+      timeoutMs: opts?.timeoutMs,
+      reasoningEffort: "low",
+    });
     try {
       const parsed = readDesign(ran.text);
       // Older vision responses may omit optional accessory data.

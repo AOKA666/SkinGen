@@ -14,7 +14,7 @@ const LIKENESS_RULES_ZH = `像度规则（64×64 UV，不编造字段）：
 
 /** Concise likeness rules for vision image prompt (English). */
 const LIKENESS_RULES_EN = `Rules (64×64 UV, no invented fields):
-- Long/twin-tail/past-shoulder hair→hair.style MUST be "long". Match true hex. Feminine/anime→slim:true, eyes "anime" (cartoon sclera→"wide").
+- Long/twin-tail/past-shoulder hair→hair.style MUST be "long". Match hex. Feminine/anime→slim:true, eyes "anime" (cartoon→"wide"; "slit"/"angled"/"visor" mask/helmet only).
 - Long coats/wizard robes/cloaks/open jackets→top.style "jacket" (hooded:"hoodie", blazer+tie:"suit"). Mini skirt:"skirt"; long skirt/gown:"longskirt".
 - hair.bangs defaults "none"; set "left"/"right" ONLY if one entire eye is hidden.
 - Overtop→top.overtop; standalone gloves→gloves; clip/bow/flower/headband/ears/star→hairAcc (side="left"=wearer left/viewer right); left-chest crest→top.emblem "badge"+top.badgeColors.
