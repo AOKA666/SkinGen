@@ -15,7 +15,7 @@ const LIKENESS_RULES_ZH = `像度规则（64×64 UV，不编造字段）：
 /** Concise likeness rules for vision image prompt (English). */
 const LIKENESS_RULES_EN = `Rules (64×64 UV, no invented fields):
 - Long/twin-tail/past-shoulder hair→hair.style MUST be "long". Match hex. Feminine/anime→slim:true, eyes "anime" (cartoon→"wide"; "slit"/"angled"/"visor" mask/helmet only).
-- Long coats/wizard robes/cloaks/open jackets→top.style "jacket" (hooded:"hoodie", blazer+tie:"suit"). Mini skirt:"skirt"; long skirt/gown:"longskirt".
+- Long coats/wizard robes/cloaks/open jackets→top.style "jacket" (top.accent=inner chest shirt; hooded:"hoodie", blazer+tie:"suit"). Mini skirt:"skirt"; long skirt/gown:"longskirt". bottom.accent=belt/sash/trim.
 - hair.bangs defaults "none"; set "left"/"right" ONLY if one entire eye is hidden.
 - Overtop→top.overtop; standalone gloves→gloves; clip/bow/flower/headband/ears/star→hairAcc (side="left"=wearer left/viewer right); left-chest crest→top.emblem "badge"+top.badgeColors.
 - Fabric hero/ninja suit→top.style "bodysuit" (not armor); cape ONLY in top.cape; bare hands→top.gloves=false; masked→hat.style "mask" (color2=dark rim), eyes "angled"|"slit"|"visor", hair "none", mouth "none".
@@ -77,7 +77,7 @@ texture:${ENUM.texture.join("|")}, shade:${ENUM.shade.join("|")}
 photo:{sleeves?:"sleeveless"|"short"|"elbow"|"long",waist:"loose"|"belt"|"plain",fringe:bool,digits:str,ink:hex,robe?:bool,trim?:hex,frontLocks?:bool,foreheadBand?:bool,feather?:hex,backpack?:hex,strap?:"left"|"right"|"both",headphones?:hex,necklace?:hex,watch?:hex,wrist?:"left"|"right"}
 Photo cues (omit absent; ignore background; waist-cropped→dark jeans):
 - Tank/sleeveless→photo.sleeves="sleeveless", top.style="tshirt", detail="plain", accent=color, omit overtop. waist="belt" ONLY if visible. Never infer headband from hairline/shine.
-- Open knee+ robe/coat→jacket+photo.robe=true, accent=lining, photo.trim=hem hex if embroidered. Chest locks→hair="long"+photo.frontLocks=true. Forehead band→hairAcc="headband"+photo.foreheadBand=true (+photo.feather).
+- Open knee+ robe/coat→jacket+photo.robe=true, top.accent=visible inner chest shirt/tunic (NOT sleeve lining), bottom.accent=waist sash/belt hex, photo.trim=hem hex if embroidered. Chest locks→hair="long"+photo.frontLocks=true. Forehead band→hairAcc="headband"+photo.foreheadBand=true (+photo.feather).
 - Plaid overshirt→jacket+detail="plaid", color=ground, extra=check, accent=inner shirt (or ground if closed). Numeric shirt→detail="plain", emblem="none", photo.digits+ink.
 ${LIKENESS_RULES_EN}${styleHint ? `\n${styleHint}` : ""}
 ${designRules(style)}
