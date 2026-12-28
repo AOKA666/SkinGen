@@ -137,6 +137,11 @@ export function AccountMenu({
               </span>
             </p>
           ) : null}
+          <button type="button" role="menuitem" onClick={() => {
+            setOpen(false);
+            setHover(false);
+            navigate("/account");
+          }}>My skins</button>
           {error ? <p role="alert">{error}</p> : null}
           <button
             type="button"

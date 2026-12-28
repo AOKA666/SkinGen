@@ -1,6 +1,6 @@
 import { track } from "../lib/site-events";
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { InnerChrome } from "../components/Layout";
 import { exportEditorPng, importEditorPng } from "../components/PixelEditor";
 import { SkinEditor3D } from "../components/SkinEditor3D";
@@ -18,9 +18,18 @@ import type { SkinModel } from "@contracts/types";
 const BLANK_SKIN_URL = "/assets/skins/blank-classic-64.png";
 
 export default function EditorPage() {
+  const { hash } = useLocation();
+  const params = new URLSearchParams(hash.slice(1));
+  const job = params.get("skin");
+  const slim = params.get("model") === "slim";
+  return <Editor key={hash} job={job} slim={slim} />;
+}
+
+function Editor({ job, slim }: { job: string | null; slim: boolean }) {
+  const [status, setStatus] = useState(job ? "loading" : "ready");
   const [skinUrl, setSkinUrl] = useState<string | null>(BLANK_SKIN_URL);
   const [skinLabel, setSkinLabel] = useState<string>("Blank template");
-  const [model, setModel] = useState<SkinModel>("classic");
+  const [model, setModel] = useState<SkinModel>(job && slim ? "slim" : "classic");
   const { gate } = useWorkbench();
   const importRef = useRef<HTMLInputElement>(null);
   const ownedBlobUrlRef = useRef<string | null>(null);
@@ -39,6 +48,40 @@ export default function EditorPage() {
     setSkinLabel(label);
     clearGlobalError();
   };
+
+  useEffect(() => {
+    if (!job) return;
+    const controller = new AbortController();
+    fetch("/api/jobs/" + encodeURIComponent(job) + "/asset", {
+      cache: "no-store", signal: controller.signal,
+    }).then(async response => {
+      if (!response.ok || !response.headers.get("content-type")?.startsWith("image/png")) throw new Error();
+      const blob = await response.blob();
+      const bitmap = await createImageBitmap(blob);
+      const valid = bitmap.width === 64 && bitmap.height === 64;
+      bitmap.close();
+      if (!valid) throw new Error();
+      if (controller.signal.aborted) return;
+      setManagedBlobUrl(blob, "My skins");
+      setStatus("ready");
+    }).catch(() => {
+      if (!controller.signal.aborted) setStatus("error");
+    });
+    return () => controller.abort();
+  }, [job]);
+
+  if (status !== "ready") return (
+    <InnerChrome>
+      <main id="main" className="wrap-narrow">
+        {status === "loading" ? <p role="status">Loading your skin...</p> : (
+          <div className="page-head">
+            <p role="alert">Could not open this skin. Check your connection, sign-in and skin expiration.</p>
+            <Link className="btn" to="/account">Back to My skins</Link>
+          </div>
+        )}
+      </main>
+    </InnerChrome>
+  );
 
   const loadStarterPreset = async (index = 0) => {
     const preset = FREE_BUILDER_PRESETS[index] ?? FREE_BUILDER_PRESETS[0]!;
@@ -87,6 +130,7 @@ export default function EditorPage() {
           <p className="kicker">Direct 3D painting · Preview</p>
           <h1>Paint directly on the 3D skin</h1>
         </div>
+        {job && <p>Download your edits before leaving. Your original stays in <Link to="/account">My skins</Link>.</p>}
         {gate?.kind === "gems" && (
           <div className="error-banner" role="alert">
             <div className="callout">

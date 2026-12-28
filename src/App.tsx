@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import AccountPage from "./pages/AccountPage";
+import { Route, Routes, useLocation } from "react-router-dom";
 import AnalyticsTags from "./components/AnalyticsTags";
 import { trackPageView } from "./lib/site-events";
 import Home from "./pages/Home";
@@ -46,7 +47,7 @@ export default function App() {
         <Route path="/pricing" element={<PricingPage />} />
         <Route path="/refund" element={<StaticPage body={refund} />} />
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/account" element={<Navigate to="/" replace />} />
+        <Route path="/account" element={<AccountPage />} />
         <Route path="/editor" element={<EditorPage />} />
         <Route path="*" element={<StaticPage body={notFound} />} />
       </Routes>

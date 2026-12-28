@@ -1,87 +1,84 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { InnerChrome } from "../components/Layout";
-import { EmeraldIcon } from "../components/EmeraldIcon";
-import { getSession, getGemBalance } from "../lib/api";
-import { reportGlobalError } from "../lib/workbench-store";
-import type { SessionResponse } from "@contracts/types";
+import { SkinCardPreview2D } from "../components/SkinCardPreview2D";
 
-/**
- * /account is where OAuth callbacks land. Guests are redirected to the
- * generator (the route stays unlinked); signed-in users see their wallet,
- * including the Emerald gems from the one-time sign-in grant.
- */
+type Skin = {
+  job_id: string;
+  source: "image" | "text" | "remix";
+  model: "classic" | "slim";
+  created_at: string;
+  expires_at: string;
+};
+
+function SkinCard({ skin }: { skin: Skin }) {
+  const [missing, setMissing] = useState(false);
+  const unavailable = useCallback(() => setMissing(true), []);
+  const url = "/api/jobs/" + encodeURIComponent(skin.job_id) + "/asset";
+  const label = { text: "Text", image: "Photo", remix: "Remix" }[skin.source] || "Skin";
+  return (
+    <article className="history-card">
+      <div className="history-preview">
+        {missing ? "File unavailable" : (
+          <SkinCardPreview2D skinUrl={url} model={skin.model} ariaLabel={label + " skin"} onUnavailable={unavailable} />
+        )}
+      </div>
+      <strong>{label}</strong>
+      <time dateTime={skin.created_at}>{new Date(skin.created_at).toLocaleString()}</time>
+      <small>Expires {new Date(skin.expires_at).toLocaleString()}</small>
+      {!missing && <Link className="btn" to={`/editor#skin=${encodeURIComponent(skin.job_id)}&model=${skin.model}`}>Edit skin</Link>}
+      {!missing && <a className="btn btn-primary" href={url} download={"skin-" + skin.job_id + ".png"}>Download PNG</a>}
+    </article>
+  );
+}
+
 export default function AccountPage() {
-  const [session, setSession] = useState<SessionResponse | null>(null);
-  const [loaded, setLoaded] = useState(false);
+  const [skins, setSkins] = useState<Skin[]>([]);
+  const [state, setState] = useState("loading");
+  const [limit, setLimit] = useState(12);
 
   useEffect(() => {
-    let cancelled = false;
-    getSession()
-      .then((s) => {
-        if (cancelled) return;
-        setSession(s);
-        setLoaded(true);
+    if (state !== "loading") return;
+    const controller = new AbortController();
+    fetch("/api/history", { signal: controller.signal, cache: "no-store" })
+      .then(async response => {
+        if (response.status === 401) return setState("guest");
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (!Array.isArray(data.skins)) throw new Error();
+        if (!controller.signal.aborted) {
+          setSkins(data.skins);
+          setState("ready");
+        }
       })
-      .catch(() => {
-        if (cancelled) return;
-        setLoaded(true);
-        reportGlobalError(
-          "We could not load your account details. Please check your connection and try again.",
-          () => window.location.reload(),
-        );
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+      .catch(() => { if (!controller.signal.aborted) setState("error"); });
+    return () => controller.abort();
+  }, [state]);
 
-  if (!loaded) {
-    return (
-      <InnerChrome>
-        <main id="main" className="wrap-narrow">
-          <p className="helper">Loading your account…</p>
-        </main>
-      </InnerChrome>
-    );
-  }
+  useEffect(() => {
+    if (!skins.length) return;
+    const timer = window.setTimeout(() => {
+      setSkins(items => items.filter(item => Date.parse(item.expires_at) > Date.now()));
+    }, Math.max(0, Math.min(...skins.map(item => Date.parse(item.expires_at))) - Date.now()));
+    return () => clearTimeout(timer);
+  }, [skins]);
 
-  if (!session || session.subject.subject_type !== "user") {
-    return <Navigate to="/" replace />;
-  }
-
-  const gems = getGemBalance(session);
-  const grantClaimed = session.entitlement.gem_grant_claimed === true;
-
+  if (state === "guest") return <Navigate to="/login" replace />;
   return (
     <InnerChrome>
       <main id="main" className="wrap-narrow">
         <div className="page-head">
-          <h1>Your account</h1>
+          <h1>My skins</h1>
+          <p>Skins you generate while signed in are available for 7 days. Download the original PNG to keep it.</p>
+          <Link className="btn" to="/">Create a skin</Link>
         </div>
-        <div className="prose">
-          <p>
-            Signed in with Google
-            {session.subject.display_name ? ` as ${session.subject.display_name}` : ""}
-            {session.subject.email_hint ? ` (${session.subject.email_hint})` : ""}.
-          </p>
-          <p className="callout callout-ok" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-            <EmeraldIcon size={18} />
-            <span>
-              Emerald gems: <strong>{gems === null ? "—" : gems}</strong>
-              {grantClaimed ? " — your one-time sign-in bonus has been credited." : ""}
-            </span>
-          </p>
-          <p>
-            Every custom skin generation uses one Emerald gem. Built-in preset skins stay free, and editing or
-            importing a skin never costs a gem.
-          </p>
-          <p>
-            <Link className="btn btn-primary" to="/">
-              Back to the generator
-            </Link>
-          </p>
+        {state === "loading" && <p role="status">Loading your skins...</p>}
+        {state === "error" && <p role="alert">Could not load your skins. <button className="btn" onClick={() => setState("loading")}>Retry</button></p>}
+        {state === "ready" && !skins.length && <p>No skins generated in the last 7 days.</p>}
+        <div className="history-grid">
+          {skins.slice(0, limit).map(skin => <SkinCard key={skin.job_id} skin={skin} />)}
         </div>
+        {skins.length > limit && <button className="btn" onClick={() => setLimit(limit + 12)}>Show more</button>}
       </main>
     </InnerChrome>
   );

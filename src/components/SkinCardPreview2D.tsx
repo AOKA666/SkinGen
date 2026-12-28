@@ -36,7 +36,7 @@ function loadSkinImage(url: string): Promise<HTMLImageElement> {
       };
       image.src = url;
     });
-    skinImageCache.set(url, pending);
+    if (!url.startsWith("/api/")) skinImageCache.set(url, pending);
   }
   return pending;
 }
@@ -82,6 +82,7 @@ export function SkinCardPreview2D({
   skinUrl,
   model = "classic",
   ariaLabel,
+  onUnavailable,
 }: {
   /** URL of the 64x64 skin PNG to display. */
   skinUrl: string;
@@ -89,6 +90,7 @@ export function SkinCardPreview2D({
   model?: SkinCardModel;
   /** Accessible description for the preview canvas. */
   ariaLabel?: string;
+  onUnavailable?: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -106,12 +108,12 @@ export function SkinCardPreview2D({
         drawSkin(ctx, img, model);
       })
       .catch(() => {
-        // Keep the card empty rather than drawing a broken preview.
+        if (!cancelled) onUnavailable?.();
       });
     return () => {
       cancelled = true;
     };
-  }, [skinUrl, model]);
+  }, [skinUrl, model, onUnavailable]);
 
   return (
     <canvas

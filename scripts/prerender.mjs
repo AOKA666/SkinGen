@@ -220,7 +220,7 @@ const pages = [
   {
     path: "/account",
     file: "account/index.html",
-    title: "Continue to the generator | SkinGen",
+    title: "My skins | SkinGen",
     description: "Sign out is in the username menu. You can generate and download a clean PNG without an account.",
     indexableLater: false,
     body: loadBody("account.html"),

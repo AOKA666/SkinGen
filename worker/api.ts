@@ -295,6 +295,16 @@ export async function handleApi(request: Request, env: Env, url: URL, ctx?: Work
   if (path === "/api/generate" && method === "POST") return generate(request, env, ctx);
   if (path === "/api/export" && method === "POST") return exportJob(request, env);
   if (path === "/api/contact" && method === "POST") return contact(request, env);
+  if (path === "/api/history" && method === "GET") {
+    const account = await resolveSubject(env, request);
+    if (account.subjectType !== "user") return apiError(401, "auth_required", "Sign in to view your skins.");
+    const { results } = await env.DB.prepare(
+      `SELECT job_id, source, model, created_at, expires_at FROM jobs
+       WHERE subject_id = ? AND job_type = 'generate' AND job_status = 'succeeded'
+       AND expires_at > ? ORDER BY created_at DESC, job_id DESC`,
+    ).bind(account.subjectId, nowIso()).all();
+    return Response.json({ skins: results }, { headers: { "Cache-Control": "private, no-store" } });
+  }
   if (path === "/api/payments/catalog" && method === "GET") {
     return json({ ok: true, packs: Object.values(EMERALD_PACKS) });
   }
