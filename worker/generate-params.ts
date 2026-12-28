@@ -473,7 +473,16 @@ async function postChatCompletions(
 
 // Do not charge for a generic default outfit when the model returned unrelated JSON.
 function readDesign(text: string) {
-  const data = extractJsonObject(text);
+  let data: unknown;
+  try {
+    data = extractJsonObject(text);
+  } catch (error) {
+    // Recover only an independently valid base object before the optional final field.
+    const start = text.indexOf("{");
+    const detail = text.search(/,\s*"design"\s*:/);
+    if (start < 0 || detail <= start) throw error;
+    data = JSON.parse(text.slice(start, detail) + "}");
+  }
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Missing design");
   const raw = data as Record<string, unknown>;
   if (hasPixelArt(sanitize(raw))) return raw;

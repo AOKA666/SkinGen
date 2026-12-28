@@ -1,3 +1,4 @@
+import { paintDesign } from "./design";
 import { FACES, hash, mix, mul, rgb, rect, type Parts } from "./uv";
 import type { SkinSpec } from "./types";
 
@@ -2106,6 +2107,7 @@ export function paintSkin(p: Painter, S: SkinSpec) {
   longHairHang(p, S);
   // Direct pixel-art grids paint over the base template with full 360° wrapping.
   paintPixelArt(p, S);
+  paintDesign(p, S);
 }
 
 /**

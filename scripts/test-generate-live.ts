@@ -338,7 +338,9 @@ test("source=image posts DeepSeek vision Chat Completions for the same parameter
     assert.equal("store" in payload, false);
     assert.equal("input" in payload, false);
     assert.equal(result.method, "param");
-    assert.equal(result.skin_model, "slim");
+    // The requested arm width overrides the model's slim guess.
+    assert.equal(result.skin_model, "classic");
+    assert.equal(decodePng(result.png).data[(18 * 64 + 51) * 4 + 3], 255);
     assert.ok(result.png.byteLength > 0);
     assert.equal(result.fallback, undefined);
     assert.equal(result.relay?.endpoint, "POST /chat/completions");

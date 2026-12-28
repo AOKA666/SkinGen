@@ -52,6 +52,15 @@ const LIKENESS_RULES_EN = `Likeness rules (official 64×64 UV only; do not inven
 - Prefer shade: "rich". Do NOT output an "art" pixel array — the renderer paints crisp symmetrical pixel art directly from these semantic fields.`;
 
 /** AI is a Minecraft skin designer; output only one JSON object; no explanation; no code fence. */
+// Keep optional detail last so an interrupted detail block can fall back to the complete base.
+function designRules(style?: SkinStyleId) {
+  return `V2 pixel design: finish all normal fields first. Then add one final top-level "design" object to draw the most distinctive details that the base fields miss. Use it for unusual shapes, prints, color boundaries, layered clothing, face markings or asymmetric features. Do not duplicate basic features or invent decorations. Omit for a simple subject with no missing details.
+Schema example for an imaginary two-tone diamond only (never copy unless requested): "design":{"palette":{"A":"#247788","B":"#71ddee"},"patches":[{"part":"bodyO","face":"front","x":2,"y":3,"rows":[".AA.","ABBA",".AA."]}]}.
+Choose 1-8 small patches, at most 160 painted cells total. Palette keys are single letters or digits. Each rows string is one horizontal row. Dot leaves existing pixels untouched. Dash clears overlay only. Use base for flat designs and suffix O for raised details or to replace existing outer pixels. Base lies under overlay.
+part: head (8x8), body (8x12), rArm/lArm/rLeg/lLeg (4x12), or add O to any part. r means wearer's right (viewer left on front). face: front/back/left/right/top/bottom. Depth 4 except head depth 8. x,y zero-based from top left looking at that face. mirror:true adds a reflected copy on opposite limb or half. Keep eyes visible unless masked. Match colors across seams. Prefer front and visible sides. Never output legacy art.
+${style && style !== "classic" ? "The outfit will be replaced. Only design the head and hair." : ""}`;
+}
+
 export function buildPrompt(t: string, style?: SkinStyleId): string {
   const styleHint = style ? getSkinStyle(style).promptHintZh : "";
   return `你是专业 Minecraft 64×64 像素皮肤设计师。根据用户描述，只输出一个 JSON 对象，不要解释，不要代码块。
@@ -74,6 +83,7 @@ texture: ${ENUM.texture.join("|")}（可选；默认 fine）
 shade: ${ENUM.shade.join("|")}（可选；烘焙光影强度，默认 rich=立体；不要强制 none）
 配色要协调，上衣、下装、鞋之间保持明暗对比。立体感靠 shade=rich + art 像素明暗层次，不要把皮肤画成平涂。
 ${LIKENESS_RULES_ZH}${styleHint ? `\n${styleHint}` : ""}
+${designRules(style)}
 用户描述：${t}`;
 }
 
@@ -111,6 +121,7 @@ texture: ${ENUM.texture.join("|")} (optional; default fine)
 shade: ${ENUM.shade.join("|")} (optional baked lighting; default rich for depth; do not force none)
 Keep colors coordinated with contrast between top, bottom, and shoes. Prefer shade=rich so the skin is not flat.
 ${LIKENESS_RULES_EN}${styleHint ? `\n${styleHint}` : ""}
+${designRules(style)}
 ${n ? `User notes: ${n}` : "No extra user notes."}`;
 }
 

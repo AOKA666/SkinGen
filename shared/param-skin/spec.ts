@@ -1,3 +1,4 @@
+import { sanitizeDesign } from "./design";
 import { FACES, mask, parts, rect, rgb, hex as toHex, type Parts } from "./uv";
 import { Painter, paintDebug, paintSkin } from "./painter";
 import { apply as applyLighting, SHADE_STRENGTH } from "./lighting";
@@ -260,6 +261,8 @@ export function sanitize(r: unknown): SkinSpec {
     })(),
   };
   if (art) out.art = art;
+  const design = sanitizeDesign(raw.design);
+  if (design) out.design = design;
   // A single sleeveless shirt has no inner tee or open jacket panels.
   if (out.photo?.sleeves === "sleeveless" && ["tshirt", "jacket"].includes(out.top.style)) {
     out.top.style = "tshirt";

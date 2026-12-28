@@ -43,6 +43,7 @@
     "scripts/test-content-safety.ts",
     "scripts/test-front-view-and-raw-gate.ts",
     "scripts/test-generate-follow-through.ts",
+    "scripts/test-design-v2.ts",
     "scripts/test-generate-live.ts",
     "scripts/test-job-raw.ts",
     "scripts/test-relay-diagnostics.ts",
