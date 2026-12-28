@@ -32,7 +32,6 @@ export const DEFAULT_DEEPSEEK_VISION_MODEL = "deepseek-flash";
 // the 75s in-request wait window to render, moderate, or fail/refund cleanly
 // without ever hanging until the 240s stale-job sweep.
 export const PARAM_REQUEST_TIMEOUT_MS = 65_000;
-export const PARAM_CHAT_MAX_TOKENS = 1400;
 export const PARAM_RAW_FORMAT = "skingen-param-v1";
 
 export const IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE =
@@ -467,7 +466,6 @@ async function postChatCompletions(
         body: JSON.stringify({
           model,
           temperature: 0,
-          max_tokens: PARAM_CHAT_MAX_TOKENS,
           messages: [{ role: "user", content }],
         }),
       },
