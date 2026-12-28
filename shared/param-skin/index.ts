@@ -55,6 +55,6 @@ export type {
   TopStyle,
 } from "./types";
 export { buildPrompt, buildImagePrompt, extractJsonObject, IMAGE_PARAM_PROMPT, textOf } from "./prompt";
-export { apply as applyLighting, tone as lightingTone, SHADE_STRENGTH } from "./lighting";
+export { apply as applyLighting, col as hueShiftCol, makeRamp, tone as lightingTone, SHADE_STRENGTH, type ColorRamp } from "./lighting";
 
 export { refineSpecColorsFromImage, detectArmorCues, findCharacterBounds, type RgbaBuffer, type ArmorCueReport } from "./sample-colors";

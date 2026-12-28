@@ -79,6 +79,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
     startedAt,
     selectedFile,
     remaining,
+    progressStage,
     globalError,
     softNotice,
   } = useWorkbench();
@@ -1079,6 +1080,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                       source={job?.source ?? (genMode === "free" ? "text" : genMode)}
                       style={style}
                       isGuest={remaining?.kind === "guest"}
+                      progressStage={progressStage ?? job?.progress_stage ?? null}
                     />
                   ) : (
                     <div className="stage-example-wrap" aria-label="Skin style preview">

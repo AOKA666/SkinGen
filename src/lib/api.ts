@@ -221,6 +221,22 @@ export async function getJob(jobId: string): Promise<JobStatusSuccess> {
   return data;
 }
 
+export type GenerateProgressResponse = {
+  ok: true;
+  job: {
+    job_id: string;
+    job_status: string;
+    source: string | null;
+    progress_stage: import("@contracts/types").GenerateProgressStage | null;
+    updated_at: string;
+  } | null;
+};
+
+export async function getGenerateProgress(): Promise<GenerateProgressResponse> {
+  const res = await fetch("/api/generate/progress", { credentials: "same-origin" });
+  return parse<GenerateProgressResponse>(res);
+}
+
 export function jobRawUrl(jobId: string): string {
   return `/api/jobs/${encodeURIComponent(jobId)}/raw`;
 }

@@ -186,6 +186,8 @@ export type SkinModel = "classic" | "slim";
 
 export type GenerateSource = "text" | "image" | "remix";
 
+export type GenerateProgressStage = "preparing" | "analyzing" | "rendering" | "reviewing";
+
 export type Job = {
   job_id: string;
   job_type: "generate" | "export_png" | "export_mcpack";
@@ -208,6 +210,8 @@ export type Job = {
   relay_error_type: string | null;
   relay_error_code: string | null;
   relay_error_summary: string | null;
+  /** Server-reported live generation stage while running (preparing/analyzing/rendering/reviewing). */
+  progress_stage?: GenerateProgressStage | null;
   created_at: string;
   updated_at: string;
   expires_at: string | null;

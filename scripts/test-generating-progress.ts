@@ -14,8 +14,10 @@ import {
   GENERATING_TIPS,
   formatElapsed,
   generatingCopyForElapsed,
+  generatingStageFromServer,
   generatingStageIndex,
   generatingStatusCopy,
+  resolveGeneratingStageIndex,
 } from "../src/lib/generating-progress.ts";
 
 test("formatElapsed uses unpadded minutes and zero-padded seconds", () => {
@@ -63,4 +65,22 @@ test("staged progress distinguishes text vs image modes and advances monotonical
   assert.match(generatingStatusCopy(5, "image"), /15–25 seconds/i);
   assert.match(GENERATING_REFUND_NOTE, /refunded/i);
   assert.equal(GENERATING_TIPS.length, 4);
+});
+
+test("real server progress overrides timer and never falsely jumps to Final review", () => {
+  assert.equal(generatingStageFromServer("preparing"), 0);
+  assert.equal(generatingStageFromServer("analyzing"), 1);
+  assert.equal(generatingStageFromServer("rendering"), 2);
+  assert.equal(generatingStageFromServer("reviewing"), 3);
+  assert.equal(generatingStageFromServer(null), null);
+
+  // Without server confirmation, elapsed 40s must stay capped at Step 2 (index 1), never jumping to Final review (3).
+  assert.equal(resolveGeneratingStageIndex(40, "image", null), 1);
+  // With server confirmation, stays honestly on Step 2 while analyzing at 40s, then jumps to 2/3 when server advances.
+  assert.equal(resolveGeneratingStageIndex(40, "image", "analyzing"), 1);
+  assert.equal(resolveGeneratingStageIndex(41, "image", "rendering"), 2);
+  assert.equal(resolveGeneratingStageIndex(42, "image", "reviewing"), 3);
+  assert.match(generatingStatusCopy(30, "image", "analyzing"), /45 seconds/i);
+  assert.match(generatingStatusCopy(30, "image", "rendering"), /64×64/i);
+  assert.match(generatingStatusCopy(30, "image", "reviewing"), /quality/i);
 });

@@ -115,6 +115,7 @@ export type SkinSpec = {
     ink: string;
   };
   art?: SkinPixelArt;
+  design?: import("./design").PixelDesign;
 };
 
 export const DEFAULT_SPEC: SkinSpec = {

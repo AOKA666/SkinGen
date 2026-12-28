@@ -1,3 +1,4 @@
+import type { GenerateProgressStage } from "../contracts/types";
 import { chargeSuccess, refundSuccess } from "./session";
 import { generateLiveSkin, type LiveGenerateInput, userFacingGenerateError } from "./generate-live";
 import { persistRelayDiagnostics, relayDiagnosticsFromError } from "./generate-params";
@@ -50,6 +51,31 @@ export type LiveGenerateFollowThroughDeps = {
   outputGate?: OutputGateDeps;
 };
 
+const liveProgressStages = new Map<string, GenerateProgressStage>();
+
+export function getLiveJobProgress(jobId: string): GenerateProgressStage | null {
+  return liveProgressStages.get(jobId) ?? null;
+}
+
+export async function persistJobProgress(
+  env: Pick<Env, "DB">,
+  jobId: string,
+  stage: GenerateProgressStage,
+): Promise<void> {
+  if (!jobId) return;
+  liveProgressStages.set(jobId, stage);
+  if (!env.DB) return;
+  try {
+    await env.DB.prepare(
+      `UPDATE jobs SET progress_stage = ?, updated_at = ? WHERE job_id = ? AND job_type = 'generate' AND job_status = 'running'`,
+    )
+      .bind(stage, new Date().toISOString(), jobId)
+      .run();
+  } catch {
+    // Fail soft if migration 0016 has not been applied yet on a database.
+  }
+}
+
 export async function runLiveGenerateFollowThrough(
   env: Env,
   args: LiveGenerateFollowThroughArgs,
@@ -62,12 +88,20 @@ export async function runLiveGenerateFollowThrough(
   }
   try {
     try {
+      await persistJobProgress(env, jobId, "preparing");
       if (moderationPre) {
         await persistJobModeration(env, jobId, moderationPre);
       }
-      const live = await runModel(env, input);
+      const live = await runModel(env, {
+        ...input,
+        onProgress: async (stage) => {
+          await persistJobProgress(env, jobId, stage);
+          await input.onProgress?.(stage);
+        },
+      });
       if (!env.BUCKET) throw new Error("R2 bucket is not bound");
 
+      await persistJobProgress(env, jobId, "reviewing");
       const out = await gateSkinBeforeDisplay(env, live.png, deps.outputGate);
       if (moderationPre) {
         await persistJobModeration(env, jobId, auditFieldsFromOutput(moderationPre, out));
@@ -149,6 +183,7 @@ export async function runLiveGenerateFollowThrough(
       return { action: "failed", message };
     }
   } finally {
+    liveProgressStages.delete(jobId);
     endGenerateFollowThrough(jobId);
   }
 }

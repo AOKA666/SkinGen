@@ -1,4 +1,4 @@
-import type { GenerateSource, SkinModel } from "../contracts/types";
+import type { GenerateProgressStage, GenerateSource, SkinModel } from "../contracts/types";
 import type { SkinStyleId } from "../shared/skin-styles";
 import {
   type RgbaImage,
@@ -45,6 +45,10 @@ export interface LiveGenerateInput {
   afterRawPersisted?: () => Promise<void>;
   /** Pre-sanitized or raw parameter object. When set, skip the relay and assemble locally. */
   spec?: unknown;
+  /** Optional server-side stage callback for real progress reporting. */
+  onProgress?: (stage: GenerateProgressStage) => Promise<void> | void;
+  /** Optional request timeout override (ms), mainly for tests. */
+  timeoutMs?: number;
 }
 
 /** Token usage copied from a successful OpenAI Images response. Numeric fields only. */
