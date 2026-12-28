@@ -4369,3 +4369,13 @@ body:has(.error-banner) {
 }
 .history-preview canvas { width: 76px; height: 152px; image-rendering: pixelated; }
 .history-card .btn { margin-top: 6px; }
+
+.history-preview { cursor: pointer; border: 0; color: inherit; font-weight: 700; height: 200px; }
+.history-preview:hover { outline: 2px solid #408c65; }
+.history-card .history-delete { color: #a92d29; background: #fff5f4; border-color: #edd1cd; }
+.skin-viewer { width: min(92vw, 500px); margin: auto; padding: 16px; border: 0; border-radius: 18px; color: #17352c; background: #eff7f2; }
+.skin-viewer::backdrop { background: #061913ac; }
+.skin-viewer .stage-preview-figure { height: min(62dvh, 480px); cursor: grab; }
+.skin-viewer canvas { touch-action: none; max-width: 100%; }
+.skin-viewer canvas:active { cursor: grabbing; }
+.skin-viewer .skin-card-canvas { height: 75%; margin: auto; display: block; image-rendering: pixelated; }

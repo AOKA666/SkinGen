@@ -40,7 +40,7 @@ import {
 import { recoverStaleRunningGenerateJobs } from "./jobs-stale";
 import { completeGenerateFromRawIfNeeded } from "./complete-from-raw";
 import { runLiveGenerateFollowThrough } from "./generate-follow-through";
-import { canServeRawModelBytes, findRawModelObject, rawAssetPath, rawAssetUrlIfPresent } from "./job-raw";
+import { rawModelObjectKeys, canServeRawModelBytes, findRawModelObject, rawAssetPath, rawAssetUrlIfPresent } from "./job-raw";
 import { backendMode, isPreview, num, type Env } from "./types";
 import {
   createEmeraldCheckoutSession,
@@ -295,6 +295,27 @@ export async function handleApi(request: Request, env: Env, url: URL, ctx?: Work
   if (path === "/api/generate" && method === "POST") return generate(request, env, ctx);
   if (path === "/api/export" && method === "POST") return exportJob(request, env);
   if (path === "/api/contact" && method === "POST") return contact(request, env);
+  const deletion = path.match(/^\/api\/history\/([a-f0-9-]+)$/i);
+  if (deletion && method === "DELETE") {
+    const account = await resolveSubject(env, request);
+    if (account.subjectType !== "user") return apiError(401, "auth_required", "Sign in to delete a skin.");
+    if (request.headers.get("origin") !== url.origin) return apiError(403, "forbidden", "Invalid origin.");
+    const id = deletion[1];
+    const raw = rawModelObjectKeys(id);
+    const owner = await env.DB.prepare(
+      "SELECT job_id FROM jobs WHERE job_id = ? AND subject_id = ? AND job_type = 'generate' AND job_status = 'succeeded' AND expires_at > ?",
+    ).bind(id, account.subjectId, nowIso()).first();
+    if (!owner || !raw) return apiError(404, "not_found", "Skin unavailable.");
+    // Delete deterministic, job-specific files first so a storage failure can be retried.
+    await env.BUCKET?.delete([...raw, `skins/${id}.png`, `uploads/${account.subjectId}/${id}`]);
+    // Preserve usage and billing counts while expiring all access to this generation.
+    const now = nowIso();
+    await env.DB.prepare(
+      `UPDATE jobs SET expires_at = ?, updated_at = ?, prompt = NULL, output_asset_key = NULL,
+       upload_asset_key = NULL, look_id = NULL WHERE job_id = ? AND subject_id = ? AND job_type = 'generate' AND job_status = 'succeeded'`,
+    ).bind(now, now, id, account.subjectId).run();
+    return json({ ok: true });
+  }
   if (path === "/api/history" && method === "GET") {
     const account = await resolveSubject(env, request);
     if (account.subjectType !== "user") return apiError(401, "auth_required", "Sign in to view your skins.");
@@ -863,8 +884,8 @@ async function jobStatus(request: Request, env: Env, jobId: string): Promise<Res
   const guest = await resolveSubject(env, request);
   const ip = await ipHash(env, request);
   await ensureSubject(env, guest, ip, nowIso());
-  const row = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ? AND subject_id = ?`)
-    .bind(jobId, guest.subjectId)
+  const row = await env.DB.prepare(`SELECT * FROM jobs WHERE job_id = ? AND subject_id = ? AND (expires_at IS NULL OR expires_at > ?)`)
+    .bind(jobId, guest.subjectId, nowIso())
     .first<Record<string, unknown>>();
   if (!row) return withCookies(apiError(404, "not_found", "Job not found."), guest.setCookie);
   const done = await completeGenerateFromRawIfNeeded(env, row, {
@@ -882,9 +903,9 @@ async function jobStatus(request: Request, env: Env, jobId: string): Promise<Res
 async function jobRawGet(request: Request, env: Env, jobId: string): Promise<Response> {
   const guest = await resolveSubject(env, request);
   const row = await env.DB.prepare(
-    `SELECT job_id, job_type, job_status, output_moderation_verdict FROM jobs WHERE job_id = ? AND subject_id = ?`,
+    `SELECT job_id, job_type, job_status, output_moderation_verdict FROM jobs WHERE job_id = ? AND subject_id = ? AND (expires_at IS NULL OR expires_at > ?)`,
   )
-    .bind(jobId, guest.subjectId)
+    .bind(jobId, guest.subjectId, nowIso())
     .first<{
       job_id: string;
       job_type: string;
@@ -912,7 +933,7 @@ async function jobRawGet(request: Request, env: Env, jobId: string): Promise<Res
   return new Response(found.bytes, {
     headers: {
       "content-type": isJson ? "application/json" : "image/png",
-      "cache-control": "private, max-age=60",
+      "cache-control": "private, no-store",
       "content-disposition": isJson
         ? `attachment; filename="skingen-params-${jobId}.json"`
         : `attachment; filename="skingen-model-${jobId}.png"`,
@@ -930,14 +951,14 @@ async function jobAssetGet(request: Request, env: Env, jobId: string): Promise<R
   if (!row || row.job_status !== "succeeded") {
     return apiError(404, "not_found", "No skin is available for this job.");
   }
-  if (row.expires_at && new Date(row.expires_at).getTime() < Date.now()) {
+  if (row.expires_at && new Date(row.expires_at).getTime() <= Date.now()) {
     return apiError(404, "not_found", "This skin file has expired.");
   }
   if (row.output_asset_key) {
     const fromR2 = await getObject(env, row.output_asset_key);
     if (fromR2) {
       return new Response(fromR2, {
-        headers: { "content-type": "image/png", "cache-control": "private, max-age=60", "x-watermark": "false" },
+        headers: { "content-type": "image/png", "cache-control": "private, no-store", "x-watermark": "false" },
       });
     }
   }
@@ -949,7 +970,7 @@ async function jobAssetGet(request: Request, env: Env, jobId: string): Promise<R
   try {
     const skin = await loadBundledSkin(env, request, look);
     return new Response(skin, {
-      headers: { "content-type": "image/png", "cache-control": "private, max-age=60", "x-watermark": "false" },
+      headers: { "content-type": "image/png", "cache-control": "private, no-store", "x-watermark": "false" },
     });
   } catch {
     return apiError(404, "not_found", "The skin file is no longer available.");
@@ -991,9 +1012,9 @@ async function exportJob(request: Request, env: Env): Promise<Response> {
     png = bytes;
   } else if (jobId) {
     const row = await env.DB.prepare(
-      `SELECT output_asset_key, look_id, job_status, model FROM jobs WHERE job_id = ? AND subject_id = ?`,
+      `SELECT output_asset_key, look_id, job_status, model FROM jobs WHERE job_id = ? AND subject_id = ? AND (expires_at IS NULL OR expires_at > ?)`,
     )
-      .bind(jobId, guest.subjectId)
+      .bind(jobId, guest.subjectId, nowIso())
       .first<{ output_asset_key: string | null; look_id: string | null; job_status: string; model: string }>();
     if (!row || row.job_status !== "succeeded") {
       return withCookies(apiError(404, "not_found", "There is no succeeded skin to export."), guest.setCookie);
@@ -1058,7 +1079,7 @@ async function exportFileGet(request: Request, env: Env, exportId: string): Prom
   if (!row || row.subject_id !== guest.subjectId) {
     return apiError(404, "not_found", "This download is not available.");
   }
-  if (new Date(row.expires_at).getTime() < Date.now()) {
+  if (new Date(row.expires_at).getTime() <= Date.now()) {
     return apiError(404, "not_found", "This download has expired.");
   }
   const data = await getObject(env, row.asset_key);

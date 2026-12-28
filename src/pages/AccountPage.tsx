@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useRef, useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { InnerChrome } from "../components/Layout";
+import { SkinPreview3D } from "../components/SkinPreview3D";
 import { SkinCardPreview2D } from "../components/SkinCardPreview2D";
 
 type Skin = {
@@ -11,23 +12,53 @@ type Skin = {
   expires_at: string;
 };
 
-function SkinCard({ skin }: { skin: Skin }) {
+function SkinCard({ skin, remove }: { skin: Skin; remove: () => void }) {
+  const viewer = useRef<HTMLDialogElement>(null);
+  const [viewing, setViewing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function deleteSkin() {
+    if (busy || !window.confirm("Delete this skin and its source files? You cannot undo this. Copies already downloaded will stay on your device.")) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/history/" + encodeURIComponent(skin.job_id), { method: "DELETE" });
+      if (!response.ok) throw new Error();
+      remove();
+    } catch {
+      setError("Could not delete this skin. Please try again.");
+      setBusy(false);
+    }
+  }
   const [missing, setMissing] = useState(false);
   const unavailable = useCallback(() => setMissing(true), []);
   const url = "/api/jobs/" + encodeURIComponent(skin.job_id) + "/asset";
   const label = { text: "Text", image: "Photo", remix: "Remix" }[skin.source] || "Skin";
   return (
     <article className="history-card">
-      <div className="history-preview">
+      <dialog className="skin-viewer" ref={viewer} onClose={() => setViewing(false)} aria-label="3D skin preview">
+        <div className="panel-head">
+          <strong>Drag to rotate</strong>
+          <button className="btn" onClick={() => viewer.current?.close()}>Close</button>
+        </div>
+        {viewing && <SkinPreview3D variant="stage" model={skin.model} skinUrl={url} autoRotate={false} ariaLabel="Rotatable skin" />}
+      </dialog>
+      <button className="history-preview" disabled={missing || busy} onClick={() => {
+        viewer.current?.showModal();
+        setViewing(true);
+      }}>
         {missing ? "File unavailable" : (
           <SkinCardPreview2D skinUrl={url} model={skin.model} ariaLabel={label + " skin"} onUnavailable={unavailable} />
         )}
-      </div>
+        {!missing && <span>View in 3D</span>}
+      </button>
       <strong>{label}</strong>
       <time dateTime={skin.created_at}>{new Date(skin.created_at).toLocaleString()}</time>
       <small>Expires {new Date(skin.expires_at).toLocaleString()}</small>
       {!missing && <Link className="btn" to={`/editor#skin=${encodeURIComponent(skin.job_id)}&model=${skin.model}`}>Edit skin</Link>}
       {!missing && <a className="btn btn-primary" href={url} download={"skin-" + skin.job_id + ".png"}>Download PNG</a>}
+      <button className="btn history-delete" disabled={busy} onClick={deleteSkin}>{busy ? "Deleting..." : "Delete skin"}</button>
+      {error && <p role="alert">{error}</p>}
     </article>
   );
 }
@@ -76,7 +107,7 @@ export default function AccountPage() {
         {state === "error" && <p role="alert">Could not load your skins. <button className="btn" onClick={() => setState("loading")}>Retry</button></p>}
         {state === "ready" && !skins.length && <p>No skins generated in the last 7 days.</p>}
         <div className="history-grid">
-          {skins.slice(0, limit).map(skin => <SkinCard key={skin.job_id} skin={skin} />)}
+          {skins.slice(0, limit).map(skin => <SkinCard key={skin.job_id} skin={skin} remove={() => setSkins(items => items.filter(item => item.job_id !== skin.job_id))} />)}
         </div>
         {skins.length > limit && <button className="btn" onClick={() => setLimit(limit + 12)}>Show more</button>}
       </main>
