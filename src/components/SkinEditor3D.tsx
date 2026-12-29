@@ -109,7 +109,7 @@ export function SkinEditor3D({
   const [activeLayer, setActiveLayer] = useState<Editor3DLayer>("auto");
   const [showBase, setShowBase] = useState(true);
   const [showOverlay, setShowOverlay] = useState(true);
-  const [symmetry, setSymmetry] = useState(true);
+  const [symmetry, setSymmetry] = useState(false);
   const [color, setColor] = useState("#c82328");
   const [recentColors, setRecentColors] = useState<string[]>([]);
   const [visibleParts, setVisibleParts] = useState<Record<BodyGroupKey, boolean>>({

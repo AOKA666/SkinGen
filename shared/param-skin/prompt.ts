@@ -19,20 +19,21 @@ const LIKENESS_RULES_EN = `Rules (64×64 UV, no invented fields):
 - Long coats/wizard robes/cloaks/open jackets→top.style "jacket" (top.accent=inner chest shirt; hooded:"hoodie", blazer+tie:"suit"). Mini skirt:"skirt"; long skirt/gown:"longskirt"; short shorts showing thigh→"hotpants" (knee-length→"shorts"). bottom.accent=belt/sash/trim. Shoes:"boot" for tall boots only; heels/pumps/low shoes→"loafer".
 - Hats: "cap" ONLY for full-forehead caps; tilted mini top-hats/berets/side hats showing bangs→"minihat".
 - hair.bangs defaults "none"; "left"/"right" ONLY if one eye is fully hidden.
-- Overtop→top.overtop; standalone gloves→gloves; clip/bow/flower/headband/ears/star→hairAcc (side="left"=wearer left/viewer right); chest crest→emblem "badge"+badgeColors. Use top.emblem ONLY for literal graphic icons (NOT buttons/bows/cravats→set "none", paint in "design").
-- Fabric hero/ninja suit→top.style "bodysuit" (not armor); cape ONLY in top.cape; bare hands→top.gloves=false; masked→hat.style "mask" (color2=dark rim), eyes "angled"|"slit"|"visor", hair "none", mouth "none".
-- Metal armor/mech→top.style "armor" (color=plate,accent=trim,extra=glow); helmet→hat.style "helmet" (color=shell,color2=faceplate), hair "none"; chest reactor→detail "emblem", emblem "reactor".
-- Never turn head into a solid hair-colored cube; keep face readable if unmasked. Prefer shade: "rich". Never output legacy "art".`;
+- Overtop→top.overtop; gloves→gloves; clip/bow/flower/headband/ears/star→hairAcc (side="left"=wearer left/viewer right); chest crest→emblem "badge"+badgeColors. top.emblem ONLY for graphic icons (NOT buttons/bows/cravats→"none", use "design").
+- Hero/ninja fabric suit→top.style "bodysuit"; cape ONLY in top.cape; bare hands→top.gloves=false; masked→hat.style "mask" (color2=dark rim), eyes "angled"|"slit"|"visor", hair "none", mouth "none".
+- Armor/mech→top.style "armor" (color=plate,accent=trim,extra=glow); helmet→hat.style "helmet" (color=shell,color2=faceplate), hair "none"; chest reactor→detail "emblem", emblem "reactor".
+- Never turn head into a solid hair-colored cube; keep unmasked face readable. Prefer shade: "rich". Never output legacy "art".`;
 
 /** Compact V2 pixel-design protocol: lightweight by default, compact slash-rows only when base fields miss key motifs. */
 function designRules(style?: SkinStyleId) {
-  return `V2 pixel design (optional, MUST be last key):
-Renderer paints hue-shifted hair strands, shine, blush & cloth folds.
-- Lightweight mode: simple photos/everyday clothes matched above→OMIT "design".
-- Detailed anime/fantasy/costume characters: use 2-4 focused patches on bodyO.front / rLegO.front / headO.front for focal details missed above (cravat/buttons, waist bow/gem, thigh garter, prints). Never duplicate base clothes.
+  return `V2 pixel design (optional, last key):
+Renderer adds hue-shifted hair strands, shine, blush & cloth folds.
+- Lightweight mode: simple photos matched above→OMIT "design".
+- Detailed anime/fantasy/costume: 2-4 patches on bodyO.front / rLegO.front / headO.front for focal details (cravat/buttons, waist bow/gem, thigh garter, prints). Don't duplicate base clothes.
 - Compact "/"-joined rows: "design":{"palette":{"A":"#247788","B":"#71ddee"},"patches":[{"part":"bodyO","face":"front","x":2,"y":3,"rows":".AA./ABBA/.AA."}]}
-- Limit: 1-4 patches, <=80 cells, <=8 single-char keys. "." skips, "-" clears overlay.
-- part: head(8x8), body(8x12), rArm/lArm/rLeg/lLeg(4x12), +O=overlay (r=wearer right). face: front|back|left|right|top|bottom. mirror:true reflects opposite side. Keep eyes clear unless masked.
+- Limit: 1-4 patches, <=80 cells, <=8 keys. "." skips, "-" clears overlay.
+- part: head(8x8), body(8x12), rArm/lArm/rLeg/lLeg(4x12), +O=overlay (r=wearer right). face: front|back|left|right|top|bottom. mirror:true mirrors opposite side. Keep eyes clear unless masked.
+- Zones: body y=1-5 chest, 7-9 waist; leg y=1-4 thigh (garters/rings y=2-4, clear of socks), 6-9 sock, 10-11 low shoe.
 ${style && style !== "classic" ? "Themed outfit replaces body/limbs: only design head/hair." : ""}`.trim();
 }
 
