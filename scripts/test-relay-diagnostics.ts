@@ -658,3 +658,45 @@ test("image-to-params sends reasoning_effort low and retries once if rejected wi
   });
   assert.deepEqual(seenEfforts, ["low", undefined]);
 });
+
+test("image-to-params retries once without reasoning_effort when deepseek-flash returns fast HTTP 200 empty", async () => {
+  const { env } = makeEnv();
+  const seenEfforts: Array<unknown> = [];
+  await withFetch(async (_input, init) => {
+    const body = JSON.parse(String((init as RequestInit).body));
+    seenEfforts.push(body.reasoning_effort);
+    if (seenEfforts.length === 1) {
+      return new Response(
+        JSON.stringify({ model: "deepseek-flash", choices: [{ message: { content: "" } }] }),
+        { status: 200 },
+      );
+    }
+    return new Response(
+      JSON.stringify({
+        model: "deepseek-flash",
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              slim: true,
+              skin: "#f1c7a5",
+              hair: { style: "bob", color: "#eef4ff" },
+              top: { style: "jacket", color: "#1c3c94", accent: "#eef4ff" },
+              bottom: { style: "hotpants", color: "#111834", accent: "#111834" },
+              shoes: { style: "loafer", color: "#1a2248" },
+            }),
+          },
+        }],
+      }),
+      { status: 200 },
+    );
+  }, async () => {
+    const live = await generateParamSkin(env, {
+      source: "image",
+      prompt: "",
+      model: "slim",
+      upload: tinyPng(),
+    });
+    assert.equal(live.method, "param");
+  });
+  assert.deepEqual(seenEfforts, ["low", undefined]);
+});

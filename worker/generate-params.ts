@@ -452,8 +452,10 @@ async function postChatCompletions(
   const model = (opts?.model || deepseekModel(env)).trim() || deepseekModel(env);
   const endpoint = chatCompletionsUrl(deepseekBaseUrl(env));
   const timeoutMs = opts?.timeoutMs ?? PARAM_REQUEST_TIMEOUT_MS;
+  const deadline = Date.now() + timeoutMs;
 
   const sendOnce = async (includeReasoningEffort: boolean) => {
+    const remainingMs = Math.max(1, deadline - Date.now());
     const payload: Record<string, unknown> = {
       model,
       temperature: 0,
@@ -475,7 +477,7 @@ async function postChatCompletions(
           },
           body: JSON.stringify(payload),
         },
-        timeoutMs,
+        remainingMs,
       ));
     } catch (err) {
       const aborted =
@@ -491,18 +493,29 @@ async function postChatCompletions(
   };
 
   let { res, rawText } = await sendOnce(Boolean(opts?.reasoningEffort));
-  // Fail-safe: if an upstream gateway rejects reasoning_effort with HTTP 400, retry once without it.
+  // Fail-safe 1: if an upstream gateway rejects reasoning_effort with HTTP 400, retry once without it.
   if (!res.ok && res.status === 400 && opts?.reasoningEffort && /reasoning_effort|unknown|unrecognized|extra_forbidden/i.test(rawText)) {
     ({ res, rawText } = await sendOnce(false));
   }
 
-  let body: unknown = {};
-  let parsed = false;
-  try {
-    body = rawText ? JSON.parse(rawText) : {};
-    parsed = Boolean(rawText);
-  } catch {
-    body = {};
+  const parseBody = (raw: string) => {
+    let parsedBody: unknown = {};
+    let okParse = false;
+    try {
+      parsedBody = raw ? JSON.parse(raw) : {};
+      okParse = Boolean(raw);
+    } catch {
+      parsedBody = {};
+    }
+    return { parsedBody, okParse };
+  };
+
+  let { parsedBody: body, okParse: parsed } = parseBody(rawText);
+  // Fail-safe 2: deepseek-flash occasionally returns a fast HTTP 200 with empty content (transient hiccup
+  // or premature low-effort stop). Retry once within the remaining deadline budget before failing the user.
+  if (res.ok && !textOf(body).trim() && deadline - Date.now() >= 15_000) {
+    ({ res, rawText } = await sendOnce(false));
+    ({ parsedBody: body, okParse: parsed } = parseBody(rawText));
   }
   if (!res.ok) {
     const classified = classifyRelayErrorBody(rawText, res.status);
