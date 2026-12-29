@@ -102,6 +102,11 @@ export async function parse<T>(res: Response): Promise<T> {
 export async function getSession(): Promise<SessionResponse> {
   const session = await parse<SessionResponse>(await fetch("/api/session", { credentials: "same-origin" }));
   const url = new URL(window.location.href);
+  if (session.subject.subject_type === "user" && url.searchParams.get("from") === "download") {
+    url.searchParams.delete("from");
+    history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+    track("download_signin_success");
+  }
   if (session.subject.subject_type === "user" && url.searchParams.get("welcomeGem") === "1") {
     url.searchParams.delete("welcomeGem");
     history.replaceState(history.state, "", url.pathname + url.search + url.hash);

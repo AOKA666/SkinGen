@@ -1,7 +1,8 @@
+import { resultFlow, resetLabel } from "../lib/result-flow";
 import { Tips } from "./Tools";
 import tools from "../../shared/tools.json";
 import { track } from "../lib/site-events";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Footer, GemToast, Nav, Skip } from "../components/Layout";
 import ErrorBanner from "../components/ErrorBanner";
@@ -339,6 +340,22 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
   const hasSkin = Boolean(skinUrl);
   const showViewer = hasSkin && phase !== "generating";
   const showResultFeedback = Boolean(showViewer && job?.job_id && job.job_status === "succeeded");
+  const generatedId = showResultFeedback && job?.source !== "remix" ? job?.job_id : undefined;
+  const guestResult = Boolean(generatedId && remaining?.kind === "guest" && quotaExhausted);
+  const reset = guestResult ? resetLabel(entitlement?.period_end) : null;
+  const flow = useRef<{ id: string; events: ReturnType<typeof resultFlow> } | null>(null);
+  const [firstDownload, setFirstDownload] = useState(false);
+  useLayoutEffect(() => {
+    if (!generatedId || !remaining) return;
+    if (flow.current?.id !== generatedId) {
+      flow.current = {
+        id: generatedId,
+        events: resultFlow(remaining.kind === "guest", job?.source ?? "unknown", quotaExhausted),
+      };
+    }
+    if (leftStep === "edit") flow.current.events.open();
+  }, [generatedId, remaining, job?.source, quotaExhausted, leftStep]);
+  const currentEvents = () => generatedId && flow.current?.id === generatedId ? flow.current?.events : undefined;
   const showingExample = !hasSkin && phase !== "generating";
   const rotating = showingExample ? exampleSpin : spinning && showViewer;
   const busy = phase === "generating";
@@ -387,6 +404,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
   };
 
   const onEditorSnapshot = (snapshot: EditorPixelsSnapshot) => {
+    currentEvents()?.snapshot(snapshot.full);
     latestSnapshotRef.current = snapshot;
     copyToLiveTexture(leftStepRef.current === "edit" ? snapshot.visible : snapshot.full);
   };
@@ -438,6 +456,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
       return;
     }
     if (quotaExhausted) {
+      currentEvents()?.retry();
       openPaymentPrompt();
       return;
     }
@@ -450,10 +469,12 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
         return;
       }
       setUploadError(null);
+      currentEvents()?.retry();
       void runGenerate({ source: "image", file });
       return;
     }
     if (prompt.trim()) {
+      currentEvents()?.retry();
       void runGenerate({ source: "text" });
       return;
     }
@@ -537,6 +558,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
 
   const download = async (format: "png" | "mcpack") => {
     try {
+      const recordDownload = currentEvents()?.capture();
       const pngBase64 = await currentPngBase64();
       const res = await requestExport({
         format,
@@ -555,7 +577,11 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
       track("download", { format, generated: Boolean(job?.job_id) });
       a.remove();
       URL.revokeObjectURL(a.href);
+      const first = recordDownload?.(format) ?? false;
+      if (getWorkbenchState().skinUrl !== skinUrl || getWorkbenchState().phase === "generating") return;
+      setFirstDownload(first);
       setPhase("download-success");
+      if (first) requestAnimationFrame(() => document.getElementById("download-next")?.scrollIntoView({ block: "nearest" }));
     } catch (err) {
       reportGlobalError(safeVisitorErrorMessage(err, "The download could not be prepared. Please try again."), () =>
         void download(format),
@@ -656,7 +682,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
           "Generate skin"
         )}
       </button>
-      {quotaExhausted &&
+      {quotaExhausted && !guestResult &&
         (isGuestRemaining ? (
           <a
             className="quota-inline-topup"
@@ -669,8 +695,8 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
             Top up Emeralds
           </Link>
         ))}
-      <p className="upload-hint">{generateHelper}</p>
-      {!compact && (
+      <p className="upload-hint">{guestResult ? "You can still edit and download this skin for free." : generateHelper}</p>
+      {!compact && !guestResult && (
         <p className="value-strip">
           No subscription · <strong>$0.15–$0.25/skin</strong> · Free 1st try
         </p>
@@ -733,6 +759,14 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                 setPhase,
                 onImport: () => importRef.current?.click(),
                 onDismiss: dismissErrorBanner,
+                firstResult: firstDownload && Boolean(generatedId),
+                guestResult,
+                reset,
+                onEdit: () => {
+                  dismissErrorBanner();
+                  setLeftStep("edit");
+                  requestAnimationFrame(() => document.getElementById("studio-edit")?.focus());
+                },
               })}
             </div>
           )}
@@ -1136,8 +1170,8 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                         });
                       }}
                     >
-                      <span>Step 2 &middot; Optional</span>
-                      <strong>Edit on 3D &rarr;</strong>
+                      <span>Free detail fixes</span>
+                      <strong>Edit in 3D &rarr;</strong>
                     </button>
                   )}
                   <div className="stage-bar">
@@ -1208,6 +1242,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                       </button>
                     </div>
                   </div>
+                  {reset && <p className="result-reset">Next free generation<br /><strong>{reset}</strong></p>}
                   {showResultFeedback && job ? (
                     <ResultFeedback key={job.job_id} jobId={job.job_id} />
                   ) : null}
@@ -1267,6 +1302,10 @@ function renderBanner(
     setPhase: (p: Phase) => void;
     onImport: () => void;
     onDismiss: () => void;
+    firstResult: boolean;
+    guestResult: boolean;
+    reset: string | null;
+    onEdit: () => void;
   },
 ) {
   if (phase === "failure") {
@@ -1328,6 +1367,28 @@ function renderBanner(
           </button>
         </div>
       </div>
+    );
+  }
+  if (phase === "download-success" && actions.firstResult) {
+    return (
+      <section className="download-next" id="download-next" aria-label="After download">
+        <div>
+          <strong role="status">Download started. Want to tweak a detail?</strong>
+          <p>Adjust hair, colors or clothing for free. Download again when you're ready.</p>
+          <div className="btn-row">
+            <button type="button" className="btn btn-primary" onClick={actions.onEdit}>Edit in 3D</button>
+            <Link className="btn" to="/how-to-apply">How to apply</Link>
+          </div>
+        </div>
+        {actions.guestResult && <div className="download-guest">
+          <strong>Want a different skin?</strong>
+          <p>You've used this month's free generation. {actions.reset && <>Your next one is <b>{actions.reset}</b>.</>}</p>
+          <a href="/api/auth/google?next=%2F%3Ffrom%3Ddownload" onClick={() => track("download_signin_click")}>
+            First Google sign-in gives you 1 extra generation
+          </a>
+        </div>}
+        <button type="button" className="download-close" aria-label="Dismiss" onClick={actions.onDismiss}>&times;</button>
+      </section>
     );
   }
   if (phase === "download-success") {
