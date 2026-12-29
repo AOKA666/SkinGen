@@ -4,10 +4,11 @@ import { getSkinStyle, type SkinStyleId } from "../skin-styles";
 /** Concise likeness rules for text param prompt (Chinese). */
 const LIKENESS_RULES_ZH = `像度规则（64×64 UV，不编造字段）：
 - 长发/双马尾/过肩 → hair.style 必须是 "long"；发色贴近原述；偏女性/二次元 → slim: true，二次元大眼用 eyes.style: "anime"，卡通大白眼用 "wide"
-- 长外套/巫师袍/斗篷/敞开夹克 → top.style: "jacket"（兜帽用 hoodie，西装用 suit）；短裙 "skirt"，长裙/连衣裙 "longskirt"
+- 长外套/巫师袍/斗篷/敞开夹克 → top.style: "jacket"（兜帽用 hoodie，西装用 suit）；短裙 "skirt"，长裙/连衣裙 "longskirt"，超短热裤（露出大腿）用 "hotpants"，齐膝短裤用 "shorts"
+- 帽子：全包棒球帽才用 "cap"；斜戴迷你小礼帽/贝雷帽/头顶一侧装饰帽（露出刘海）必须用 hat.style: "minihat"（绝不要用 cap 盖死额头）
 - 斜刘海 hair.bangs 默认 "none"，仅一整只眼被完全遮住时才设 "left"/"right"
 - 叠穿外层填 top.overtop，独立手套填 gloves，头饰填 hairAcc（side="left" 为角色左侧=画面右）
-- 左胸四色小徽章填 top.emblem: "badge" + top.badgeColors；胸口标志选 ${ENUM.emblem.join("|")}
+- 左胸四色小徽章填 top.emblem: "badge" + top.badgeColors；胸口标志仅在确有大号图形符号时选 ${ENUM.emblem.join("|")}，纽扣/领结/花边设 "none" 并用 design 细画
 - 紧身战衣/忍者用 top.style: "bodysuit"（非 armor）；披风色只放 top.cape；裸手设 top.gloves: false；面罩设 hat.style: "mask" + hair.style: "none" + mouth: "none"
 - 金属盔甲/机甲用 top.style: "armor"（color=主甲, accent=镶边, extra=发光），金属头盔用 hat.style: "helmet" + hair.style: "none"
 - 无头盔/面罩时脸正面保留肤色+眼+嘴；优先 shade: "rich"，绝不输出旧 art 字段`;
@@ -15,9 +16,10 @@ const LIKENESS_RULES_ZH = `像度规则（64×64 UV，不编造字段）：
 /** Concise likeness rules for vision image prompt (English). */
 const LIKENESS_RULES_EN = `Rules (64×64 UV, no invented fields):
 - Long/twin-tail/past-shoulder hair→hair.style MUST be "long". Match hex. Feminine/anime→slim:true, eyes "anime" (cartoon→"wide"; "slit"/"angled"/"visor" mask/helmet only).
-- Long coats/wizard robes/cloaks/open jackets→top.style "jacket" (top.accent=inner chest shirt; hooded:"hoodie", blazer+tie:"suit"). Mini skirt:"skirt"; long skirt/gown:"longskirt". bottom.accent=belt/sash/trim.
-- hair.bangs defaults "none"; set "left"/"right" ONLY if one entire eye is hidden.
-- Overtop→top.overtop; standalone gloves→gloves; clip/bow/flower/headband/ears/star→hairAcc (side="left"=wearer left/viewer right); left-chest crest→top.emblem "badge"+top.badgeColors.
+- Long coats/wizard robes/cloaks/open jackets→top.style "jacket" (top.accent=inner chest shirt; hooded:"hoodie", blazer+tie:"suit"). Mini skirt:"skirt"; long skirt/gown:"longskirt"; short/high-waist shorts showing upper thigh→"hotpants" (knee-length→"shorts"). bottom.accent=belt/sash/trim.
+- Hats: "cap" ONLY for full-forehead baseball caps; tilted mini top-hats/berets/side hats showing bangs→hat.style "minihat".
+- hair.bangs defaults "none"; "left"/"right" ONLY if one eye is fully hidden.
+- Overtop→top.overtop; standalone gloves→gloves; clip/bow/flower/headband/ears/star→hairAcc (side="left"=wearer left/viewer right); chest crest→emblem "badge"+badgeColors. Use top.emblem ONLY for literal graphic icons (NOT buttons/bows/cravats→set "none", paint in "design").
 - Fabric hero/ninja suit→top.style "bodysuit" (not armor); cape ONLY in top.cape; bare hands→top.gloves=false; masked→hat.style "mask" (color2=dark rim), eyes "angled"|"slit"|"visor", hair "none", mouth "none".
 - Metal armor/mech→top.style "armor" (color=plate,accent=trim,extra=glow); helmet→hat.style "helmet" (color=shell,color2=faceplate), hair "none"; chest reactor→detail "emblem", emblem "reactor".
 - Never turn head into a solid hair-colored cube; keep face readable if unmasked. Prefer shade: "rich". Never output legacy "art".`;
@@ -25,9 +27,9 @@ const LIKENESS_RULES_EN = `Rules (64×64 UV, no invented fields):
 /** Compact V2 pixel-design protocol: lightweight by default, compact slash-rows only when base fields miss key motifs. */
 function designRules(style?: SkinStyleId) {
   return `V2 pixel design (optional, MUST be last key):
-Renderer already paints hue-shifted hair strands, shine, blush & cloth folds.
-- Lightweight mode: for simple photos/outfits matched above, OMIT "design".
-- Complex characters: add compact "design" ONLY for missing motifs (prints, corset, crests, split gowns, face marks). Never duplicate base clothes.
+Renderer paints hue-shifted hair strands, shine, blush & cloth folds.
+- Lightweight mode: simple photos/everyday clothes matched above→OMIT "design".
+- Detailed anime/fantasy/costume characters: use 2-4 focused patches on bodyO.front / rLegO.front / headO.front for key focal details missed by base fields (chest cravat/jabot/buttons, waist bow/gem, thigh garter/asymmetry, corset/prints). Never duplicate base clothes.
 - Compact "/"-joined rows: "design":{"palette":{"A":"#247788","B":"#71ddee"},"patches":[{"part":"bodyO","face":"front","x":2,"y":3,"rows":".AA./ABBA/.AA."}]}
 - Limit: 1-4 patches, <=80 cells, <=8 single-char keys. "." skips, "-" clears overlay.
 - part: head(8x8), body(8x12), rArm/lArm/rLeg/lLeg(4x12), +O=overlay (r=wearer right). face: front|back|left|right|top|bottom. mirror:true reflects opposite side. Keep eyes clear unless masked.

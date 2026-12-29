@@ -1170,9 +1170,63 @@ test("V2.1 hue-shifted ramps, anime eyes, multi-layer hair specular, and compact
 
   // Compact trimmed prompts keep input tokens lean while preserving lightweight V2 protocol.
   const imgPrompt = buildImagePrompt("");
-  assert.ok(imgPrompt.length < 4400, `expected trimmed image prompt < 4400 chars, got ${imgPrompt.length}`);
+  assert.ok(imgPrompt.length < 4800, `expected trimmed image prompt < 4800 chars, got ${imgPrompt.length}`);
   assert.match(imgPrompt, /inner chest shirt/i);
   assert.match(imgPrompt, /sash/i);
+  assert.match(imgPrompt, /minihat/);
+  assert.match(imgPrompt, /hotpants/);
   assert.match(imgPrompt, /Lightweight mode/i);
   assert.match(imgPrompt, /\/"-joined/);
+});
+
+test("V2.2 minihat preserves forehead bangs, hotpants exposes thighs, and pale silver hair avoids royal-blue edges", () => {
+  const spec = sanitize({
+    slim: true,
+    shade: "rich",
+    skin: "#f5e4e0",
+    hair: { style: "bob", color: "#eef4ff" },
+    eyes: { style: "anime", color: "#3f78ff" },
+    mouth: "smile",
+    blush: true,
+    hat: { style: "minihat", color: "#1d2f7a", color2: "#d6b45c" },
+    hairAcc: { style: "bow", color: "#2f66d8", side: "left" },
+    top: { style: "jacket", color: "#18245c", accent: "#2a4bb5", detail: "plain", extra: "#d6b45c", cape: "#1b2c72" },
+    bottom: { style: "hotpants", color: "#111834", accent: "#111834" },
+    socks: { style: "ankle", color: "#eaf0ff", stripe: "#4a84e8" },
+    shoes: { style: "loafer", color: "#1a2248" },
+    gloves: { style: "full", color: "#f0f4ff", cuff: "#d6b45c" },
+    design: {
+      palette: { B: "#2864d8", G: "#d6b45c", C: "#68c8ff", D: "#0e1226" },
+      patches: [
+        { part: "bodyO", face: "front", x: 2, y: 1, rows: [".BB.", "B..B", ".G.G", ".G.G"] },
+        { part: "bodyO", face: "front", x: 1, y: 7, rows: ["BC.B", ".BB."] },
+        { part: "rLegO", face: "front", x: 0, y: 3, rows: ["DDGD"] },
+      ],
+    },
+  });
+  assert.equal(spec.hat.style, "minihat");
+  assert.equal(spec.bottom.style, "hotpants");
+  const { pixels, rep } = render(spec, false);
+  assert.equal(rep.stray, 0);
+  assert.equal(rep.partial, 0);
+  assert.equal(rep.baseHole, 0);
+
+  const P = parts(true);
+  // Left half of forehead bangs (headO.front x=1, y=0) must remain bright silver hair (not covered by dark blue hat!).
+  const [hox, hoy] = rect(P.headO, "front");
+  const bangPx = (hoy * 64 + (hox + 1)) * 4;
+  assert.ok(pixels[bangPx]! > 200 && pixels[bangPx + 1]! > 205, `minihat must keep left forehead bangs silver, got rgb(${pixels[bangPx]},${pixels[bangPx + 1]},${pixels[bangPx + 2]})`);
+  // Right upper corner (headO.front x=6, y=0) shows the dark-blue minihat!
+  const hatPx = (hoy * 64 + (hox + 6)) * 4;
+  assert.ok(pixels[hatPx + 2]! > pixels[hatPx]! + 40 && pixels[hatPx]! < 90, "minihat must paint dark blue on viewer-right crown");
+  // Outer face-framing silver hair lock (headO.front x=7, y=5) must stay soft silver-lavender (R > 115), NOT electric dark blue!
+  const sideLockPx = ((hoy + 5) * 64 + (hox + 7)) * 4;
+  assert.ok(pixels[sideLockPx]! > 115 && pixels[sideLockPx + 1]! > 125, `pale hair side-lock must stay luminous silver-lavender, got rgb(${pixels[sideLockPx]},${pixels[sideLockPx + 1]},${pixels[sideLockPx + 2]})`);
+  // Hotpants exposes bare thigh skin at rLeg.front (1, 3) (R > B, luminous skin, not dark navy shorts!).
+  const [lx, ly] = rect(P.rLeg, "front");
+  const thighPx = ((ly + 3) * 64 + (lx + 1)) * 4;
+  assert.ok(pixels[thighPx]! > 180 && pixels[thighPx]! > pixels[thighPx + 2]!, `hotpants must expose bare thigh at y=3, got rgb(${pixels[thighPx]},${pixels[thighPx + 1]},${pixels[thighPx + 2]})`);
+  // Upper hotpants at rLeg.front (1, 0) stays dark navy.
+  const shortPx = (ly * 64 + (lx + 1)) * 4;
+  assert.ok(pixels[shortPx]! < 60 && pixels[shortPx + 2]! > pixels[shortPx]!, "hotpants upper hip y=0 must be dark shorts");
 });

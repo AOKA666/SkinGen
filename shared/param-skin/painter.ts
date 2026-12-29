@@ -239,6 +239,9 @@ function hairStrandColor(
   }
   if (inHalo) return strand === 2 ? hr.spec : strand === 1 ? hr.hi : hr.light;
   if (inSubHalo) return hr.hi;
+  // On headO.front, lighting.apply() already shades overlay edges; keep outer framing locks luminous
+  // so pale silver/white/blonde hair never double-darkens into heavy dark bars beside the face.
+  if (face === "front" && isEdge && y >= 3) return y >= 5 ? hr.mid : hr.base;
   if (isTip && depth >= 4) return isEdge ? hr.dark : hr.mid;
   if (isEdge && y >= 3) return y >= 5 ? hr.dark : hr.mid;
   if (y === 0) return strand === 2 ? hr.hi : strand === 1 ? hr.light : hr.base;
@@ -519,6 +522,58 @@ function hat(p: Painter, S: SkinSpec) {
     p.rect("headO", "front", 1, 1, 6, 1, trim, 0.4);
     p.rect("headO", "front", 1, 2, 1, 5, mul(c, 0.8), 0.3);
     p.rect("headO", "front", 6, 2, 1, 5, mul(c, 0.8), 0.3);
+  } else if (H.style === "minihat") {
+    // Asymmetric side-perched mini top-hat / beret / fascinator on ONE side of the crown,
+    // leaving forehead bangs and hair silhouette fluffy and visible (never a full-forehead cap).
+    const hr = makeRamp(c);
+    const tr = makeRamp(trim);
+    const rightSide = S.hairAcc?.side === "right";
+    const prevLock = p.lockOn;
+    p.lockOn = true;
+    if (!rightSide) {
+      // Wearer's left / viewer's right (front x=4..7, y=0..1 + crown corner + left side wrap).
+      p.rect("headO", "top", 4, 2, 4, 5, c, 0.3);
+      p.rect("headO", "top", 5, 3, 2, 3, hr.light, 0.2);
+      p.rect("headO", "top", 4, 6, 4, 1, trim, 0);
+      p.px("headO", "top", 5, 4, tr.hi, 0);
+      p.px("headO", "top", 7, 3, trim, 0);
+      // Front corner (2px tall only, leaves x=0..3 and y=2..7 bangs completely unobstructed!)
+      p.px("headO", "front", 4, 0, hr.light, 0);
+      p.px("headO", "front", 5, 0, tr.hi, 0);
+      p.px("headO", "front", 6, 0, c, 0);
+      p.px("headO", "front", 7, 0, trim, 0);
+      p.px("headO", "front", 4, 1, hr.dark, 0);
+      p.px("headO", "front", 5, 1, trim, 0);
+      p.px("headO", "front", 6, 1, tr.hi, 0);
+      p.px("headO", "front", 7, 1, hr.dark, 0);
+      // Side wrap on headO.left (front-facing columns x=0..4, y=0..1)
+      p.rect("headO", "left", 0, 0, 5, 1, c, 0.2);
+      p.px("headO", "left", 1, 0, tr.hi, 0);
+      p.px("headO", "left", 3, 0, trim, 0);
+      p.rect("headO", "left", 0, 1, 5, 1, trim, 0);
+      p.px("headO", "left", 4, 1, hr.dark, 0);
+    } else {
+      // Wearer's right / viewer's left (front x=0..3, y=0..1 + crown corner + right side wrap).
+      p.rect("headO", "top", 0, 2, 4, 5, c, 0.3);
+      p.rect("headO", "top", 1, 3, 2, 3, hr.light, 0.2);
+      p.rect("headO", "top", 0, 6, 4, 1, trim, 0);
+      p.px("headO", "top", 2, 4, tr.hi, 0);
+      p.px("headO", "top", 0, 3, trim, 0);
+      p.px("headO", "front", 3, 0, hr.light, 0);
+      p.px("headO", "front", 2, 0, tr.hi, 0);
+      p.px("headO", "front", 1, 0, c, 0);
+      p.px("headO", "front", 0, 0, trim, 0);
+      p.px("headO", "front", 3, 1, hr.dark, 0);
+      p.px("headO", "front", 2, 1, trim, 0);
+      p.px("headO", "front", 1, 1, tr.hi, 0);
+      p.px("headO", "front", 0, 1, hr.dark, 0);
+      p.rect("headO", "right", 3, 0, 5, 1, c, 0.2);
+      p.px("headO", "right", 6, 0, tr.hi, 0);
+      p.px("headO", "right", 4, 0, trim, 0);
+      p.rect("headO", "right", 3, 1, 5, 1, trim, 0);
+      p.px("headO", "right", 3, 1, hr.dark, 0);
+    }
+    p.lockOn = prevLock;
   } else if (H.style === "crown") {
     // Open golden crown band around the brow on headO (no solid top lid).
     const gem = trim;
@@ -1242,11 +1297,12 @@ function top(p: Painter, S: SkinSpec) {
     // Lapel / lining accents on base front.
     p.rect("body", "front", 2, 1, 1, 7, ar.mid, 0.3);
     p.rect("body", "front", 5, 1, 1, 7, ar.mid, 0.3);
-    // Overlay volume: collar, open front edges, lower hem, back panel (reads as coat length).
+    // Overlay volume: collar, open front edges, tailored split lower coat tails, back panel.
     p.rect("bodyO", "front", 2, 0, 4, 1, a, 0.5);
     p.rect("bodyO", "front", 2, 1, 1, 8, mr.mid, 0.5);
     p.rect("bodyO", "front", 5, 1, 1, 8, mr.mid, 0.5);
-    p.rect("bodyO", "front", 0, 10, 8, 2, mr.dark, 0.5);
+    p.rect("bodyO", "front", 0, 10, 2, 2, mr.dark, 0.5);
+    p.rect("bodyO", "front", 6, 10, 2, 2, mr.dark, 0.5);
     p.rect("bodyO", "back", 0, 9, 8, 3, mr.dark, 0.5);
     (["right", "left"] as const).forEach((f) => {
       p.rect("bodyO", f, 0, 0, 4, 2, a, 0.5);
@@ -1751,6 +1807,22 @@ function bottom(p: Painter, S: SkinSpec) {
     p.px("bodyO", "front", 3, 9, "#d9c46c", 0);
     p.px("bodyO", "front", 4, 9, "#d9c46c", 0);
     p.lockOn = false;
+  } else if (B.style === "hotpants") {
+    // High-waisted short shorts / hot pants (2px on upper thighs) keeping leg proportions light & sleek.
+    const hr = makeRamp(m);
+    const thighShadow = mix(S.skin, "#a86b72", 0.14);
+    legs((k) => {
+      p.fill(k, "top", hr.dark, 0.4);
+      SIDES.forEach((f) => {
+        p.rect(k, f, 0, 0, 4, 2, m, 0.5);
+        p.rect(k, f, 0, 1, 4, 1, hr.dark, 0.3);
+        p.rect(k, f, 0, 2, 4, 1, thighShadow, 0.25);
+      });
+    });
+    if (S.photo && S.photo.waist !== "belt") return;
+    if (colorDist(a, m) > 35) {
+      SIDES.forEach((f) => p.rect("bodyO", f, 0, 9, p.dims("body", f)[0], 1, a, 0.4));
+    }
   } else if (B.style === "shorts") {
     legs((k) => {
       p.fill(k, "top", m, 0.6);
@@ -1775,11 +1847,11 @@ function socks(p: Painter, S: SkinSpec) {
   const B = S.bottom.style;
   if (K.style === "none" || B === "jeans" || B === "longskirt") return;
   const knee = K.style === "knee";
-  const y0 = knee ? (B === "shorts" ? 6 : 5) : 8;
+  const y0 = knee ? (B === "shorts" ? 6 : 5) : B === "hotpants" ? 9 : 8;
   const ys = knee ? [y0, y0 + 2] : [y0];
   ["rLeg", "lLeg"].forEach((k) =>
     SIDES.forEach((f) => {
-      p.rect(k, f, 0, y0, 4, 12 - y0, K.color, 1);
+      p.rect(k, f, 0, y0, 4, 12 - y0, K.color, 0.6);
       ys.forEach((y) => p.rect(k, f, 0, y, 4, 1, K.stripe, 0));
     }),
   );

@@ -85,22 +85,28 @@ export function tone(c: number[], lv: number, skin: boolean, coolSkin = false): 
       return mixc(shifted, coolSkin ? COOL_SKIN_SHADOW : SKIN_SHADOW, (coolSkin ? 0.10 : 0.13) * a);
     }
     // Clothing / hair: shift shadows toward cool indigo-violet (246 deg) with smooth, painterly chroma.
-    // Warm yellows/blondes (32..75 deg) shift gently toward warm honey-amber instead of neon orange-red.
-    const isNearNeutral = s < 0.09;
+    // Use true RGB chroma (not HSL saturation, which reaches 1.0 on near-white tints like #eef4ff!)
+    // so pale/silver-white tones shade smoothly into soft lavender-silver instead of neon royal blue.
+    const chroma = (Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2])) / 255;
+    const isNearNeutral = chroma < 0.08;
+    const isPale = l > 0.78 && chroma < 0.24;
     const isYellow = !isNearNeutral && h >= 32 && h <= 75;
+    const baseS = isPale ? Math.min(s, chroma * 1.4 + 0.12) : s;
     const nh = isNearNeutral
-      ? 238
+      ? 236
       : isYellow
         ? shiftHueTowards(h, 28, 8 * a)
-        : shiftHueTowards(h, 246, 15 * a);
+        : shiftHueTowards(h, 246, (isPale ? 10 : 15) * a);
     const ns = isNearNeutral
-      ? clamp(s + 0.10 * a, 0, 0.24)
-      : isYellow
-        ? clamp(s * (1 - 0.10 * a), 0, 0.78)
-        : clamp(s + 0.04 * a, 0, 0.86);
-    const nl = clamp(l * (1 - 0.30 * a), Math.min(l, 0.06), 0.96);
+      ? clamp(baseS + (isPale ? 0.06 : 0.10) * a, 0, isPale ? 0.22 : 0.26)
+      : isPale
+        ? clamp(baseS + 0.04 * a, 0, 0.28)
+        : isYellow
+          ? clamp(baseS * (1 - 0.10 * a), 0, 0.78)
+          : clamp(baseS + 0.04 * a, 0, 0.86);
+    const nl = clamp(l * (1 - (isPale ? 0.20 : 0.30) * a), Math.min(l, 0.06), 0.96);
     const shifted = hslToRgb(nh, ns, nl);
-    return mixc(shifted, SHADOW, (isYellow ? 0.06 : 0.10) * a);
+    return mixc(shifted, SHADOW, (isPale ? 0.05 : isYellow ? 0.06 : 0.10) * a);
   }
 
   const a = clamp(lv / 3, 0, 1);
