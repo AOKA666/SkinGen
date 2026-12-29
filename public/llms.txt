@@ -1,0 +1,29 @@
+# SkinGen
+
+> SkinGen (https://skingenerator.site/) is a browser-based AI Minecraft skin generator, free skin maker, 3D pixel skin editor, 3D skin viewer, and curated skins gallery. Every tool outputs standard, watermark-free 64x64 PNG Minecraft skins (with base and outer 3D overlay layers) plus optional .mcpack skin packs for Minecraft Java Edition and supported Bedrock platforms.
+
+## Core Tools
+
+- [AI Minecraft Skin Generator from Image](https://skingenerator.site/): Upload a photo or drawing (PNG, JPEG, or WebP up to 8 MB) to generate a wearable 64x64 Minecraft skin, inspect it in 3D, edit pixels, and download.
+- [Free Minecraft Skin Maker](https://skingenerator.site/minecraft-skin-maker): Build custom Minecraft skins from starter presets, outfits, hair, and color palettes completely free without AI credits or an account.
+- [Minecraft Skin Editor](https://skingenerator.site/minecraft-skin-editor): Direct 3D Minecraft skin editor in the browser. Import any 64x64 PNG or template, paint across base and outer 3D overlay layers, switch Classic (4px) and Slim (3px) arms, and export PNG or .mcpack.
+- [AI Minecraft Skin Generator from Text](https://skingenerator.site/text-to-minecraft-skin): Describe any character, outfit, or theme in plain English to generate a playable 64x64 Minecraft skin, with built-in starter prompts and free 3D editing.
+- [Minecraft Skin Viewer](https://skingenerator.site/minecraft-skin-viewer): Local-only 3D Minecraft skin PNG previewer with walking animation, spin rotation, and Classic (4px) vs Slim (3px) arm comparison. Files stay in the user's browser.
+- [Minecraft Skins Gallery](https://skingenerator.site/minecraft-skins): Browse curated 3D Minecraft skins across Fantasy, Anime, Sci-Fi, Casual, Cozy, Adventure, Everyday, and Formal themes. Preview in 3D, download free PNGs, or open any skin directly in the 3D editor to remix.
+
+## Guides & Documentation
+
+- [Image to Minecraft Skin Guide](https://skingenerator.site/image-to-minecraft-skin): How photo-to-skin conversion works, best reference photos, hidden-face editing, and Classic vs Slim troubleshooting.
+- [How to Apply a Minecraft Skin](https://skingenerator.site/how-to-apply): Step-by-step import instructions for Java Edition (PC/Mac/Linux), Bedrock (Windows 10/11), and Mobile (iOS/Android), plus console limitations.
+- [Frequently Asked Questions](https://skingenerator.site/faq): Answers on accounts, free monthly generations, Emerald packs, refunds, supported platforms, and file formats.
+- [Pricing](https://skingenerator.site/pricing): One-time prepaid Emerald packs ($5 for 20 Emeralds, $15 for 100 Emeralds) with no subscription, no auto-renewal, and automatic credit return on failed generations.
+- [About SkinGen](https://skingenerator.site/about): Background on SkinGen's skin pipeline and contact details.
+
+## Key Facts
+
+- Output format: Standard 64x64 PNG with transparency (base + outer 3D overlay layer) and optional Bedrock .mcpack.
+- Supported models: Classic (4px arms / Steve) and Slim (3px arms / Alex).
+- Platform compatibility: Minecraft Java Edition and Bedrock platforms that support custom skin imports (Windows, iOS, Android). Xbox, PlayStation, and Nintendo Switch do not support custom PNG imports.
+- Account & pricing: No login required to generate (1 free guest generation per calendar month), build with the Free Skin Maker, edit in 3D, view skins, or download from the gallery. First Google sign-in adds 1 free Emerald once.
+- Independent product: SkinGen is not an official Minecraft product and is not affiliated with Mojang or Microsoft.
+- Contact: hello@skingenerator.site

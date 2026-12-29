@@ -1,3 +1,5 @@
+import { Tips, selectedSkin } from "./Tools";
+import tools from "../../shared/tools.json";
 import { track } from "../lib/site-events";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -9,6 +11,7 @@ import { ApiError, apiErrorMessage, requestExport } from "../lib/api";
 import { pixelsToPngBlob } from "../lib/param-skin-client";
 import { render, sanitize } from "@shared/param-skin/index.ts";
 import QuotaBadge from "../components/QuotaBadge";
+import { ShareSkinModal } from "../components/ShareSkinModal";
 import { clearGlobalError, reportGlobalError, useWorkbench } from "../lib/workbench-store";
 import type { SkinModel } from "@contracts/types";
 
@@ -21,15 +24,19 @@ export default function EditorPage() {
   const { hash } = useLocation();
   const params = new URLSearchParams(hash.slice(1));
   const job = params.get("skin");
+  const shareId = params.get("share");
   const slim = params.get("model") === "slim";
-  return <Editor key={hash} job={job} slim={slim} />;
+  return <Editor key={hash} job={job} shareId={shareId} slim={slim} />;
 }
 
-function Editor({ job, slim }: { job: string | null; slim: boolean }) {
-  const [status, setStatus] = useState(job ? "loading" : "ready");
-  const [skinUrl, setSkinUrl] = useState<string | null>(BLANK_SKIN_URL);
-  const [skinLabel, setSkinLabel] = useState<string>("Blank template");
-  const [model, setModel] = useState<SkinModel>(job && slim ? "slim" : "classic");
+function Editor({ job, shareId, slim }: { job: string | null; shareId: string | null; slim: boolean }) {
+  const tool = tools.find(t => t.path === location.pathname);
+  const sample = tool ? selectedSkin() : undefined;
+  const [status, setStatus] = useState(job || shareId ? "loading" : "ready");
+  const [skinUrl, setSkinUrl] = useState<string | null>(sample?.skin ?? BLANK_SKIN_URL);
+  const [skinLabel, setSkinLabel] = useState<string>(sample?.title ?? "Blank template");
+  const [model, setModel] = useState<SkinModel>((job || shareId) && slim ? "slim" : "classic");
+  const [shareOpen, setShareOpen] = useState(false);
   const { gate } = useWorkbench();
   const importRef = useRef<HTMLInputElement>(null);
   const ownedBlobUrlRef = useRef<string | null>(null);
@@ -50,9 +57,14 @@ function Editor({ job, slim }: { job: string | null; slim: boolean }) {
   };
 
   useEffect(() => {
-    if (!job) return;
+    const fetchUrl = job
+      ? "/api/jobs/" + encodeURIComponent(job) + "/asset"
+      : shareId
+        ? "/api/share/" + encodeURIComponent(shareId) + "/skin.png"
+        : null;
+    if (!fetchUrl) return;
     const controller = new AbortController();
-    fetch("/api/jobs/" + encodeURIComponent(job) + "/asset", {
+    fetch(fetchUrl, {
       cache: "no-store", signal: controller.signal,
     }).then(async response => {
       if (!response.ok || !response.headers.get("content-type")?.startsWith("image/png")) throw new Error();
@@ -62,13 +74,13 @@ function Editor({ job, slim }: { job: string | null; slim: boolean }) {
       bitmap.close();
       if (!valid) throw new Error();
       if (controller.signal.aborted) return;
-      setManagedBlobUrl(blob, "My skins");
+      setManagedBlobUrl(blob, shareId ? "Shared skin" : "My skins");
       setStatus("ready");
     }).catch(() => {
       if (!controller.signal.aborted) setStatus("error");
     });
     return () => controller.abort();
-  }, [job]);
+  }, [job, shareId]);
 
   if (status !== "ready") return (
     <InnerChrome>
@@ -80,6 +92,7 @@ function Editor({ job, slim }: { job: string | null; slim: boolean }) {
           </div>
         )}
       </main>
+      {tool && <Tips tool={tool} />}
     </InnerChrome>
   );
 
@@ -128,7 +141,7 @@ function Editor({ job, slim }: { job: string | null; slim: boolean }) {
       <main id="main" className="wrap">
         <div className="page-head">
           <p className="kicker">Direct 3D painting · Preview</p>
-          <h1>Paint directly on the 3D skin</h1>
+          <h1>{tool?.h ?? "Paint directly on the 3D skin"}</h1>{tool && <p>{tool.description}</p>}
         </div>
         {job && <p>Download your edits before leaving. Your original stays in <Link to="/account">My skins</Link>.</p>}
         {gate?.kind === "gems" && (
@@ -170,6 +183,9 @@ function Editor({ job, slim }: { job: string | null; slim: boolean }) {
           <button type="button" className="btn" onClick={() => void loadStarterPreset(1)}>
             Load Web Hero
           </button>
+          <button type="button" className="btn" onClick={() => setShareOpen(true)}>
+            Share link
+          </button>
           <button type="button" className="btn" onClick={() => void download("png")}>
             Download PNG
           </button>
@@ -204,6 +220,17 @@ function Editor({ job, slim }: { job: string | null; slim: boolean }) {
           <SkinEditor3D skinUrl={skinUrl} model={model} />
         </div>
 
+        <ShareSkinModal
+          open={shareOpen}
+          onClose={() => setShareOpen(false)}
+          model={model}
+          defaultTitle={skinLabel === "Blank template" ? null : skinLabel}
+          skinSource={
+            (document.querySelector(".editor-canvas-wrap canvas") as HTMLCanvasElement | null) || skinUrl
+          }
+          includePngBytes
+          analyticsSource="editor"
+        />
         <input
           ref={importRef}
           type="file"
@@ -224,6 +251,7 @@ function Editor({ job, slim }: { job: string | null; slim: boolean }) {
           }}
         />
       </main>
+      {tool && <Tips tool={tool} />}
     </InnerChrome>
   );
 }

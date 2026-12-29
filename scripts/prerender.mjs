@@ -1,9 +1,10 @@
 /**
  * After Vite build, write a foldered HTML file for each route with title,
- * description, robots, and a prerendered first-packet body (H1 + prose).
+ * description, OpenGraph/Twitter tags, robots, structured data (JSON-LD),
+ * and a prerendered first-packet body matching the hydrated React UI.
  *
- * Canonical / og:url are emitted only when SITE_URL / VITE_SITE_URL is a
- * confirmed production origin. Preview / empty SITE_URL stays sitewide
+ * Canonical / og:url / JSON-LD are emitted only when SITE_URL / VITE_SITE_URL
+ * is a confirmed production origin. Preview / empty SITE_URL stays sitewide
  * noindex, nofollow and must not invent canonicals.
  *
  * When SITE_URL is confirmed, pages with indexableLater become index,follow.
@@ -21,13 +22,108 @@ if (!existsSync(indexPath)) {
   process.exit(1);
 }
 
-const siteUrl = (process.env.VITE_SITE_URL || process.env.SITE_URL || "").trim();
+const siteUrl = (process.env.VITE_SITE_URL || process.env.SITE_URL || "").trim().replace(/\/+$/, "");
 const confirmed = Boolean(siteUrl) && !/\[DOMAIN\]/i.test(siteUrl);
 // Preview / unbound must stay noindex even if a page is a later index candidate.
 const forceNoindex = !confirmed;
 
 function loadBody(name) {
   return readFileSync(join(contentDir, name), "utf8");
+}
+
+function esc(str) {
+  return String(str)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+const tools = JSON.parse(readFileSync(join(root, "shared/tools.json"), "utf8"));
+const homeSeo = JSON.parse(readFileSync(join(root, "shared/home-seo.json"), "utf8"));
+const gallerySkins = JSON.parse(readFileSync(join(root, "shared/skins.json"), "utf8"));
+const featuredSkins = gallerySkins.filter((s) => s.featured);
+
+function renderFaqHtml(faqs) {
+  return faqs
+    .map(
+      (item, idx) =>
+        `<details${idx === 0 ? " open" : ""}><summary>${esc(item.q)}</summary><p>${esc(item.a)}</p></details>`,
+    )
+    .join("");
+}
+
+function renderToolPrerenderBody(t) {
+  const gallerySection =
+    t.path === "/minecraft-skins"
+      ? `<section class="seo-block">
+          <h2>Curated 3D Minecraft skins (${gallerySkins.length} skins)</h2>
+          <div class="seo-card-grid seo-card-grid-3">
+            ${gallerySkins
+              .map(
+                (s) => `<article class="seo-card">
+                  <span class="kicker">${esc(s.tag)}</span>
+                  <h3>${esc(s.title)}</h3>
+                  <p>${esc(s.prompt)}</p>
+                  <div class="tool-links">
+                    <a href="/minecraft-skin-viewer?sample=${esc(s.id)}">View 3D</a>
+                    <a href="/minecraft-skin-editor?sample=${esc(s.id)}">Edit</a>
+                    <a href="${esc(s.skin)}" download="${esc(s.id)}.png">Download PNG</a>
+                  </div>
+                </article>`,
+              )
+              .join("")}
+          </div>
+        </section>`
+      : "";
+
+  const highlightsHtml = t.highlights
+    .map(
+      (item) => `<article class="seo-card"><h3>${esc(item.title)}</h3><p>${esc(item.body)}</p></article>`,
+    )
+    .join("");
+
+  const stepsHtml = t.steps
+    .map(
+      (step, i) =>
+        `<li><span class="import-step-num" aria-hidden="true">${i + 1}</span><div><h3>${esc(step.name)}</h3><p>${esc(step.text)}</p></div></li>`,
+    )
+    .join("");
+
+  const sectionsHtml = t.sections
+    .map(
+      (sec) =>
+        `<div class="seo-block seo-prose"><h2>${esc(sec.heading)}</h2>${sec.paragraphs
+          .map((p) => `<p>${esc(p)}</p>`)
+          .join("")}</div>`,
+    )
+    .join("");
+
+  return `<main class="wrap page-head">
+  <p class="kicker">SkinGen / ${esc(t.label)}</p>
+  <h1>${esc(t.h)}</h1>
+  <p>${esc(t.description)}</p>
+  ${gallerySection}
+  <section class="tool-tips">
+    <div class="seo-block">
+      <p class="kicker">Key features</p>
+      <h2>Why use the ${esc(t.h)}</h2>
+      <div class="seo-card-grid">${highlightsHtml}</div>
+    </div>
+    <div class="seo-block">
+      <p class="kicker">Step by step</p>
+      <h2>${esc(t.question)}</h2>
+      <p class="seo-lead">${esc(t.tip)}</p>
+      <ol class="seo-steps">${stepsHtml}</ol>
+    </div>
+    ${sectionsHtml}
+    <div class="seo-block">
+      <p class="kicker">Answers</p>
+      <h2>${esc(t.h)} FAQ</h2>
+      <div class="faq">${renderFaqHtml(t.faqs)}</div>
+    </div>
+  </section>
+</main>`;
 }
 
 const homeBody = `
@@ -97,12 +193,100 @@ const homeBody = `
     </div>
   </main>
 </div>
-<h2>From photo to Minecraft skin in three steps</h2>
-<p class="keyword-lead">Upload a photo or describe a character, check the 3D preview and edit details, then download a 64×64 PNG. No account is required.</p>
-<p class="keyword-lead">See the <a href="/image-to-minecraft-skin">image to Minecraft skin guide</a>, learn <a href="/how-to-apply">how to apply a Minecraft skin</a> in Java or Bedrock, or browse the <a href="/faq">generator FAQ</a>.</p>
+<div class="home-lower">
+  <section class="band">
+    <div class="wrap">
+      <p class="kicker">Inspiration gallery</p>
+      <h2>What you can make next</h2>
+      <p>Drag any skin to inspect it in 3D. Click Remix on any look to open it directly in the 3D editor and make it yours for free.</p>
+      <div class="seo-card-grid seo-card-grid-3">
+        ${featuredSkins
+          .map(
+            (s) => `<article class="seo-card"><span class="kicker">${esc(s.tag)}</span><h3>${esc(s.title)}</h3><p>${esc(s.prompt)}</p><a href="/minecraft-skin-editor?sample=${esc(s.id)}">Remix in 3D editor</a></article>`,
+          )
+          .join("")}
+      </div>
+    </div>
+  </section>
+  <section class="band">
+    <div class="wrap">
+      <p class="kicker">How it works</p>
+      <h2>From photo to Minecraft skin in three steps</h2>
+      <ol>
+        ${homeSeo.steps
+          .map((s, idx) => `<li><h3>${idx + 1}. ${esc(s.name)}</h3><p>${esc(s.text)}</p></li>`)
+          .join("")}
+      </ol>
+    </div>
+  </section>
+  <section class="band">
+    <div class="wrap">
+      <p class="kicker">${esc(homeSeo.photoTips.kicker)}</p>
+      <h2>${esc(homeSeo.photoTips.heading)}</h2>
+      <p>${esc(homeSeo.photoTips.body)}</p>
+      <p><a href="/image-to-minecraft-skin">Read the image to Minecraft skin guide</a></p>
+    </div>
+  </section>
+  <section class="band">
+    <div class="wrap">
+      <p class="kicker">${esc(homeSeo.whatIs.kicker)}</p>
+      <h2>${esc(homeSeo.whatIs.heading)}</h2>
+      <p>${esc(homeSeo.whatIs.lead)}</p>
+      <div class="seo-card-grid seo-card-grid-3">
+        ${homeSeo.whatIs.points
+          .map((pt) => `<article class="seo-card"><h3>${esc(pt.title)}</h3><p>${esc(pt.body)}</p></article>`)
+          .join("")}
+      </div>
+      <h3>Explore all SkinGen tools</h3>
+      <div class="seo-card-grid seo-card-grid-3">
+        ${tools
+          .map(
+            (t) => `<article class="seo-card"><h4><a href="${esc(t.path)}">${esc(t.h)}</a></h4><p>${esc(t.shortDescription)}</p></article>`,
+          )
+          .join("")}
+        <article class="seo-card"><h4><a href="/image-to-minecraft-skin">Image to Minecraft Skin Guide</a></h4><p>Learn which photos convert best, how hidden sides are filled, and how to fix arm seams.</p></article>
+      </div>
+    </div>
+  </section>
+  <section class="band">
+    <div class="wrap">
+      <p class="kicker">In game</p>
+      <h2>How to apply a Minecraft skin</h2>
+      <p>Your download keeps both the base and outer 3D overlay layers intact for Java Edition, Bedrock (Windows 10/11), and Mobile (iOS and Android). Xbox, PlayStation, and Switch do not support custom PNG skin imports.</p>
+      <p><a href="/how-to-apply">Read the full Java &amp; Bedrock import guide</a></p>
+    </div>
+  </section>
+  <section class="band">
+    <div class="wrap">
+      <p class="kicker">Simple pricing</p>
+      <h2>Pay per skin — never a monthly subscription</h2>
+      <p>Prepaid Emeralds stay in your account forever: one-time packs of 20 Emeralds for $5 or 100 Emeralds for $15, with no subscription or auto-renewal. Failed generations are refunded automatically, and 3D preview and pixel editing are always free.</p>
+      <p><a href="/pricing">View Emerald pricing</a></p>
+    </div>
+  </section>
+  <section class="band band-alt">
+    <div class="wrap">
+      <p class="kicker">Answers</p>
+      <h2>Frequently asked questions</h2>
+      <div class="faq">${renderFaqHtml(homeSeo.faqs)}</div>
+      <p><a href="/faq">Browse the full Minecraft skin FAQ</a></p>
+    </div>
+  </section>
+</div>
 `.trim();
 
+const links = '<nav class="wrap tool-links" aria-label="Skin tools"><a href="/">From image</a>' +
+  tools.map((t) => `<a href="${t.path}">${esc(t.h)}</a>`).join("") +
+  '<a href="/image-to-minecraft-skin">Image guide</a><a href="/how-to-apply">How to apply</a><a href="/faq">FAQ</a></nav>';
+
 const pages = [
+  ...tools.map((t) => ({
+    ...t,
+    file: t.path.slice(1) + "/index.html",
+    indexableLater: true,
+    isTool: true,
+    body: renderToolPrerenderBody(t),
+  })),
   {
     path: "/",
     file: "index.html",
@@ -119,6 +303,8 @@ const pages = [
     description:
       "Generate a 64×64 skin in SkinGen, preview and edit it, download the PNG, then apply it in Java Edition or on Bedrock devices that support import.",
     indexableLater: true,
+    breadcrumb: "How to apply a Minecraft skin",
+    isArticle: true,
     body: loadBody("how-to-apply.html"),
   },
   {
@@ -128,6 +314,8 @@ const pages = [
     description:
       "Converting an image to a Minecraft skin means redrawing a reference onto the 64×64 template. See the steps, PNG rules, Classic vs Slim arms, and real limits.",
     indexableLater: true,
+    breadcrumb: "Image to Minecraft skin guide",
+    isArticle: true,
     body: loadBody("image-to-minecraft-skin.html"),
   },
   {
@@ -146,6 +334,7 @@ const pages = [
     description:
       "Short answers about the file you get, Emerald packs, refunds, models, console limits, and how to apply a skin.",
     indexableLater: true,
+    breadcrumb: "FAQ",
     body: loadBody("faq.html"),
   },
   {
@@ -154,6 +343,7 @@ const pages = [
     title: "About SkinGen | SkinGen",
     description: "SkinGen generates a wearable 64×64 skin from an image, then lets you preview and edit the result in the same tool.",
     indexableLater: true,
+    breadcrumb: "About",
     body: loadBody("about.html"),
   },
   {
@@ -163,6 +353,7 @@ const pages = [
     description:
       "Contact SkinGen at hello@skingenerator.site for support, a complaint, or questions about Emerald packs.",
     indexableLater: true,
+    breadcrumb: "Contact",
     body: loadBody("contact.html"),
   },
   {
@@ -171,6 +362,7 @@ const pages = [
     title: "Privacy Policy | SkinGen",
     description: "How SkinGen handles uploads, cookies, and generated skin files. Public contact: hello@skingenerator.site.",
     indexableLater: true,
+    breadcrumb: "Privacy Policy",
     body: loadBody("privacy.html"),
   },
   {
@@ -179,6 +371,7 @@ const pages = [
     title: "Terms of Use | SkinGen",
     description: "Terms for using SkinGen, including Emerald packs, Waffo Pancake checkout when purchases open, and refunds.",
     indexableLater: true,
+    breadcrumb: "Terms of Use",
     body: loadBody("terms.html"),
   },
   {
@@ -187,6 +380,7 @@ const pages = [
     title: "Cookie Policy | SkinGen",
     description: "Cookie and local-storage practices for SkinGen, including guest and signed-in session cookies.",
     indexableLater: true,
+    breadcrumb: "Cookie Policy",
     body: loadBody("cookies.html"),
   },
   {
@@ -195,6 +389,7 @@ const pages = [
     title: "Acceptable Use Policy | SkinGen",
     description: "What you may and may not do on SkinGen, and how to report a problem.",
     indexableLater: true,
+    breadcrumb: "Acceptable Use Policy",
     body: loadBody("acceptable-use.html"),
   },
   {
@@ -204,6 +399,7 @@ const pages = [
     description:
       "Prepaid Emeralds for SkinGen AI generations. Two one-time packs: 20 Emeralds for $5, 100 Emeralds for $15, with no subscription or auto-renewal.",
     indexableLater: true,
+    breadcrumb: "Pricing",
     body: loadBody("pricing.html"),
   },
   {
@@ -252,6 +448,196 @@ const pages = [
   },
 ];
 
+function buildJsonLd(page) {
+  if (!confirmed || !page.indexableLater) return null;
+  const pageUrl = page.path === "/" ? `${siteUrl}/` : `${siteUrl}${page.path}`;
+  const orgId = `${siteUrl}/#org`;
+  const websiteId = `${siteUrl}/#website`;
+  const logoUrl = `${siteUrl}/assets/logo/mark-512.png`;
+
+  const orgNode = {
+    "@type": "Organization",
+    "@id": orgId,
+    name: "SkinGen",
+    url: `${siteUrl}/`,
+    logo: logoUrl,
+    email: "hello@skingenerator.site",
+  };
+
+  const websiteNode = {
+    "@type": "WebSite",
+    "@id": websiteId,
+    name: "SkinGen",
+    url: `${siteUrl}/`,
+    publisher: { "@id": orgId },
+  };
+
+  const faqNode = (faqs) => ({
+    "@type": "FAQPage",
+    mainEntity: faqs.map((item) => ({
+      "@type": "Question",
+      name: item.q,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.a,
+      },
+    })),
+  });
+
+  const breadcrumbNode = (name) => ({
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: `${siteUrl}/` },
+      { "@type": "ListItem", position: 2, name, item: pageUrl },
+    ],
+  });
+
+  if (page.path === "/") {
+    return {
+      "@context": "https://schema.org",
+      "@graph": [
+        orgNode,
+        websiteNode,
+        {
+          "@type": "WebApplication",
+          "@id": `${siteUrl}/#app`,
+          name: "SkinGen — Minecraft AI Skin Generator",
+          url: `${siteUrl}/`,
+          applicationCategory: "DesignApplication",
+          operatingSystem: "Any",
+          browserRequirements: "Requires JavaScript and WebGL-capable browser",
+          isAccessibleForFree: true,
+          description: page.description,
+          image: logoUrl,
+          publisher: { "@id": orgId },
+          featureList: [
+            "AI photo and image to 64×64 Minecraft skin conversion",
+            "AI text prompt to Minecraft skin generation",
+            "Free Minecraft Skin Maker without AI credits",
+            "Direct 3D Minecraft skin pixel editor with base and overlay layers",
+            "Local 3D Minecraft skin viewer with walking animation",
+            "Classic (4px) and Slim (3px) arm model support",
+            "Clean 64×64 PNG and optional Bedrock .mcpack export",
+          ],
+          offers: [
+            {
+              "@type": "Offer",
+              name: "Free Guest & Manual Tools",
+              price: "0",
+              priceCurrency: "USD",
+              description: "Unlimited Free Skin Maker, 3D Skin Editor, 3D Viewer, Gallery downloads, plus 1 free AI generation per month.",
+            },
+            {
+              "@type": "Offer",
+              name: "20 Emeralds One-Time Pack",
+              price: "5.00",
+              priceCurrency: "USD",
+            },
+            {
+              "@type": "Offer",
+              name: "100 Emeralds One-Time Pack",
+              price: "15.00",
+              priceCurrency: "USD",
+            },
+          ],
+        },
+        {
+          "@type": "HowTo",
+          name: "How to turn a photo into a Minecraft skin",
+          description: "Convert a photo or drawing into a wearable 64×64 Minecraft skin in three steps.",
+          step: homeSeo.steps.map((s, idx) => ({
+            "@type": "HowToStep",
+            position: idx + 1,
+            name: s.name,
+            text: s.text,
+          })),
+        },
+        faqNode(homeSeo.faqs),
+      ],
+    };
+  }
+
+  if (page.isTool) {
+    const graph = [orgNode, breadcrumbNode(page.h)];
+    if (page.path === "/minecraft-skins") {
+      graph.push({
+        "@type": "CollectionPage",
+        name: page.h,
+        url: pageUrl,
+        description: page.description,
+        isPartOf: { "@id": websiteId },
+        mainEntity: {
+          "@type": "ItemList",
+          numberOfItems: gallerySkins.length,
+          itemListElement: gallerySkins.map((s, idx) => ({
+            "@type": "ListItem",
+            position: idx + 1,
+            name: s.title,
+            url: `${siteUrl}/minecraft-skin-viewer?sample=${encodeURIComponent(s.id)}`,
+          })),
+        },
+      });
+    } else {
+      graph.push({
+        "@type": "WebApplication",
+        name: `SkinGen ${page.h}`,
+        url: pageUrl,
+        applicationCategory: "DesignApplication",
+        operatingSystem: "Any",
+        isAccessibleForFree: Boolean(page.free),
+        description: page.description,
+        publisher: { "@id": orgId },
+        featureList: page.highlights.map((h) => h.title),
+        offers: {
+          "@type": "Offer",
+          price: "0",
+          priceCurrency: "USD",
+        },
+      });
+      graph.push({
+        "@type": "HowTo",
+        name: page.question,
+        description: page.description,
+        step: page.steps.map((s, idx) => ({
+          "@type": "HowToStep",
+          position: idx + 1,
+          name: s.name,
+          text: s.text,
+        })),
+      });
+    }
+    graph.push(faqNode(page.faqs));
+    return { "@context": "https://schema.org", "@graph": graph };
+  }
+
+  if (page.isArticle) {
+    return {
+      "@context": "https://schema.org",
+      "@graph": [
+        orgNode,
+        breadcrumbNode(page.breadcrumb || page.title),
+        {
+          "@type": "TechArticle",
+          headline: page.title.replace(/\s*\|\s*SkinGen$/, ""),
+          description: page.description,
+          url: pageUrl,
+          author: { "@id": orgId },
+          publisher: { "@id": orgId },
+          mainEntityOfPage: pageUrl,
+        },
+      ],
+    };
+  }
+
+  if (page.breadcrumb) {
+    return {
+      "@context": "https://schema.org",
+      "@graph": [orgNode, breadcrumbNode(page.breadcrumb)],
+    };
+  }
+
+  return null;
+}
 
 const FOOTER = `
 <footer class="footer">
@@ -289,21 +675,38 @@ function upsertTitle(html, title) {
   return html.replace("</head>", `  <title>${title}</title>\n  </head>`);
 }
 
+const routeMeta = JSON.stringify(Object.fromEntries(pages.map((p) => [p.path, {
+  title: p.title, description: p.description, index: confirmed && p.indexableLater,
+  canonical: confirmed && (p.indexableLater || p.canonicalEvenNoindex) ? (p.path === "/" ? `${siteUrl}/` : `${siteUrl}${p.path}`) : null,
+}]))).replaceAll("<", "\\u003c");
+
 for (const page of pages) {
-  let html = shell;
+  let html = shell.replace("</head>", `<script id="route-meta" type="application/json">${routeMeta}</script></head>`);
   html = upsertTitle(html, page.title);
   html = upsertMeta(html, "name", "description", page.description);
+  html = upsertMeta(html, "property", "og:title", page.title);
+  html = upsertMeta(html, "property", "og:description", page.description);
+  html = upsertMeta(html, "property", "og:type", page.isArticle ? "article" : "website");
+  html = upsertMeta(html, "property", "og:site_name", "SkinGen");
+  html = upsertMeta(html, "name", "twitter:card", "summary");
+  html = upsertMeta(html, "name", "twitter:title", page.title);
+  html = upsertMeta(html, "name", "twitter:description", page.description);
   const robots = confirmed && page.indexableLater ? "index, follow" : "noindex, nofollow";
   html = upsertMeta(html, "name", "robots", robots);
-  // Emit canonical / og:url only with a confirmed official SITE_URL.
+  // Emit canonical / og:url / JSON-LD only with a confirmed official SITE_URL.
   html = html.replace(/<link[^>]*rel=["']canonical["'][^>]*>/gi, "");
   html = html.replace(/<meta[^>]*property=["']og:url["'][^>]*>/gi, "");
   if (confirmed && (page.indexableLater || page.canonicalEvenNoindex)) {
     const canon = page.path === "/" ? `${siteUrl}/` : `${siteUrl}${page.path}`;
     html = html.replace("</head>", `  <link rel="canonical" href="${canon}" />\n  <meta property="og:url" content="${canon}" />\n  </head>`);
   }
+  const ld = buildJsonLd(page);
+  if (ld) {
+    const ldJson = JSON.stringify(ld).replaceAll("<", "\\u003c");
+    html = html.replace("</head>", `  <script type="application/ld+json">${ldJson}</script>\n  </head>`);
+  }
 
-  const prerender = `\n    <div id="prerender">${page.body}\n${FOOTER}</div>\n`;
+  const prerender = `\n    <div id="prerender">${page.body}${links}\n${FOOTER}</div>\n`;
   if (html.includes('<div id="root"></div>')) {
     html = html.replace('<div id="root"></div>', `<div id="root"></div>${prerender}`);
   } else if (html.includes('<div id="root">')) {
@@ -315,7 +718,7 @@ for (const page of pages) {
   const out = join(dist, page.file);
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, html);
-  console.log("prerendered", page.path, "->", page.file, robots);
+  console.log("prerendered", page.path, "->", page.file, robots, ld ? "+jsonld" : "");
 }
 
 // Emit sitemap.xml for indexable pages once the official origin is confirmed.

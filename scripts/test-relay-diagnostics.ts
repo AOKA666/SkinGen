@@ -532,3 +532,129 @@ test("image-to-params without DEEPSEEK_API_KEY is model_unavailable even if OPEN
     },
   );
 });
+
+test("stalled response body after HTTP 200 headers aborts cleanly as timeout", async () => {
+  const { env } = makeEnv();
+  const started = Date.now();
+  await withFetch(async () => {
+    // Return a 200 response whose body stream never resolves (simulates hung server after headers).
+    return {
+      ok: true,
+      status: 200,
+      text: () => new Promise<string>(() => {}),
+    } as unknown as Response;
+  }, async () => {
+    await assert.rejects(
+      generateParamSkin(env, {
+        source: "image",
+        prompt: "",
+        model: "classic",
+        upload: tinyPng(),
+        timeoutMs: 40,
+      }),
+      (err: unknown) => {
+        const diag = relayDiagnosticsFromError(err);
+        assert.equal(diag?.outcome, "timeout");
+        assert.equal(diag?.http_status, null);
+        return true;
+      },
+    );
+  });
+  const elapsed = Date.now() - started;
+  assert.ok(elapsed < 1000, `expected quick timeout abort, took ${elapsed}ms`);
+});
+
+test("follow-through reports ordered real server progress stages", async () => {
+  const { env, jobs } = makeEnv();
+  jobs.set(JOB, runningJob());
+  const seenStages: string[] = [];
+  await withFetch(async () => {
+    return new Response(
+      JSON.stringify({
+        model: "deepseek-chat",
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              slim: false,
+              skin: "#c98f66",
+              top: { style: "jacket", color: "#7a4a2a", accent: "#e8dcc0" },
+              bottom: { style: "jeans", color: "#3a4a63" },
+              shoes: { style: "boot", color: "#3a2a1e" },
+            }),
+          },
+        }],
+      }),
+      { status: 200 },
+    );
+  }, async () => {
+    const result = await runLiveGenerateFollowThrough(env, {
+      jobId: JOB,
+      subjectId: SUBJECT,
+      ipHash: "ip-hash-diag",
+      chargeQuota: false,
+      periodStart: "2026-12-01T00:00:00.000Z",
+      input: {
+        source: "text",
+        prompt: "adventurer",
+        model: "classic",
+        jobId: JOB,
+        onProgress: (stage) => {
+          seenStages.push(stage);
+        },
+      },
+    }, {
+      outputGate: {
+        moderate: async () => ({
+          verdict: "allow" as const,
+          reason: "allowed",
+          model: "test-moderation",
+          checkedAt: "2026-12-09T02:00:00.000Z",
+        }),
+      },
+    });
+    assert.equal(result.action, "succeeded");
+  });
+  assert.deepEqual(seenStages, ["analyzing", "rendering"]);
+});
+
+test("image-to-params sends reasoning_effort low and retries once if rejected with HTTP 400", async () => {
+  const { env } = makeEnv();
+  const seenEfforts: Array<unknown> = [];
+  await withFetch(async (_input, init) => {
+    const body = JSON.parse(String((init as RequestInit).body));
+    seenEfforts.push(body.reasoning_effort);
+    if (seenEfforts.length === 1) {
+      return new Response(
+        JSON.stringify({ error: { message: "Unknown parameter: reasoning_effort", type: "invalid_request_error" } }),
+        { status: 400 },
+      );
+    }
+    return new Response(
+      JSON.stringify({
+        model: "deepseek-flash",
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              slim: true,
+              skin: "#f1c7a5",
+              hair: { style: "long", color: "#2a1a10" },
+              top: { style: "hoodie", color: "#3f7fd0", accent: "#ffffff" },
+              bottom: { style: "jeans", color: "#34425e" },
+              shoes: { style: "sneaker", color: "#2e2e36" },
+            }),
+          },
+        }],
+      }),
+      { status: 200 },
+    );
+  }, async () => {
+    const live = await generateParamSkin(env, {
+      source: "image",
+      prompt: "",
+      model: "slim",
+      upload: tinyPng(),
+    });
+    assert.equal(live.method, "param");
+  });
+  assert.deepEqual(seenEfforts, ["low", undefined]);
+});

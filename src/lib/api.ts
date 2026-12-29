@@ -102,6 +102,11 @@ export async function parse<T>(res: Response): Promise<T> {
 export async function getSession(): Promise<SessionResponse> {
   const session = await parse<SessionResponse>(await fetch("/api/session", { credentials: "same-origin" }));
   const url = new URL(window.location.href);
+  if (session.subject.subject_type === "user" && url.searchParams.get("from") === "download") {
+    url.searchParams.delete("from");
+    history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+    track("download_signin_success");
+  }
   if (session.subject.subject_type === "user" && url.searchParams.get("welcomeGem") === "1") {
     url.searchParams.delete("welcomeGem");
     history.replaceState(history.state, "", url.pathname + url.search + url.hash);
@@ -219,6 +224,22 @@ export async function getJob(jobId: string): Promise<JobStatusSuccess> {
   // task_complete / task_error once per job, when the outcome actually exists.
   trackJobOutcome(data);
   return data;
+}
+
+export type GenerateProgressResponse = {
+  ok: true;
+  job: {
+    job_id: string;
+    job_status: string;
+    source: string | null;
+    progress_stage: import("@contracts/types").GenerateProgressStage | null;
+    updated_at: string;
+  } | null;
+};
+
+export async function getGenerateProgress(): Promise<GenerateProgressResponse> {
+  const res = await fetch("/api/generate/progress", { credentials: "same-origin" });
+  return parse<GenerateProgressResponse>(res);
 }
 
 export function jobRawUrl(jobId: string): string {

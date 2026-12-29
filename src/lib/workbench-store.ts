@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import type {
   Entitlement,
   GenerateMode,
+  GenerateProgressStage,
   GenerateSuccess,
   Job,
   JobStatusSuccess,
@@ -18,6 +19,7 @@ import {
   safeVisitorErrorMessage,
   generateSkin,
   getGemBalance,
+  getGenerateProgress,
   getJob,
   getSession,
   insufficientGemsInfo,
@@ -64,6 +66,8 @@ export type WorkbenchState = {
   paymentPrompt: boolean;
   /** Persistent remaining-generation count shown beside the generate button. */
   remaining: RemainingGenerations | null;
+  /** Live server-reported stage while a generate request is running. */
+  progressStage: GenerateProgressStage | null;
 };
 
 export type GenerateRequest = {
@@ -189,6 +193,7 @@ const initialState: WorkbenchState = {
   globalError: null,
   paymentPrompt: false,
   remaining: null,
+  progressStage: null,
 };
 
 let state: WorkbenchState = { ...initialState };
@@ -461,6 +466,7 @@ function applyTerminalJob(job: Job, entitlement?: Entitlement, backend?: Session
       gate: null,
       startedAt: null,
       inFlight: null,
+      progressStage: null,
       remaining,
       globalError: null,
     });
@@ -482,6 +488,7 @@ function applyTerminalJob(job: Job, entitlement?: Entitlement, backend?: Session
       gate: null,
       startedAt: null,
       inFlight: null,
+      progressStage: null,
       remaining,
       globalError: null,
     });
@@ -496,6 +503,7 @@ function applyTerminalJob(job: Job, entitlement?: Entitlement, backend?: Session
     gate: null,
     startedAt: null,
     inFlight: null,
+    progressStage: null,
     remaining,
     globalError: { message: missingMsg },
   });
@@ -519,7 +527,7 @@ async function watchGenerateJob(job: Job, id: number): Promise<void> {
         applyTerminalJob(current, res.entitlement, res.backend);
         return;
       }
-      patchWorkbench({ job: current });
+      patchWorkbench({ job: current, progressStage: current.progress_stage ?? state.progressStage });
       if (pollIntervalMs > 0) await sleep(pollIntervalMs);
       if (id !== runId) return;
     }
@@ -673,7 +681,37 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
       await resolveSessionForGate();
       if (id !== runId) return;
     }
+    let progressStop = false;
+    let progressTimer: ReturnType<typeof setTimeout> | undefined;
+    const pollLiveProgress = () => {
+      if (progressStop || id !== runId || state.phase !== "generating") return;
+      void getGenerateProgress()
+        .then((prog) => {
+          if (progressStop || id !== runId || state.phase !== "generating") return;
+          if (prog.job?.progress_stage) {
+            patchWorkbench({ progressStage: prog.job.progress_stage });
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (!progressStop && id === runId && state.phase === "generating") {
+            progressTimer = setTimeout(pollLiveProgress, 2200);
+          }
+        });
+    };
+    const stopProgressPoll = () => {
+      progressStop = true;
+      if (progressTimer !== undefined) {
+        clearTimeout(progressTimer);
+        progressTimer = undefined;
+      }
+    };
     try {
+      // Poll lightweight server-side progress while POST /api/generate is in flight
+      // (skip when tests override generateFn).
+      if (generateFn === generateSkin && typeof window !== "undefined") {
+        progressTimer = setTimeout(pollLiveProgress, 1200);
+      }
       const res = await generateFn({
         prompt,
         file,
@@ -683,6 +721,7 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
         lookId: opts.lookId,
         mode: gated ? "custom" : "free",
       });
+      stopProgressPoll();
       if (id !== runId) return;
       if (res.entitlement && state.session) {
         const updated = mergeSessionEntitlement(state.session, res.entitlement, res.backend);
@@ -710,6 +749,7 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
       }
       applyTerminalJob(res.job, res.entitlement, res.backend);
     } catch (err) {
+      stopProgressPoll();
       if (id !== runId) return;
       if (isQuota(err)) {
         // Quota exhausted is not an error: open the centered payment reminder
@@ -860,6 +900,7 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
     startedAt,
     gate: null,
     inFlight,
+    progressStage: "preparing",
     softNotice: null,
     globalError: null,
     ...(opts.file ? { selectedFile: opts.file } : {}),

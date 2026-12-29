@@ -1,0 +1,70 @@
+{
+  "whatIs": {
+    "kicker": "All-in-one skin toolkit",
+    "heading": "What is SkinGen?",
+    "lead": "SkinGen is a browser-based Minecraft AI skin generator and 3D editor. Turn a photo, drawing, or text description into a playable 64×64 skin, build a character from scratch for free without AI credits, or edit any existing PNG directly on a 3D model.",
+    "points": [
+      {
+        "title": "Real 64×64 playable textures",
+        "body": "Every export uses the official 64×64 Minecraft skin layout with both base and outer 3D overlay layers, ready for Java Edition and supported Bedrock platforms."
+      },
+      {
+        "title": "AI generation plus free manual tools",
+        "body": "Use AI for photo-to-skin and text-to-skin starting drafts, or use the Free Skin Maker, 3D Skin Editor, 3D Viewer, and Skins Gallery unlimited times at zero credit cost."
+      },
+      {
+        "title": "No login wall, no subscriptions",
+        "body": "Guests can generate, preview, edit, and download without creating an account. Optional prepaid Emerald packs never expire and never auto-renew."
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "Choose a reference",
+      "text": "Upload a photo or drawing you have permission to use. No image handy? Select From text and describe the character instead."
+    },
+    {
+      "name": "Check the 3D preview",
+      "text": "Generate your skin, then drag to inspect the sides and back. Use the pixel editor to touch up details like the cuffs or hairline."
+    },
+    {
+      "name": "Download the PNG",
+      "text": "The flat 64×64 image wraps around your character in Minecraft. Save it at its original size so the face, arms and legs line up."
+    }
+  ],
+  "photoTips": {
+    "kicker": "Photo tips",
+    "heading": "Give your skin a recognizable look",
+    "body": "Use soft daylight and a front view. Keep the hair, shoulders and outfit in frame. In this example, the red plaid shirt makes the character easier to recognize than a close-up of the face alone."
+  },
+  "faqs": [
+    {
+      "q": "What file do I get?",
+      "a": "A standard 64×64 PNG skin file, plus an optional .mcpack skin pack. Downloads are clean and watermark-free — not an installer or executable."
+    },
+    {
+      "q": "Should I choose Classic or Slim?",
+      "a": "Classic arms are four pixels wide. Slim arms are three. Choose the same model when importing your skin into Minecraft to avoid misplaced sleeve pixels."
+    },
+    {
+      "q": "Do I need an account?",
+      "a": "No. Guests can upload, generate, preview, edit, and download a skin without signing in. Your first Google sign-in adds 1 free Emerald to your account, once only."
+    },
+    {
+      "q": "How many free generations do I get?",
+      "a": "Guests get 1 successful generation per calendar month. While signed in, each successful generation uses one Emerald from your balance. Preview, pixel editing, and importing an existing skin never use a generation."
+    },
+    {
+      "q": "Can I buy Emeralds right now?",
+      "a": "Yes. Checkout is live: two one-time packs — 20 Emeralds for $5 and 100 Emeralds for $15, no subscription. Waffo Pancake processes payment as Merchant of Record, and failed generations return the Emerald."
+    },
+    {
+      "q": "Will the skin look just like my photo?",
+      "a": "The face has just eight pixels across. Hair shape and clothing colors usually carry over more clearly than tiny details like lettering or jewelry."
+    },
+    {
+      "q": "Which platforms can use the file?",
+      "a": "Java Edition and Bedrock platforms that support import work; Xbox, PlayStation, and Switch cannot import custom skins. See the how to apply guide for platform-by-platform steps."
+    }
+  ]
+}

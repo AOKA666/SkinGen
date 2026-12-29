@@ -47,6 +47,9 @@ function SkinDemo() {
 }
 import { Link } from "react-router-dom";
 import { GallerySkin } from "../components/GallerySkin";
+import tools from "../../shared/tools.json";
+import homeSeo from "../../shared/home-seo.json";
+import gallerySkins from "../../shared/skins.json";
 
 const photo = "/assets/illustrations/teen.png";
 const photoBad = "/assets/illustrations/teen-dark-crop.jpg";
@@ -62,72 +65,9 @@ type InspirationItem = {
   prompt: string;
 };
 
-const INSPIRATION_SKINS: readonly InspirationItem[] = [
-  {
-    id: "crowned-knight",
-    title: "Crowned knight",
-    tag: "Fantasy",
-    tint: "sky",
-    skin: "/assets/skins/remix/remix-crowned-knight-64.png",
-    prompt: "A knight wearing steel plate armor, dark gauntlets, and a golden crown with a red gem",
-  },
-  {
-    id: "crimson-gold-mech",
-    title: "Crimson gold mech",
-    tag: "Sci-Fi",
-    tint: "peach",
-    skin: "/assets/skins/remix/remix-crimson-gold-mech-64.png",
-    prompt: "A futuristic red and gold mech suit with glowing cyan eyes and a chest core",
-  },
-  {
-    id: "sailor-uniform",
-    title: "Sailor uniform",
-    tag: "Anime",
-    tint: "lilac",
-    skin: "/assets/skins/remix/remix-sailor-uniform-64.png",
-    prompt: "A brown-haired girl in a classic navy and white sailor uniform with a red cap and striped socks",
-  },
-  {
-    id: "orange-hoodie",
-    title: "Orange hoodie",
-    tag: "Casual",
-    tint: "gold",
-    skin: "/assets/skins/remix/remix-orange-hoodie-64.png",
-    prompt: "A casual character wearing an orange hoodie with white drawstrings, dark jeans, and sneakers",
-  },
-  {
-    id: "scarf-sweater",
-    title: "Scarf sweater",
-    tag: "Cozy",
-    tint: "sage",
-    skin: "/assets/skins/remix/remix-scarf-sweater-64.png",
-    prompt: "A cozy traveler wearing a cream knit sweater, red scarf, dark pants, and brown lace-up boots",
-  },
-  {
-    id: "trail-backpacker",
-    title: "Trail backpacker",
-    tag: "Adventure",
-    tint: "sage",
-    skin: "/assets/skins/remix/remix-trail-backpacker-64.png",
-    prompt: "An explorer in a brown leather jacket, olive backpack straps, jeans, and hiking boots",
-  },
-  {
-    id: "heart-tee-scholar",
-    title: "Heart tee scholar",
-    tag: "Everyday",
-    tint: "sky",
-    skin: "/assets/skins/remix/remix-heart-tee-scholar-64.png",
-    prompt: "A student wearing glasses, a white t-shirt with a red heart motif, and dark shorts",
-  },
-  {
-    id: "crimson-tie-coat",
-    title: "Crimson tie coat",
-    tag: "Formal",
-    tint: "lilac",
-    skin: "/assets/skins/remix/remix-crimson-tie-coat-64.png",
-    prompt: "A sharp dark suit coat with a deep crimson tie, cuff trim, and tall black boots",
-  },
-];
+export const INSPIRATION_SKINS: readonly InspirationItem[] = gallerySkins.filter(
+  (s) => s.featured,
+) as readonly InspirationItem[];
 
 export type RemixInspirationItem = {
   id: string;
@@ -279,13 +219,46 @@ export function HomeLower({
           </div>
         </div>
       </section>
+      <section className="band" id="what-is-skingen">
+        <div className="wrap">
+          <p className="kicker">{homeSeo.whatIs.kicker}</p>
+          <h2>{homeSeo.whatIs.heading}</h2>
+          <p className="seo-lead">{homeSeo.whatIs.lead}</p>
+          <div className="seo-card-grid seo-card-grid-3">
+            {homeSeo.whatIs.points.map((pt) => (
+              <article key={pt.title} className="seo-card">
+                <h3>{pt.title}</h3>
+                <p>{pt.body}</p>
+              </article>
+            ))}
+          </div>
+          <h3 className="seo-subhead">Explore all SkinGen tools</h3>
+          <p className="inspiration-lead">Building from scratch costs nothing — the <Link to="/minecraft-skin-maker">free minecraft skin maker</Link> assembles a 64×64 skin from presets with a live 3D preview, Classic/Slim arms, and a clean PNG download.</p>
+          <div className="seo-card-grid seo-card-grid-3">
+            {tools.map((t) => (
+              <Link key={t.path} to={t.path} className="seo-card seo-tool-card">
+                <span className="kicker">{t.free ? "Free tool" : "AI tool"}</span>
+                <h4>{t.h}</h4>
+                <p>{t.shortDescription}</p>
+                <span className="seo-card-cta">Open {t.label} →</span>
+              </Link>
+            ))}
+            <Link to="/image-to-minecraft-skin" className="seo-card seo-tool-card">
+              <span className="kicker">Guide</span>
+              <h4>Image to Minecraft Skin Guide</h4>
+              <p>Learn which photos convert best, how hidden sides are filled, and how to fix arm seams.</p>
+              <span className="seo-card-cta">Read guide →</span>
+            </Link>
+          </div>
+        </div>
+      </section>
       <section className="band" id="related-pages">
         <div className="wrap">
           <div className="import-head">
             <div>
               <p className="kicker">In game</p>
               <h2>How to apply a Minecraft skin</h2>
-              <p className="inspiration-lead">Pick your platform for quick import steps. Your download keeps both the base and outer 3D layers intact.</p>
+              <p className="inspiration-lead">Pick your platform for quick import steps. Your download keeps both the base and outer 3D layers intact. See <Link to="/how-to-apply">how to apply a minecraft skin</Link> for Java, Bedrock, and mobile import details.</p>
             </div>
             <Link className="btn" to="/how-to-apply">Full import guide →</Link>
           </div>
@@ -384,52 +357,12 @@ export function HomeLower({
           <h2>Frequently asked questions</h2>
 
           <div className="faq">
-            <details>
-              <summary>What file do I get?</summary>
-              <p>
-                A standard 64×64 PNG skin file, plus an optional .mcpack skin pack. Downloads are clean and
-                watermark-free — not an installer or executable.
-              </p>
-            </details>
-            <details>
-              <summary>Should I choose Classic or Slim?</summary>
-              <p>Classic arms are four pixels wide. Slim arms are three. Choose the same model when importing your skin into Minecraft to avoid misplaced sleeve pixels.</p>
-            </details>
-            <details>
-              <summary>Do I need an account?</summary>
-              <p>
-                No. Guests can upload, generate, preview, edit, and download a skin without signing in. Your first Google sign-in adds 1 free Emerald to your account, once only.
-              </p>
-            </details>
-            <details>
-              <summary>How many free generations do I get?</summary>
-              <p>
-                Guests get 1 successful generation per calendar month. While signed in, each successful generation uses
-                one Emerald from your balance. Preview, pixel editing, and importing an existing skin never use a
-                generation.
-              </p>
-            </details>
-            <details>
-              <summary>Can I buy Emeralds right now?</summary>
-              <p>
-                Yes. Checkout is live: two one-time packs — 20 Emeralds for $5 and 100 Emeralds for $15, no
-                subscription. Waffo Pancake processes payment as Merchant of Record, and failed generations return
-                the Emerald. See <Link to="/pricing">pricing</Link> and the <Link to="/refund">refund policy</Link>.
-              </p>
-            </details>
-            <details>
-              <summary>Will the skin look just like my photo?</summary>
-              <p>
-                The face has just eight pixels across. Hair shape and clothing colors usually carry over more clearly than tiny details like lettering or jewelry.
-              </p>
-            </details>
-            <details>
-              <summary>Which platforms can use the file?</summary>
-              <p>
-                Java Edition and Bedrock platforms that support import work; Xbox, PlayStation, and Switch cannot
-                import custom skins. The <Link to="/how-to-apply">how to apply</Link> guide covers the steps.
-              </p>
-            </details>
+            {homeSeo.faqs.map((item, idx) => (
+              <details key={item.q} open={idx === 0}>
+                <summary>{item.q}</summary>
+                <p>{item.a}</p>
+              </details>
+            ))}
           </div>
           <div className="btn-row">
             <Link className="btn" to="/faq">

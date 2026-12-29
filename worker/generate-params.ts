@@ -27,10 +27,11 @@ export const DEFAULT_PARAM_MODEL = "gpt-6.1-sol";
 export const DEFAULT_DEEPSEEK_BASE_URL = "https://api.deepseek.com";
 export const DEFAULT_DEEPSEEK_MODEL = "deepseek-chat";
 export const DEFAULT_DEEPSEEK_VISION_MODEL = "deepseek-flash";
-// Succeeded image-to-params jobs average 22s with a tail up to ~74s.
-// 75s lets slow valid calls finish while still leaving 30s of Cloudflare
-// Workers waitUntil budget (105s total) to finalize or fail cleanly.
-export const PARAM_REQUEST_TIMEOUT_MS = 75_000;
+// Succeeded image-to-params jobs target 15-35s with a tail up to ~60s.
+// 65s covers BOTH fetch() AND full response body reading, leaving 10s inside
+// the 75s in-request wait window to render, moderate, or fail/refund cleanly
+// without ever hanging until the 240s stale-job sweep.
+export const PARAM_REQUEST_TIMEOUT_MS = 65_000;
 export const PARAM_RAW_FORMAT = "skingen-param-v1";
 
 export const IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE =
@@ -323,31 +324,75 @@ export async function persistRelayDiagnostics(
   }
 }
 
+/**
+ * Fetch and read the full response text under a single end-to-end deadline.
+ * Never clears the timer after headers arrive: stalled chunked/body reads
+ * also abort cleanly at timeoutMs instead of hanging the isolate.
+ */
+async function fetchTextWithDeadline(
+  url: string,
+  init: Omit<RequestInit, "signal">,
+  timeoutMs: number,
+): Promise<{ res: Response; rawText: string }> {
+  const ctrl = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      ctrl.abort();
+      const err = new Error("Request timed out");
+      err.name = "AbortError";
+      reject(err);
+    }, timeoutMs);
+  });
+  try {
+    const res = await Promise.race([
+      fetch(url, { ...init, signal: ctrl.signal }),
+      timeoutPromise,
+    ]);
+    const rawText = await Promise.race([res.text(), timeoutPromise]);
+    return { res, rawText };
+  } catch (err) {
+    if (timedOut) {
+      const timeoutErr = new Error("Request timed out");
+      timeoutErr.name = "AbortError";
+      throw timeoutErr;
+    }
+    throw err;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 async function postResponses(
   env: Env,
   input: unknown,
+  opts?: { timeoutMs?: number },
 ): Promise<{ text: string; model_id: string; usage?: ImageUsage }> {
   const key = relayKey(env);
   if (!key) throw new Error("model_unavailable");
   const model = paramModel(env);
   const endpoint = responsesUrl(imageBaseUrl(env));
   const endpointForm = RELAY_RESPONSES_ENDPOINT_FORM;
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), PARAM_REQUEST_TIMEOUT_MS);
+  const timeoutMs = opts?.timeoutMs ?? PARAM_REQUEST_TIMEOUT_MS;
   let res: Response;
+  let rawText: string;
   try {
-    res = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${key}`,
-        "content-type": "application/json",
-        [RELAY_ACTOR_HEADER_NAME]: RELAY_ACTOR_HEADER_VALUE,
+    ({ res, rawText } = await fetchTextWithDeadline(
+      endpoint,
+      {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${key}`,
+          "content-type": "application/json",
+          [RELAY_ACTOR_HEADER_NAME]: RELAY_ACTOR_HEADER_VALUE,
+        },
+        body: JSON.stringify({ model, input, store: false }),
       },
-      body: JSON.stringify({ model, input, store: false }),
-      signal: ctrl.signal,
-    });
+      timeoutMs,
+    ));
   } catch (err) {
-    clearTimeout(timer);
     const aborted =
       (err instanceof Error && (err.name === "AbortError" || /aborted|timed out|timeout/i.test(err.message))) ||
       (typeof err === "object" && err !== null && (err as { name?: string }).name === "AbortError");
@@ -357,8 +402,6 @@ async function postResponses(
       outcome: aborted ? "timeout" : "network",
     });
   }
-  clearTimeout(timer);
-  const rawText = await res.text();
   let body: unknown = {};
   let parsed = false;
   try {
@@ -402,42 +445,57 @@ export type ChatUserContent = string | ChatContentPart[];
 async function postChatCompletions(
   env: Env,
   content: ChatUserContent,
-  opts?: { model?: string },
+  opts?: { model?: string; timeoutMs?: number; reasoningEffort?: "none" | "low" | "medium" | "high" },
 ): Promise<{ text: string; model_id: string; usage?: ImageUsage }> {
   const key = deepseekKey(env);
   if (!key) throw new Error("model_unavailable");
   const model = (opts?.model || deepseekModel(env)).trim() || deepseekModel(env);
   const endpoint = chatCompletionsUrl(deepseekBaseUrl(env));
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), PARAM_REQUEST_TIMEOUT_MS);
-  let res: Response;
-  try {
-    res = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${key}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0,
-        messages: [{ role: "user", content }],
-      }),
-      signal: ctrl.signal,
-    });
-  } catch (err) {
-    clearTimeout(timer);
-    const aborted =
-      (err instanceof Error && (err.name === "AbortError" || /aborted|timed out|timeout/i.test(err.message))) ||
-      (typeof err === "object" && err !== null && (err as { name?: string }).name === "AbortError");
-    throw new ParamRelayError(PARAM_MODEL_UNAVAILABLE, {
+  const timeoutMs = opts?.timeoutMs ?? PARAM_REQUEST_TIMEOUT_MS;
+
+  const sendOnce = async (includeReasoningEffort: boolean) => {
+    const payload: Record<string, unknown> = {
       model,
-      endpoint: RELAY_ENDPOINT_FORM,
-      outcome: aborted ? "timeout" : "network",
-    });
+      temperature: 0,
+      messages: [{ role: "user", content }],
+    };
+    if (includeReasoningEffort && opts?.reasoningEffort) {
+      payload.reasoning_effort = opts.reasoningEffort;
+    }
+    let res: Response;
+    let rawText: string;
+    try {
+      ({ res, rawText } = await fetchTextWithDeadline(
+        endpoint,
+        {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${key}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(payload),
+        },
+        timeoutMs,
+      ));
+    } catch (err) {
+      const aborted =
+        (err instanceof Error && (err.name === "AbortError" || /aborted|timed out|timeout/i.test(err.message))) ||
+        (typeof err === "object" && err !== null && (err as { name?: string }).name === "AbortError");
+      throw new ParamRelayError(PARAM_MODEL_UNAVAILABLE, {
+        model,
+        endpoint: RELAY_ENDPOINT_FORM,
+        outcome: aborted ? "timeout" : "network",
+      });
+    }
+    return { res, rawText };
+  };
+
+  let { res, rawText } = await sendOnce(Boolean(opts?.reasoningEffort));
+  // Fail-safe: if an upstream gateway rejects reasoning_effort with HTTP 400, retry once without it.
+  if (!res.ok && res.status === 400 && opts?.reasoningEffort && /reasoning_effort|unknown|unrecognized|extra_forbidden/i.test(rawText)) {
+    ({ res, rawText } = await sendOnce(false));
   }
-  clearTimeout(timer);
-  const rawText = await res.text();
+
   let body: unknown = {};
   let parsed = false;
   try {
@@ -473,7 +531,16 @@ async function postChatCompletions(
 
 // Do not charge for a generic default outfit when the model returned unrelated JSON.
 function readDesign(text: string) {
-  const data = extractJsonObject(text);
+  let data: unknown;
+  try {
+    data = extractJsonObject(text);
+  } catch (error) {
+    // Recover only an independently valid base object before the optional final field.
+    const start = text.indexOf("{");
+    const detail = text.search(/,\s*"design"\s*:/);
+    if (start < 0 || detail <= start) throw error;
+    data = JSON.parse(text.slice(start, detail) + "}");
+  }
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Missing design");
   const raw = data as Record<string, unknown>;
   if (hasPixelArt(sanitize(raw))) return raw;
@@ -490,8 +557,9 @@ export async function designSpecFromPrompt(
   env: Env,
   prompt: string,
   style?: SkinStyleId,
+  opts?: { timeoutMs?: number },
 ): Promise<{ spec: SkinSpec; model_id: string; usage?: ImageUsage }> {
-  const ran = await postChatCompletions(env, buildPrompt(prompt, style));
+  const ran = await postChatCompletions(env, buildPrompt(prompt, style), { timeoutMs: opts?.timeoutMs });
   try {
     const spec = sanitize(readDesign(ran.text));
     return { spec, model_id: ran.model_id, usage: ran.usage };
@@ -510,6 +578,7 @@ export async function designSpecFromImage(
   prompt: string,
   image: Uint8Array,
   style?: SkinStyleId,
+  opts?: { timeoutMs?: number },
 ): Promise<{ spec: SkinSpec; model_id: string; usage?: ImageUsage }> {
   const kind = sniffImage(image);
   if (kind === "unknown") {
@@ -523,7 +592,11 @@ export async function designSpecFromImage(
   ];
   const visionModel = deepseekVisionModel(env);
   try {
-    const ran = await postChatCompletions(env, content, { model: visionModel });
+    const ran = await postChatCompletions(env, content, {
+      model: visionModel,
+      timeoutMs: opts?.timeoutMs,
+      reasoningEffort: "low",
+    });
     try {
       const parsed = readDesign(ran.text);
       // Older vision responses may omit optional accessory data.
@@ -593,7 +666,8 @@ export async function generateParamSkin(env: Env, input: LiveGenerateInput): Pro
     spec = sanitize(input.spec);
   } else if (input.source === "image") {
     if (!input.upload) throw new Error("Choose a supported image before you generate.");
-    const ran = await designSpecFromImage(env, input.prompt || "", input.upload, input.style);
+    await input.onProgress?.("analyzing");
+    const ran = await designSpecFromImage(env, input.prompt || "", input.upload, input.style, { timeoutMs: input.timeoutMs });
     spec = ran.spec;
     modelId = ran.model_id;
     usage = ran.usage;
@@ -601,7 +675,8 @@ export async function generateParamSkin(env: Env, input: LiveGenerateInput): Pro
     if (!input.prompt.trim()) {
       throw new Error("Describe a character you have the right to request, or choose a file.");
     }
-    const ran = await designSpecFromPrompt(env, input.prompt, input.style);
+    await input.onProgress?.("analyzing");
+    const ran = await designSpecFromPrompt(env, input.prompt, input.style, { timeoutMs: input.timeoutMs });
     spec = ran.spec;
     modelId = ran.model_id;
     usage = ran.usage;
@@ -610,6 +685,7 @@ export async function generateParamSkin(env: Env, input: LiveGenerateInput): Pro
   // Keep the saved spec and the assembled arm UVs on the requested model.
   if (input.spec == null) spec.slim = input.model === "slim";
 
+  await input.onProgress?.("rendering");
   if (input.jobId) {
     await persistGeneratedParamSpec(env.BUCKET, input.jobId, spec);
     if (input.afterRawPersisted) await input.afterRawPersisted();

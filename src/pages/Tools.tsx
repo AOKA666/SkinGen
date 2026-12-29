@@ -1,0 +1,171 @@
+import { useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import tools from "../../shared/tools.json";
+import gallerySkins from "../../shared/skins.json";
+import { InnerChrome } from "../components/Layout";
+import { GallerySkin } from "../components/GallerySkin";
+import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
+
+const skins = gallerySkins;
+
+export function selectedSkin() {
+  const id = new URLSearchParams(location.search).get("sample");
+  return skins.find(s => s.id === id);
+}
+
+export function Tips({tool}: {tool: typeof tools[number]}) {
+  return <section className="wrap tool-tips">
+    <div className="seo-block">
+      <p className="kicker">Key features</p>
+      <h2>Why use the {tool.h}</h2>
+      <div className="seo-card-grid">
+        {tool.highlights.map(item => (
+          <article key={item.title} className="seo-card">
+            <h3>{item.title}</h3>
+            <p>{item.body}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+
+    <div className="seo-block">
+      <p className="kicker">Step by step</p>
+      <h2>{tool.question}</h2>
+      <p className="seo-lead">{tool.tip}</p>
+      <ol className="seo-steps">
+        {tool.steps.map((step, i) => (
+          <li key={step.name}>
+            <span className="import-step-num" aria-hidden="true">{i + 1}</span>
+            <div>
+              <h3>{step.name}</h3>
+              <p>{step.text}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+
+    {tool.sections.map(sec => (
+      <div key={sec.heading} className="seo-block seo-prose">
+        <h2>{sec.heading}</h2>
+        {sec.paragraphs.map((para, idx) => <p key={idx}>{para}</p>)}
+      </div>
+    ))}
+
+    {tool.path === "/minecraft-skin-maker" ? (
+      <div className="seo-block seo-prose">
+        <p className="kicker">Answers</p>
+        <h2>Common questions about the Free Minecraft Skin Maker</h2>
+        <p>
+          The free minecraft skin maker answers the questions visitors ask most — cost,
+          accounts, Classic vs Slim arms, Java and Bedrock support, and how to make a
+          minecraft skin you can import — directly on the <Link to="/faq">full FAQ page</Link>,
+          so this page stays focused on building your custom minecraft skin. Pick a preset,
+          watch the live 3D preview, switch between Classic (4px) and Slim (3px), and
+          download a clean 64×64 PNG.
+        </p>
+      </div>
+    ) : (
+      <div className="seo-block">
+        <p className="kicker">Answers</p>
+        <h2>{tool.h} FAQ</h2>
+        <div className="faq">
+          {tool.faqs.map((item, idx) => (
+            <details key={item.q} open={idx === 0}>
+              <summary>{item.q}</summary>
+              <p>{item.a}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+    )}
+
+    <div className="seo-block">
+      <p className="kicker">Explore more</p>
+      <h2>More Minecraft skin tools &amp; guides</h2>
+      {tool.path === "/minecraft-skins" ? (
+        <p>
+          Downloaded a skin? See <Link to="/how-to-apply">how to apply a minecraft skin</Link> to
+          import it in Java Edition or Bedrock without losing the overlay layers.
+        </p>
+      ) : null}
+      {tool.path === "/minecraft-skin-editor" ? (
+        <p>
+          Prefer assembling a skin instead of painting? The <Link to="/minecraft-skin-maker">free minecraft skin maker</Link> builds
+          a 64×64 skin from presets with a live 3D preview, no AI credits needed.
+        </p>
+      ) : null}
+      <nav className="tool-links" aria-label="Related skin tools">
+        <Link to="/">Image to Skin AI</Link>
+        {tools.filter(t => t.path !== tool.path).map(t => <Link key={t.path} to={t.path}>{t.h}</Link>)}
+        <Link to="/image-to-minecraft-skin">Image conversion guide</Link>
+        <Link to="/how-to-apply">How to apply a skin</Link>
+        <Link to="/faq">Full FAQ</Link>
+        <Link to="/pricing">Pricing</Link>
+      </nav>
+    </div>
+  </section>;
+}
+
+function Library() {
+  const [tag,setTag] = useState("All");
+  return <>
+    <div className="tool-links">{["All",...new Set(skins.map(s=>s.tag))].map(t =>
+      <button className="chip" key={t} aria-pressed={tag===t} onClick={()=>setTag(t)}>{t}</button>)}</div>
+    <div className="inspiration-grid tool-gallery">{skins.filter(s=>tag==="All"||s.tag===tag).map(s =>
+      <article key={s.id} className={"insp-card tint-"+s.tint}>
+        <div className="insp-art"><span className="insp-tag">{s.tag}</span><GallerySkin url={s.skin} label={s.title}/></div>
+        <h3>{s.title}</h3>
+        <div className="tool-links">
+          <Link to={"/minecraft-skin-viewer?sample="+s.id}>View</Link>
+          <Link to={"/minecraft-skin-editor?sample="+s.id}>Edit</Link>
+          <a className="btn btn-mini" href={s.skin} download={s.id+".png"}>Download PNG</a>
+        </div>
+      </article>)}</div>
+  </>;
+}
+
+function Viewer() {
+  const sample = selectedSkin() ?? skins[0];
+  const [src,setSrc] = useState(sample.skin);
+  const [error,setError] = useState("");
+  const [angle,setAngle] = useState<PreviewAngle>("front");
+  const [spin,setSpin] = useState(false);
+  const [walk,setWalk] = useState(false);
+  const [slim,setSlim] = useState(false);
+  async function load(file:File) {
+    try {
+      if (file.type!=="image/png" || file.size>2000000) throw Error();
+      const img = await createImageBitmap(file);
+      const valid = img.width===64 && img.height===64;
+      img.close();
+      if (!valid) throw Error();
+      const reader = new FileReader();
+      reader.onload = () => {setSrc(String(reader.result));setError("");};
+      reader.readAsDataURL(file);
+    } catch {setError("Choose a 64×64 PNG under 2 MB.");}
+  }
+  return <div className="skin-inspector">
+    <div className="inspect-model stage-space"><SkinPreview3D variant="stage" skinUrl={src} model={slim?"slim":"classic"} angle={angle} autoRotate={spin} walking={walk} onUserPause={()=>setSpin(false)} /></div>
+    <div><p className="kicker">{src===sample.skin ? sample.title : "Your skin"}</p>
+      <label>Open a 64×64 skin PNG<input type="file" accept="image/png" onChange={e=>{const f=e.target.files?.[0];if(f) void load(f);}}/></label>
+      {error && <p role="alert">{error}</p>}
+      <div className="tool-links">{(["front","back","arms"] as const).map(a=><button className="chip" key={a} aria-pressed={!spin&&angle===a} onClick={()=>{setAngle(a);setSpin(false);}}>{a}</button>)}</div>
+      <div className="tool-links">
+        <button className="btn" onClick={()=>setSpin(!spin)}>{spin?"Stop spin":"Spin"}</button>
+        <button className="btn" onClick={()=>setWalk(!walk)}>{walk?"Stand still":"Walk"}</button>
+      </div>
+      <div className="tool-links">{[false,true].map(s=><button className="chip" key={String(s)} aria-pressed={slim===s} onClick={()=>setSlim(s)}>{s?"Slim (3px)":"Classic (4px)"}</button>)}</div>
+      <Link to="/minecraft-skins">Browse more skins →</Link>
+    </div></div>;
+}
+
+export function Showcase({gallery=false}:{gallery?:boolean}) {
+  const {pathname,search}=useLocation();
+  const tool=tools.find(t=>t.path===pathname.replace(/\/$/,""))!;
+  return <InnerChrome><main id="main" className="wrap">
+    <div className="page-head"><p className="kicker">SkinGen / {tool.label}</p><h1>{tool.h}</h1><p>{tool.description}</p></div>
+    {gallery?<Library/>:<Viewer key={search}/>}
+    <Tips tool={tool}/>
+  </main></InnerChrome>;
+}

@@ -4,10 +4,10 @@ import { Link, useSearchParams } from "react-router-dom";
 import StaticPage from "./StaticPage";
 import pricingHtml from "../content/pricing.html?raw";
 import { apiErrorMessage, getGemBalance, getSession, safeVisitorErrorMessage } from "../lib/api";
+import { isPackSku, PACK_LABELS, startPackCheckout, type PackSku } from "../lib/checkout";
 import { applySession, clearGlobalError, reportGlobalError } from "../lib/workbench-store";
 import { EmeraldIcon } from "../components/EmeraldIcon";
 
-type PackSku = "emerald_20" | "emerald_100";
 type CheckoutStatus = "loading" | "closed" | "open" | "signed_out";
 
 type CatalogPack = {
@@ -29,36 +29,26 @@ const PUBLIC_CATALOG: CatalogPack[] = [
   { sku: "emerald_100", amountCents: 1500, amountUsd: "15.00", emeralds: 100, productName: "100 Emeralds" },
 ];
 
-function isPackSku(value: string): value is PackSku {
-  return value === "emerald_20" || value === "emerald_100";
-}
-
 function formatUsd(amount: string): string {
   const amountNumber = Number(amount);
   return Number.isFinite(amountNumber) ? `$${amountNumber.toFixed(2)}` : `$${amount}`;
 }
 
-function sanitizeReturnTo(raw: string | null): string | null {
-  if (!raw || !raw.startsWith("/")) return null;
-  if (raw.startsWith("//") || raw.includes("://") || raw.startsWith("/api/")) return null;
-  return raw;
-}
-
 export default function PricingPage() {
   const [params] = useSearchParams();
-  // Guests arriving from the generator's quota interception carry their
-  // original in-app path here (?next=…) so sign-in returns them to that flow
-  // instead of dropping context; default stays this page.
-  const returnTo = sanitizeReturnTo(params.get("next")) || "/pricing";
   const checkoutSuccess = params.get("checkout") === "success";
+  const pendingBuyParam = params.get("buy");
+  const pendingBuySku: PackSku | null = isPackSku(pendingBuyParam) ? pendingBuyParam : null;
+  const welcomeGem = params.get("welcomeGem") === "1";
   const [status, setStatus] = useState<CheckoutStatus>("loading");
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [packs, setPacks] = useState<CatalogPack[]>(PUBLIC_CATALOG);
   const [busy, setBusy] = useState<PackSku | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-  const [askSignIn, setAskSignIn] = useState(false);
+  const [resumingSku, setResumingSku] = useState<PackSku | null>(null);
+  const [resumeError, setResumeError] = useState<string | null>(null);
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
   const priceViewSent = useRef(false);
+  const autoBuyStarted = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -124,6 +114,34 @@ export default function PricingPage() {
     });
   }, [checkoutSuccess, status, signedIn]);
 
+  // Auto-resume checkout immediately after Google OAuth when arriving via /pricing?buy=<sku>.
+  useEffect(() => {
+    if (checkoutSuccess || !pendingBuySku || status !== "open" || autoBuyStarted.current) return;
+    autoBuyStarted.current = true;
+    // Strip ?buy= from the URL immediately so pressing Back from Waffo never re-triggers a loop.
+    try {
+      const cleaned = new URL(window.location.href);
+      cleaned.searchParams.delete("buy");
+      window.history.replaceState(null, "", cleaned.pathname + cleaned.search + cleaned.hash);
+    } catch {
+      /* ignore */
+    }
+    setResumingSku(pendingBuySku);
+    setResumeError(null);
+    setBusy(pendingBuySku);
+    void startPackCheckout(pendingBuySku, {
+      source: "pricing_resume",
+      moment: "pricing",
+      guest: false,
+      skipCtaTrack: true,
+    }).then((result) => {
+      if (!result.ok) {
+        setBusy(null);
+        setResumeError(result.message);
+      }
+    });
+  }, [checkoutSuccess, pendingBuySku, status]);
+
   const orderId = params.get("order");
   const [round, setRound] = useState(0);
   const [receipt, setReceipt] = useState({ status: "checking", credited: 0 });
@@ -169,7 +187,7 @@ export default function PricingPage() {
   }, [checkoutSuccess, orderId, round]);
 
   useEffect(() => {
-    const root = document.querySelector(".pricing-grid");
+    const root = document.querySelector("#root .pricing-grid") ?? document.querySelector(".pricing-grid");
     if (!root) return;
 
     const cards = root.querySelectorAll<HTMLElement>("[data-sku]");
@@ -191,60 +209,16 @@ export default function PricingPage() {
       const startCheckout = async (checkoutPack: CatalogPack) => {
         if (busy) return;
         const isGuest = signedIn === null ? status === "signed_out" : !signedIn;
-        track("cta_click", {
+        setBusy(checkoutPack.sku);
+        setResumeError(null);
+        const result = await startPackCheckout(checkoutPack.sku, {
           source: "pricing",
           moment: "pricing",
-          action: "start_checkout",
-          target: "checkout",
-          plan: checkoutPack.sku,
-          plan_id: checkoutPack.sku,
-          offer_id: checkoutPack.sku,
           guest: isGuest,
         });
-        if (status === "signed_out") {
-          // Checkout is gated on Google sign-in: show the English sign-in
-          // prompt instead of starting checkout. The Google link keeps
-          // /pricing as the return path to this purchase entry.
-          setNote(null);
-          setAskSignIn(true);
-          return;
-        }
-
-        setBusy(pack.sku);
-        setNote(null);
-        setAskSignIn(false);
-        try {
-          const res = await fetch("/api/payments/checkout", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            credentials: "same-origin",
-            body: JSON.stringify({ sku_code: pack.sku }),
-          });
-          const body = (await res.json()) as { ok?: boolean; checkout_url?: string; error?: { code?: string; message?: string } };
-          if (body.error?.code === "auth_required") {
-            // The session is not a signed-in user: show the same sign-in
-            // prompt instead of continuing toward checkout.
-            setNote(null);
-            setAskSignIn(true);
-            return;
-          }
-          if (!res.ok || !body.checkout_url) {
-            reportGlobalError(
-              body.error?.code
-                ? apiErrorMessage(body.error.code, body.error.message)
-                : "Checkout could not be started. Please try again in a moment.",
-              () => void startCheckout(checkoutPack),
-            );
-            return;
-          }
-          window.location.href = body.checkout_url;
-        } catch {
-          reportGlobalError(
-            "Checkout could not be started. Please try again in a moment.",
-            () => void startCheckout(checkoutPack),
-          );
-        } finally {
+        if (!result.ok) {
           setBusy(null);
+          reportGlobalError(result.message, () => void startCheckout(checkoutPack));
         }
       };
       button.onclick = () => void startCheckout(pack);
@@ -252,36 +226,35 @@ export default function PricingPage() {
       if (checkoutSuccess && ["checking", "pending"].includes(receipt.status)) {
         button.disabled = true;
         button.textContent = "Awaiting confirmation";
+      } else if (status === "loading") {
+        button.disabled = true;
+        button.setAttribute("aria-disabled", "true");
+        button.textContent = "Checking availability…";
       } else if (busy === pack.sku) {
         button.disabled = true;
         button.setAttribute("aria-disabled", "true");
-        button.textContent = "Starting checkout…";
+        button.textContent = status === "signed_out" ? "Redirecting to Google…" : "Starting checkout…";
       } else {
-        // Packs are always purchasable from this page: signed-in visitors go
-        // straight to checkout, and any server-side closure surfaces as a
-        // clear error message instead of a permanently disabled button.
         button.disabled = false;
         button.removeAttribute("aria-disabled");
-        button.textContent = status === "signed_out" ? "Sign in to buy" : "Buy once";
+        button.textContent = status === "signed_out" ? "Sign in & buy" : "Buy once";
       }
     });
 
-    const cta = document.querySelector(".pricing-cta-note");
+    const cta = document.querySelector("#root .pricing-cta-note") ?? document.querySelector(".pricing-cta-note");
     if (cta) {
       cta.innerHTML =
         status === "signed_out"
-          ? "<strong>Sign in to buy.</strong> Packs are one-time purchases with no subscription or auto-renewal."
+          ? "<strong>Quick checkout:</strong> clicking a pack signs you in with Google and opens Waffo Checkout automatically — one-time purchase, no subscription."
           : status === "open"
             ? "<strong>Checkout is open.</strong> Packs are one-time purchases with no subscription or auto-renewal."
             : "<strong>Packs are one-time purchases</strong> with no subscription or auto-renewal.";
     }
   }, [status, signedIn, busy, packs, checkoutSuccess, receipt.status]);
 
-  // Checkout failures render above the static pricing content; bring the
-  // message into view immediately so the visitor actually sees it.
   useEffect(() => {
-    if (note || askSignIn) document.querySelector("[role='alert']")?.scrollIntoView({ block: "center" });
-  }, [note, askSignIn]);
+    if (resumeError) document.querySelector("[role='alert']")?.scrollIntoView({ block: "center" });
+  }, [resumeError]);
 
   return (
     <>
@@ -316,45 +289,47 @@ export default function PricingPage() {
           </div>
         </div>
       ) : null}
-      {askSignIn ? (
-        <div className="callout callout-warn" role="alert" style={{ margin: "0 auto 2rem", maxWidth: "40rem" }}>
-          <p className="title">Sign in to buy</p>
-          <p>
-            Google sign-in is required before checkout. After you sign in, you will return to where you left off —
-            including an interrupted generation, if you came here from the free-quota notice.
+      {resumingSku ? (
+        <div className={resumeError ? "callout callout-error" : "callout callout-ok"} role={resumeError ? "alert" : "status"} style={{ margin: "1.25rem auto 1.5rem", maxWidth: "40rem" }}>
+          <p className="title">
+            <EmeraldIcon size={20} />{" "}
+            {resumeError
+              ? "Checkout could not start automatically"
+              : `Opening checkout for ${PACK_LABELS[resumingSku].name} (${PACK_LABELS[resumingSku].price})…`}
           </p>
-          <div className="btn-row">
-            <a
-              className="btn btn-primary"
-              href={`/api/auth/google?next=${encodeURIComponent(returnTo)}`}
-              onClick={() =>
-                track("cta_click", {
-                  source: "pricing",
-                  moment: "pricing",
-                  action: "sign_in",
-                  target: "login",
-                  guest: true,
-                })
-              }
-            >
-              Sign in with Google
-            </a>
-            <a
-              className="btn"
-              href={`/login?next=${encodeURIComponent(returnTo)}`}
-              onClick={() =>
-                track("cta_click", {
-                  source: "pricing",
-                  moment: "pricing",
-                  action: "sign_in",
-                  target: "login",
-                  guest: true,
-                })
-              }
-            >
-              Go to sign-in
-            </a>
-          </div>
+          <p>
+            {resumeError
+              ? resumeError
+              : welcomeGem
+                ? "Signed in! +1 free welcome Emerald was also added to your wallet. Redirecting to Waffo Checkout…"
+                : "Signed in! Redirecting you straight to secure Waffo Checkout…"}
+          </p>
+          {resumeError ? (
+            <div className="btn-row">
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busy !== null}
+                onClick={() => {
+                  setBusy(resumingSku);
+                  setResumeError(null);
+                  void startPackCheckout(resumingSku, {
+                    source: "pricing_resume_retry",
+                    moment: "pricing",
+                    guest: false,
+                  }).then((r) => {
+                    if (!r.ok) {
+                      setBusy(null);
+                      setResumeError(r.message);
+                    }
+                  });
+                }}
+              >
+                Retry checkout
+              </button>
+              <Link className="btn" to="/">Back to the generator</Link>
+            </div>
+          ) : null}
         </div>
       ) : null}
       <StaticPage body={pricingHtml} />

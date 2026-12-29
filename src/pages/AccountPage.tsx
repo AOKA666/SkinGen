@@ -3,6 +3,7 @@ import { Link, Navigate } from "react-router-dom";
 import { InnerChrome } from "../components/Layout";
 import { SkinPreview3D } from "../components/SkinPreview3D";
 import { SkinCardPreview2D } from "../components/SkinCardPreview2D";
+import { ShareSkinModal } from "../components/ShareSkinModal";
 
 type Skin = {
   job_id: string;
@@ -15,6 +16,7 @@ type Skin = {
 function SkinCard({ skin, remove }: { skin: Skin; remove: () => void }) {
   const viewer = useRef<HTMLDialogElement>(null);
   const [viewing, setViewing] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function deleteSkin() {
@@ -58,6 +60,22 @@ function SkinCard({ skin, remove }: { skin: Skin; remove: () => void }) {
       <div className="history-actions">
         {!missing && <a className="btn btn-primary" href={url} download={"skin-" + skin.job_id + ".png"}>Download PNG</a>}
         {!missing && (
+          <button
+            type="button"
+            className="history-icon"
+            aria-label="Share skin"
+            title="Share skin"
+            onClick={() => setSharing(true)}
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <circle cx="18" cy="5" r="3" />
+              <circle cx="6" cy="12" r="3" />
+              <circle cx="18" cy="19" r="3" />
+              <path d="M8.6 13.5 15.4 17.5M15.4 6.5 8.6 10.5" />
+            </svg>
+          </button>
+        )}
+        {!missing && (
           <Link className="history-icon" aria-label="Edit skin" title="Edit skin"
             to={`/editor#skin=${encodeURIComponent(skin.job_id)}&model=${skin.model}`}>
             <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -73,6 +91,14 @@ function SkinCard({ skin, remove }: { skin: Skin; remove: () => void }) {
         </button>
       </div>
       {error && <p role="alert">{error}</p>}
+      <ShareSkinModal
+        open={sharing}
+        onClose={() => setSharing(false)}
+        jobId={skin.job_id}
+        model={skin.model}
+        skinSource={url}
+        analyticsSource="account"
+      />
     </article>
   );
 }

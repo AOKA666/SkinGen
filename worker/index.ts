@@ -11,6 +11,7 @@ import {
   reportCheckoutFailedFromResponse,
   reportCheckoutStartedFromResponse,
 } from "./analytics-events";
+import { injectShareMetaIntoHtml, loadShareOgMeta } from "./share";
 import { isPreview, type Env } from "./types";
 import { bindJpegDecWasm } from "./jpeg-decode";
 import { bindWebpDecWasm } from "./webp-decode";
@@ -94,7 +95,9 @@ function applyCommonHeaders(res: Response, env: Env, noindex: boolean): Response
   if (productionOrigin(env) && !headers.has("content-security-policy")) {
     headers.set("content-security-policy", analyticsCsp());
   }
-  if (noindex || isPreview(env)) {
+  if (isPreview(env)) {
+    headers.set("x-robots-tag", "noindex, nofollow");
+  } else if (noindex && !headers.has("x-robots-tag")) {
     headers.set("x-robots-tag", "noindex, nofollow");
   }
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
@@ -113,6 +116,7 @@ function robotsTxt(env: Env): Response {
     });
   }
   const body = [
+    "# SkinGen robots.txt — search and AI crawlers are welcome on public pages.",
     "User-agent: *",
     "Allow: /",
     "Disallow: /login",
@@ -196,6 +200,14 @@ export default {
       const preview = isPreview(env);
       return applyCommonHeaders(sitemapXml(env), env, preview);
     }
+    if (path === "/llms.txt") {
+      const preview = isPreview(env);
+      const res = await env.ASSETS.fetch(request);
+      const headers = new Headers(res.headers);
+      headers.set("content-type", "text/plain; charset=utf-8");
+      headers.set("cache-control", preview ? "no-store" : "public, max-age=300");
+      return applyCommonHeaders(new Response(res.body, { status: res.status, headers }), env, preview);
+    }
 
     if (path.startsWith("/api/")) {
       const isCheckoutPost = path === "/api/payments/checkout" && request.method === "POST";
@@ -251,6 +263,21 @@ export default {
 
     if (request.method !== "GET" && request.method !== "HEAD") {
       return applyCommonHeaders(new Response("Method not allowed", { status: 405 }), env, true);
+    }
+
+    const shareRoute = path.match(/^\/s\/([A-Za-z0-9]{8,16})$/);
+    if (shareRoute) {
+      const shareId = shareRoute[1]!;
+      const meta = await loadShareOgMeta(env, shareId);
+      const baseRes = await asset(env, request, "/index.html", meta ? 200 : 404);
+      const html = await baseRes.text();
+      const origin = productionOrigin(env) || url.origin;
+      const body = meta ? injectShareMetaIntoHtml(html, origin, meta) : html;
+      const headers = new Headers(baseRes.headers);
+      headers.set("content-type", "text/html; charset=utf-8");
+      headers.set("cache-control", meta ? "public, max-age=60" : "no-store");
+      headers.set("x-robots-tag", meta ? "noindex, follow" : "noindex, nofollow");
+      return applyCommonHeaders(new Response(body, { status: meta ? 200 : 404, headers }), env, true);
     }
 
     if (isKnownPage(path)) {

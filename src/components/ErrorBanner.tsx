@@ -1,6 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { track } from "../lib/site-events";
 import { Link } from "react-router-dom";
+import { googleAuthUrlForPack, startPackCheckout, type PackSku } from "../lib/checkout";
 import {
   closePaymentPrompt,
   dismissErrorBanner,
@@ -24,6 +25,8 @@ function isAuthFailure(message: string): boolean {
 
 export default function ErrorBanner() {
   const { globalError, softNotice, remaining, paymentPrompt } = useWorkbench();
+  const [buyingSku, setBuyingSku] = useState<PackSku | null>(null);
+  const [buyError, setBuyError] = useState<string | null>(null);
 
   const quotaModal =
     paymentPrompt ||
@@ -33,49 +36,135 @@ export default function ErrorBanner() {
   const wasVisible = useRef(false);
   useEffect(() => {
     if (quotaModal && !wasVisible.current) {
+      setBuyingSku(null);
+      setBuyError(null);
       track("paywall_shown", { reason: "quota", moment: "quota", guest });
     }
     wasVisible.current = quotaModal;
   }, [quotaModal, guest]);
 
+  const handleDirectBuy = async (sku: PackSku) => {
+    if (buyingSku) return;
+    setBuyingSku(sku);
+    setBuyError(null);
+    const result = await startPackCheckout(sku, {
+      source: "quota",
+      moment: "quota",
+      guest: false,
+    });
+    if (!result.ok) {
+      setBuyingSku(null);
+      setBuyError(result.message);
+    }
+  };
+
   if (quotaModal) {
+    const returnHere = typeof window !== "undefined" ? window.location.pathname || "/" : "/";
     return (
       <div className="gem-short-overlay" role="alertdialog" aria-modal="true" aria-label="Generation limit reached">
         <div className="gem-short-modal">
           <p className="gem-short-title">{guest ? "This month's free generation is used up" : "You're out of Emeralds"}</p>
           <p>
-            {guest ? "Get 1 free Emerald on your first Google sign-in. Each successful generation costs 1 Emerald."
-              : "Buy an Emerald pack to keep generating skins. One-time purchase, no subscription."}
+            {guest
+              ? "Sign in with Google to get 1 extra free Emerald right away, or pick a one-time pack ($5 for 20 skins, no subscription)."
+              : "Pick a one-time Emerald pack to keep generating immediately. Credits never expire and failed generations auto-refund."}
           </p>
-          <div className="btn-row">
-            <Link
-              className="btn btn-primary"
-              to={guest ? "/login?reason=quota" : "/pricing"}
-              onClick={() => {
-                track("cta_click", {
-                  source: "quota",
-                  moment: "quota",
-                  action: guest ? "sign_in" : "buy_emeralds",
-                  target: guest ? "login" : "pricing",
-                  guest,
-                });
-                closePaymentPrompt();
-                dismissErrorBanner();
-              }}
-            >
-              {guest ? "Sign in with Google" : "Buy Emeralds"}
-            </Link>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                closePaymentPrompt();
-                dismissErrorBanner();
-              }}
-            >
-              Not now
-            </button>
-          </div>
+          {buyError ? (
+            <p className="callout callout-error" role="alert" style={{ margin: "0 0 12px" }}>
+              {buyError}
+            </p>
+          ) : null}
+          {guest ? (
+            <div className="btn-row">
+              <a
+                className="btn btn-primary"
+                href={`/api/auth/google?next=${encodeURIComponent(returnHere)}`}
+                onClick={() => {
+                  track("cta_click", {
+                    source: "quota",
+                    moment: "quota",
+                    action: "sign_in",
+                    target: "google_auth",
+                    guest: true,
+                  });
+                }}
+              >
+                Sign in with Google (+1 free)
+              </a>
+              <a
+                className="btn"
+                href={googleAuthUrlForPack("emerald_20")}
+                onClick={() => {
+                  track("cta_click", {
+                    source: "quota",
+                    moment: "quota",
+                    action: "start_checkout",
+                    target: "checkout",
+                    plan: "emerald_20",
+                    plan_id: "emerald_20",
+                    offer_id: "emerald_20",
+                    guest: true,
+                  });
+                }}
+              >
+                Buy 20 Emeralds — $5
+              </a>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  closePaymentPrompt();
+                  dismissErrorBanner();
+                }}
+              >
+                Not now
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="btn-row gem-short-packs">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={buyingSku !== null}
+                  onClick={() => void handleDirectBuy("emerald_20")}
+                >
+                  {buyingSku === "emerald_20" ? "Starting checkout…" : "20 Emeralds — $5"}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={buyingSku !== null}
+                  onClick={() => void handleDirectBuy("emerald_100")}
+                >
+                  {buyingSku === "emerald_100" ? "Starting checkout…" : "100 Emeralds — $15"}
+                </button>
+              </div>
+              <div className="btn-row" style={{ marginTop: "8px" }}>
+                <Link
+                  className="btn"
+                  to="/pricing"
+                  onClick={() => {
+                    closePaymentPrompt();
+                    dismissErrorBanner();
+                  }}
+                >
+                  Compare packs
+                </Link>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={buyingSku !== null}
+                  onClick={() => {
+                    closePaymentPrompt();
+                    dismissErrorBanner();
+                  }}
+                >
+                  Not now
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </div>
     );
