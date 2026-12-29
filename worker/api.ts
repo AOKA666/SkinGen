@@ -1,12 +1,12 @@
 import { recordCheck } from "./content-safety/metrics";
-import { moderateUpload } from "./content-safety/output-moderation";
+import { moderateSkinOutput, moderateUpload } from "./content-safety/output-moderation";
 import { hasDeepSeek } from "./types";
 import { INSUFFICIENT_GEMS, PRESET_LOOK_IDS, STUB_LABEL, type GenerateSource, type Job, type SkinModel } from "../contracts/types";
 import { parseSkinStyle, type SkinStyleId } from "../shared/skin-styles";
 import { buildMcpack } from "./mcpack";
 import { prepareReference } from "./generate-live";
 import { decodePng } from "./image-codec";
-import { fromBase64, isPng, readPngSize, sniffImage } from "./png";
+import { fromBase64, isPng, readPngSize, sniffImage, toBase64 } from "./png";
 import {
   googleAuthCallback,
   grantSignInGemOnce,
@@ -43,6 +43,14 @@ import {
 import { recoverStaleRunningGenerateJobs } from "./jobs-stale";
 import { completeGenerateFromRawIfNeeded } from "./complete-from-raw";
 import { getLiveJobProgress, runLiveGenerateFollowThrough } from "./generate-follow-through";
+import {
+  encodeParamRaw,
+  generatedParamRawKey,
+  generatedParamRefinedKey,
+  ParamRelayError,
+  parseParamRaw,
+  refineParamSkin,
+} from "./generate-params";
 import { rawModelObjectKeys, canServeRawModelBytes, findRawModelObject, rawAssetPath, rawAssetUrlIfPresent } from "./job-raw";
 import {
   handleCreateShare,
@@ -317,6 +325,7 @@ export async function handleApi(request: Request, env: Env, url: URL, ctx?: Work
   }
   if (path === "/api/generate" && method === "POST") return generate(request, env, ctx);
   if (path === "/api/generate/progress" && method === "GET") return generateProgress(request, env);
+  if (path === "/api/refine" && method === "POST") return refineSkin(request, env);
   if (path === "/api/export" && method === "POST") return exportJob(request, env);
   if (path === "/api/share" && method === "POST") return handleCreateShare(request, env);
   const shareSkinMatch = path.match(/^\/api\/share\/([A-Za-z0-9]{8,16})\/skin\.png$/);
@@ -964,6 +973,134 @@ async function generateProgress(request: Request, env: Env): Promise<Response> {
       updated_at: String(row.updated_at),
     },
   });
+}
+
+async function refineSkin(request: Request, env: Env): Promise<Response> {
+  const guest = await resolveSubject(env, request);
+  const ip = await ipHash(env, request);
+  const now = nowIso();
+  await ensureSubject(env, guest, ip, now);
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return withCookies(apiError(400, "invalid_input", "Invalid refine request."), guest.setCookie);
+  }
+
+  const jobId = typeof body.jobId === "string" ? body.jobId.trim() : "";
+  const instruction = typeof body.instruction === "string" ? body.instruction.trim().slice(0, 240) : "";
+  const baseMode = body.base === "original" ? "original" : "latest";
+  if (!jobId) {
+    return withCookies(apiError(400, "invalid_input", "Generate a skin before refining."), guest.setCookie);
+  }
+
+  if (!hasDeepSeek(env)) {
+    return withCookies(
+      apiError(503, "model_unavailable", "AI Refine is temporarily unavailable. Please try again shortly."),
+      guest.setCookie,
+    );
+  }
+
+  const unlimitedGen = isUnlimitedGenSubject(env, guest);
+  const recentRefines = await countRecent(env, ip, "refine", hoursAgoIso(1));
+  if (!unlimitedGen && recentRefines >= 20) {
+    return withCookies(
+      apiError(429, "rate_limited", "Too many refine attempts this hour. Please try again later."),
+      guest.setCookie,
+    );
+  }
+
+  if (instruction) {
+    const safety = await screenPromptBeforeGenerate(env, instruction);
+    if (!safety.allowed && safety.reject) {
+      return withCookies(
+        apiError(safety.reject.status, safety.reject.code, safety.reject.message),
+        guest.setCookie,
+      );
+    }
+  }
+
+  const row = await env.DB.prepare(
+    `SELECT job_id, source, model, prompt, output_asset_key, upload_asset_key, job_status, expires_at
+       FROM jobs
+      WHERE job_id = ? AND subject_id = ? AND job_type = 'generate'`,
+  )
+    .bind(jobId, guest.subjectId)
+    .first<{
+      job_id: string;
+      source: string | null;
+      model: string | null;
+      prompt: string | null;
+      output_asset_key: string | null;
+      upload_asset_key: string | null;
+      job_status: string;
+      expires_at: string | null;
+    }>();
+
+  if (!row || row.job_status !== "succeeded" || (row.expires_at && row.expires_at <= now)) {
+    return withCookies(apiError(404, "not_found", "This generated skin is no longer available to refine."), guest.setCookie);
+  }
+
+  const refinedSpecBytes =
+    baseMode === "latest" ? await getObject(env, generatedParamRefinedKey(jobId)) : null;
+  const origSpecBytes = await getObject(env, generatedParamRawKey(jobId));
+  const currentSpec =
+    (refinedSpecBytes ? parseParamRaw(refinedSpecBytes) : null) ??
+    (origSpecBytes ? parseParamRaw(origSpecBytes) : null);
+
+  if (!currentSpec) {
+    return withCookies(
+      apiError(400, "refine_unsupported", "AI Refine is available for newly generated skins."),
+      guest.setCookie,
+    );
+  }
+  if (row.model === "slim" || row.model === "classic") {
+    currentSpec.slim = row.model === "slim";
+  }
+
+  const referenceImage = row.upload_asset_key ? await getObject(env, row.upload_asset_key) : null;
+  const currentPng =
+    baseMode === "original" && row.output_asset_key ? await getObject(env, row.output_asset_key) : null;
+
+  await recordRate(env, ip, guest.subjectId, "refine", now);
+
+  try {
+    const refined = await refineParamSkin(env, {
+      currentSpec,
+      currentPng,
+      referenceImage,
+      originalPrompt: row.prompt ?? undefined,
+      instruction: instruction || undefined,
+    });
+
+    const mod = await moderateSkinOutput(env, refined.png);
+    if (mod.verdict === "block") {
+      return withCookies(apiError(400, "output_blocked", MSG_OUTPUT_BLOCKED), guest.setCookie);
+    }
+
+    if (env.BUCKET) {
+      await putObject(env, generatedParamRefinedKey(jobId), encodeParamRaw(refined.spec), "application/json");
+    }
+
+    return withCookies(
+      json({
+        ok: true,
+        skin_data_url: `data:image/png;base64,${toBase64(refined.png)}`,
+        summary: refined.summary,
+        changed: refined.changed,
+      }),
+      guest.setCookie,
+    );
+  } catch (err) {
+    const msg =
+      err instanceof ParamRelayError
+        ? err.outcome === "timeout"
+          ? "AI Refine took too long. Please try again."
+          : "Could not refine this skin right now. Please try again."
+        : "Could not refine this skin right now. Please try again.";
+    return withCookies(apiError(502, "refine_failed", msg), guest.setCookie);
+  }
 }
 
 async function jobStatus(request: Request, env: Env, jobId: string): Promise<Response> {

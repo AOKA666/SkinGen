@@ -58,3 +58,11 @@ export { buildPrompt, buildImagePrompt, extractJsonObject, IMAGE_PARAM_PROMPT, t
 export { apply as applyLighting, col as hueShiftCol, makeRamp, tone as lightingTone, SHADE_STRENGTH, type ColorRamp } from "./lighting";
 
 export { refineSpecColorsFromImage, detectArmorCues, findCharacterBounds, type RgbaBuffer, type ArmorCueReport } from "./sample-colors";
+export {
+  applyRefineDelta,
+  buildRefinePrompt,
+  mergePixelDesigns,
+  renderSkinPreviewSheet,
+  type RefineDelta,
+  type RefineResult,
+} from "./refine";

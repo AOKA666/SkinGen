@@ -37,6 +37,7 @@
     "scripts"
   ],
   "exclude": [
+    "scripts/test-ai-refine.ts",
     "scripts/test-checkout-tracking.ts",
     "scripts/test-complete-from-raw-output-gate.ts",
     "scripts/test-complete-from-raw.ts",

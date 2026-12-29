@@ -11,7 +11,7 @@ import { SkinEditor3D } from "../components/SkinEditor3D";
 import { FreeSkinBuilder, FREE_BUILDER_PRESETS } from "../components/FreeSkinBuilder";
 import { clearEditorPixelCache, getEditorPixelCache } from "../lib/editor-pixel-cache";
 import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
-import { getSession, jobRawUrl, requestExport, safeVisitorErrorMessage, type Entitlement } from "../lib/api";
+import { getSession, jobRawUrl, refineGeneratedSkin, requestExport, safeVisitorErrorMessage, type Entitlement } from "../lib/api";
 import { sanitize, render as renderParamSkin, type SkinSpec } from "@shared/param-skin/index.ts";
 import { pixelsToPngBlob } from "../lib/param-skin-client";
 import {
@@ -111,6 +111,13 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
   const [preparingFile, setPreparingFile] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
+  const [refineInstruction, setRefineInstruction] = useState("");
+  const [refineBusy, setRefineBusy] = useState(false);
+  const [refineError, setRefineError] = useState<string | null>(null);
+  const [refineSummary, setRefineSummary] = useState<string | null>(null);
+  const [originalSkinUrl, setOriginalSkinUrl] = useState<string | null>(null);
+  const [refinedSkinUrl, setRefinedSkinUrl] = useState<string | null>(null);
+  const [viewingRefined, setViewingRefined] = useState(false);
   const [examplePose, setExamplePose] = useState<{ back: boolean }>();
   const [reducedMotion, setReducedMotion] = useState(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -274,6 +281,55 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
       }
     };
   }, []);
+
+  // Reset AI Refine before/after state whenever a new generated job becomes active.
+  useEffect(() => {
+    setRefineInstruction("");
+    setRefineBusy(false);
+    setRefineError(null);
+    setRefineSummary(null);
+    setOriginalSkinUrl(null);
+    setRefinedSkinUrl(null);
+    setViewingRefined(false);
+  }, [job?.job_id]);
+
+  const onRefineSkin = async () => {
+    if (!job?.job_id || refineBusy || phase === "generating") return;
+    setRefineBusy(true);
+    setRefineError(null);
+    const savedOriginal = originalSkinUrl ?? skinUrl;
+    const baseMode = refinedSkinUrl && viewingRefined ? "latest" : "original";
+    try {
+      const res = await refineGeneratedSkin({
+        jobId: job.job_id,
+        instruction: refineInstruction,
+        base: baseMode,
+      });
+      if (savedOriginal && !originalSkinUrl) setOriginalSkinUrl(savedOriginal);
+      setRefinedSkinUrl(res.skin_data_url);
+      setViewingRefined(true);
+      setRefineSummary(res.summary);
+      setRefineInstruction("");
+      clearEditorPixelCache();
+      setLiveTextureActive(false);
+      latestSnapshotRef.current = null;
+      patchWorkbench({ skinUrl: res.skin_data_url, dirty: false });
+    } catch (err) {
+      setRefineError(safeVisitorErrorMessage(err, "Could not refine this skin right now. Please try again."));
+    } finally {
+      setRefineBusy(false);
+    }
+  };
+
+  const switchRefineView = (showRefined: boolean) => {
+    const nextUrl = showRefined ? refinedSkinUrl : originalSkinUrl;
+    if (!nextUrl || showRefined === viewingRefined) return;
+    setViewingRefined(showRefined);
+    clearEditorPixelCache();
+    setLiveTextureActive(false);
+    latestSnapshotRef.current = null;
+    patchWorkbench({ skinUrl: nextUrl, dirty: false });
+  };
 
   // Whenever a live parametric AI job finishes, load its stored SkinSpec so Free builder can refine it.
   useEffect(() => {
@@ -1178,6 +1234,59 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                       <span>Free detail fixes</span>
                       <strong>Edit in 3D &rarr;</strong>
                     </button>
+                  )}
+                  {showViewer && job?.job_status === "succeeded" && (
+                    <div className="ai-refine-card" aria-label="AI Refine">
+                      <div className="ai-refine-row">
+                        <input
+                          type="text"
+                          className="ai-refine-input"
+                          value={refineInstruction}
+                          maxLength={240}
+                          disabled={refineBusy}
+                          placeholder="Optional tweak (blank = auto-match photo)"
+                          onChange={(e) => setRefineInstruction(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              void onRefineSkin();
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-mini ai-refine-btn"
+                          disabled={refineBusy}
+                          onClick={() => void onRefineSkin()}
+                        >
+                          {refineBusy ? "Refining…" : "✨ AI Refine"}
+                        </button>
+                      </div>
+                      {refineError && <p className="ai-refine-error" role="alert">{refineError}</p>}
+                      {refinedSkinUrl && originalSkinUrl && (
+                        <div className="ai-refine-compare">
+                          <div className="ai-refine-toggle" role="group" aria-label="Compare original and refined skin">
+                            <button
+                              type="button"
+                              className={`chip${viewingRefined ? " is-on" : ""}`}
+                              aria-pressed={viewingRefined}
+                              onClick={() => switchRefineView(true)}
+                            >
+                              Refined
+                            </button>
+                            <button
+                              type="button"
+                              className={`chip${!viewingRefined ? " is-on" : ""}`}
+                              aria-pressed={!viewingRefined}
+                              onClick={() => switchRefineView(false)}
+                            >
+                              Original
+                            </button>
+                          </div>
+                          {refineSummary && <span className="ai-refine-summary">{refineSummary}</span>}
+                        </div>
+                      )}
+                    </div>
                   )}
                   <div className="stage-bar">
                     <span className="stage-name">{stageLabel}</span>

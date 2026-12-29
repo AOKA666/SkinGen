@@ -242,6 +242,31 @@ export async function getGenerateProgress(): Promise<GenerateProgressResponse> {
   return parse<GenerateProgressResponse>(res);
 }
 
+export type RefineSkinResponse = {
+  ok: true;
+  skin_data_url: string;
+  summary: string;
+  changed: boolean;
+};
+
+export async function refineGeneratedSkin(opts: {
+  jobId: string;
+  instruction?: string;
+  base?: "latest" | "original";
+}): Promise<RefineSkinResponse> {
+  const res = await fetch("/api/refine", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      jobId: opts.jobId,
+      instruction: opts.instruction?.trim() || "",
+      base: opts.base ?? "latest",
+    }),
+  });
+  return parse<RefineSkinResponse>(res);
+}
+
 export function jobRawUrl(jobId: string): string {
   return `/api/jobs/${encodeURIComponent(jobId)}/raw`;
 }

@@ -12,12 +12,15 @@ import {
 import type { SkinStyleId } from "../shared/skin-styles";
 import { hasDeepSeek, type Env } from "./types";
 import {
+  applyRefineDelta,
   buildImagePrompt,
   buildPrompt,
+  buildRefinePrompt,
   extractJsonObject,
   hasPixelArt,
   refineSpecColorsFromImage,
   render,
+  renderSkinPreviewSheet,
   sanitize,
   textOf,
   type SkinSpec,
@@ -75,6 +78,10 @@ export function chatCompletionsUrl(baseUrl?: string): string {
 
 export function generatedParamRawKey(jobId: string): string {
   return `${GENERATED_PREFIX}${jobId}.json`;
+}
+
+export function generatedParamRefinedKey(jobId: string): string {
+  return `${GENERATED_PREFIX}${jobId}.refined.json`;
 }
 
 export type ParamRawDocument = {
@@ -750,5 +757,114 @@ export async function generateParamSkin(env: Env, input: LiveGenerateInput): Pro
           endpoint: RELAY_ENDPOINT_FORM,
           outcome: "ok",
         },
+  };
+}
+
+export type RefineSkinInput = {
+  currentSpec: SkinSpec;
+  currentPng?: Uint8Array | null;
+  referenceImage?: Uint8Array | null;
+  originalPrompt?: string;
+  instruction?: string;
+  timeoutMs?: number;
+};
+
+export type RefineSkinResult = {
+  spec: SkinSpec;
+  png: Uint8Array;
+  summary: string;
+  changed: boolean;
+  model_id: string;
+  usage?: ImageUsage;
+};
+
+/**
+ * Second-pass visual-critique refine: renders the current 64x64 skin as a crisp
+ * Front+Back preview sheet, sends it alongside the original reference image (if any)
+ * and optional user tweak instruction to the vision model, and applies an incremental
+ * spec + V2 design delta without clobbering untouched details.
+ */
+export async function refineParamSkin(env: Env, input: RefineSkinInput): Promise<RefineSkinResult> {
+  if (!hasDeepSeek(env)) throw new Error("model_unavailable");
+  const baseSpec = sanitize(input.currentSpec);
+  baseSpec.slim = input.currentSpec.slim;
+
+  let currentRgba: Uint8ClampedArray;
+  if (input.currentPng) {
+    try {
+      const dec = decodeImage(input.currentPng);
+      if (dec.width === 64 && dec.height === 64) {
+        currentRgba = new Uint8ClampedArray(dec.data);
+      } else {
+        currentRgba = render(baseSpec, false).pixels;
+      }
+    } catch {
+      currentRgba = render(baseSpec, false).pixels;
+    }
+  } else {
+    currentRgba = render(baseSpec, false).pixels;
+  }
+
+  const previewSheet = renderSkinPreviewSheet(currentRgba, baseSpec.slim);
+  const previewPng = encodePng({
+    width: previewSheet.width,
+    height: previewSheet.height,
+    data: previewSheet.data,
+  });
+  const previewDataUrl = `data:image/png;base64,${toBase64(previewPng)}`;
+
+  const partsContent: ChatContentPart[] = [];
+  let hasReferenceImage = false;
+  let refDataUrl: string | null = null;
+  if (input.referenceImage && input.referenceImage.byteLength > 0) {
+    const kind = sniffImage(input.referenceImage);
+    if (kind !== "unknown") {
+      const mime = kind === "jpeg" ? "image/jpeg" : kind === "webp" ? "image/webp" : "image/png";
+      refDataUrl = `data:${mime};base64,${toBase64(input.referenceImage)}`;
+      hasReferenceImage = true;
+    }
+  }
+
+  partsContent.push({
+    type: "text",
+    text: buildRefinePrompt(baseSpec, {
+      instruction: input.instruction,
+      hasReferenceImage,
+      originalPrompt: input.originalPrompt,
+    }),
+  });
+  if (refDataUrl) {
+    partsContent.push({ type: "image_url", image_url: { url: refDataUrl } });
+  }
+  partsContent.push({ type: "image_url", image_url: { url: previewDataUrl } });
+
+  const visionModel = deepseekVisionModel(env);
+  const ran = await postChatCompletions(env, partsContent, {
+    model: visionModel,
+    timeoutMs: input.timeoutMs ?? PARAM_REQUEST_TIMEOUT_MS,
+    reasoningEffort: "low",
+  });
+
+  let rawDelta: unknown;
+  try {
+    rawDelta = extractJsonObject(ran.text);
+  } catch {
+    throw new ParamRelayError("Could not refine this skin right now. Please try again.", {
+      status: 200,
+      model: ran.model_id,
+      endpoint: RELAY_ENDPOINT_FORM,
+      outcome: "unparseable",
+    });
+  }
+
+  const applied = applyRefineDelta(baseSpec, rawDelta);
+  const assembled = assembleSkinPng(applied.spec);
+  return {
+    spec: applied.spec,
+    png: assembled.png,
+    summary: applied.summary,
+    changed: applied.changed,
+    model_id: ran.model_id,
+    usage: ran.usage,
   };
 }
