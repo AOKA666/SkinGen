@@ -4255,6 +4255,55 @@ body:has(.error-banner) {
 }
 
 /* 3D Direct-Paint Skin Editor */
+.workbench.is-edit {
+  padding-top: 8px;
+  gap: 8px;
+}
+.workbench.is-edit .bench-header {
+  display: none;
+}
+.workbench.is-edit .workbench-steps-pills {
+  margin: 0;
+}
+.editor-page-main {
+  padding-top: 10px;
+}
+.editor-page-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+.editor-page-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  min-width: 0;
+}
+.editor-page-title h1 {
+  margin: 0;
+  font-size: clamp(20px, 2.2vw, 24px);
+  line-height: 1.15;
+}
+.editor-page-hint {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.editor-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.editor-page-footer-info {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
 .bench-edit-3d-wrap {
   width: 100%;
 }
@@ -4265,11 +4314,14 @@ body:has(.error-banner) {
   box-shadow: var(--shadow);
   overflow: hidden;
 }
+.editor3d-page-card .panel-head {
+  padding: 8px 12px;
+}
 .editor3d-root {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
+  gap: 7px;
+  padding: 10px 12px;
 }
 .editor3d-toolbar,
 .editor3d-palette-bar,
@@ -4279,14 +4331,14 @@ body:has(.error-banner) {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
 }
 .editor3d-tool-group,
 .editor3d-layer-group {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 .editor3d-stage-wrap {
   position: relative;
@@ -4301,7 +4353,7 @@ body:has(.error-banner) {
   display: flex;
   justify-content: center;
   align-items: center;
-  min-height: 440px;
+  min-height: 360px;
 }
 .editor3d-canvas {
   display: block;
@@ -4343,6 +4395,15 @@ body:has(.error-banner) {
 }
 .editor3d-camera-bar .chip {
   background: rgba(255, 251, 244, 0.92);
+}
+.editor3d-camera-bar .chip.is-walk {
+  font-weight: 700;
+  border-color: var(--ink);
+}
+.editor3d-camera-bar .chip.is-walk.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
 }
 .editor3d-layers-bar .chip.is-danger.is-on {
   background: #c93b3b;

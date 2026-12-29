@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SkinViewer } from "skinview3d";
+import { SkinViewer, WalkingAnimation } from "skinview3d";
 import { DirectionalLight, Raycaster, Vector2, type Object3D } from "three";
 import type { PartKey } from "@shared/param-skin/uv";
 import { getEditorPixelCache, setEditorPixelCache } from "../lib/editor-pixel-cache";
@@ -122,6 +122,7 @@ export function SkinEditor3D({
     leftLeg: true,
   });
   const [hoverInfo, setHoverInfo] = useState<string>("");
+  const [walking, setWalking] = useState(false);
   const [showUvRef, setShowUvRef] = useState(false);
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
@@ -134,6 +135,8 @@ export function SkinEditor3D({
   brushRef.current = brushSize;
   const layerRef = useRef(activeLayer);
   layerRef.current = activeLayer;
+  const walkingRef = useRef(walking);
+  walkingRef.current = walking;
   const symmetryRef = useRef(symmetry);
   symmetryRef.current = symmetry;
   const showBaseRef = useRef(showBase);
@@ -209,7 +212,7 @@ export function SkinEditor3D({
     const display = new Uint8ClampedArray(pixelsRef.current);
 
     // Draw crisp non-destructive hover cursor right on the 3D surface texel.
-    if (hoverHit && toolRef.current !== "rotate") {
+    if (hoverHit && toolRef.current !== "rotate" && !walkingRef.current) {
       const hits = symmetryRef.current
         ? [hoverHit, mirrorTexelHit(hoverHit, modelRef.current === "slim")]
         : [hoverHit];
@@ -423,15 +426,19 @@ export function SkinEditor3D({
       const host = canvas.parentElement;
       if (!host) return;
       const w = host.clientWidth || width;
-      const h = Math.max(compact ? 380 : 440, Math.min(540, Math.round(w * 0.9)));
+      const vh = typeof window !== "undefined" ? window.innerHeight : 820;
+      const maxH = Math.max(360, Math.min(460, Math.round(vh * 0.54)));
+      const h = Math.max(compact ? 350 : 360, Math.min(maxH, Math.round(w * 0.85)));
       viewer.width = w;
       viewer.height = h;
     };
     applySize();
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(applySize) : null;
     if (ro && parent) ro.observe(parent);
+    window.addEventListener("resize", applySize);
 
     return () => {
+      window.removeEventListener("resize", applySize);
       ro?.disconnect();
       clearVoxelOuterLayers(viewer);
       viewer.dispose();
@@ -439,6 +446,31 @@ export function SkinEditor3D({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model, compact]);
+
+  // Toggle walking animation cleanly and reset limbs to neutral standing pose when stopped for pixel-accurate painting.
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    if (!viewer || viewer.disposed) return;
+    if (walking) {
+      if (hoverHitRef.current) {
+        hoverHitRef.current = null;
+        setHoverInfo("");
+        uploadToViewer(null);
+      }
+      if (!(viewer.animation instanceof WalkingAnimation)) {
+        viewer.animation = new WalkingAnimation();
+      }
+    } else {
+      if (viewer.animation) viewer.animation = null;
+      const skin = viewer.playerObject.skin;
+      skin.head.rotation.set(0, 0, 0);
+      skin.body.rotation.set(0, 0, 0);
+      skin.rightArm.rotation.set(0, 0, 0);
+      skin.leftArm.rotation.set(0, 0, 0);
+      skin.rightLeg.rotation.set(0, 0, 0);
+      skin.leftLeg.rotation.set(0, 0, 0);
+    }
+  }, [walking, model, uploadToViewer]);
 
   // Sync layer and body-part visibility onto the 3D rig (including extruded voxels).
   useEffect(() => {
@@ -528,16 +560,27 @@ export function SkinEditor3D({
         handleRedo();
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
         const k = e.key.toLowerCase();
-        if (k === "b") setTool("pencil");
-        else if (k === "e") setTool("eraser");
-        else if (k === "g") setTool("fill");
-        else if (k === "i") setTool("eyedropper");
-        else if (k === "r") setTool("rotate");
+        if (k === "b") {
+          setWalking(false);
+          setTool("pencil");
+        } else if (k === "e") {
+          setWalking(false);
+          setTool("eraser");
+        } else if (k === "g") {
+          setWalking(false);
+          setTool("fill");
+        } else if (k === "i") {
+          setWalking(false);
+          setTool("eyedropper");
+        } else if (k === "r") setTool("rotate");
+        else if (k === "w") setWalking((v) => !v);
         else if (k === "a") {
+          setWalking(false);
           setActiveLayer("overlay");
           setShowOverlay(true);
           setTool("pencil");
         } else if (k === "d") {
+          setWalking(false);
           setActiveLayer("overlay");
           setShowOverlay(true);
           setTool("eraser");
@@ -757,8 +800,8 @@ export function SkinEditor3D({
       const viewer = viewerRef.current;
       if (!viewer || viewer.disposed) return;
 
-      // Right-click, middle-click, Shift+drag, or Rotate tool → always orbit smoothly.
-      if (e.button !== 0 || e.shiftKey || toolRef.current === "rotate") {
+      // Right-click, middle-click, Shift+drag, Rotate tool, or Walking preview → always orbit smoothly.
+      if (e.button !== 0 || e.shiftKey || toolRef.current === "rotate" || walkingRef.current) {
         viewer.controls.enabled = true;
         return;
       }
@@ -806,7 +849,7 @@ export function SkinEditor3D({
         return;
       }
 
-      if (toolRef.current === "rotate") {
+      if (toolRef.current === "rotate" || walkingRef.current) {
         if (hoverHitRef.current) {
           hoverHitRef.current = null;
           setHoverInfo("");
@@ -887,8 +930,11 @@ export function SkinEditor3D({
             <button
               key={id}
               type="button"
-              className={`tool${tool === id ? " is-on" : ""}`}
-              onClick={() => setTool(id)}
+              className={`tool${tool === id && !walking ? " is-on" : ""}`}
+              onClick={() => {
+                if (id !== "rotate") setWalking(false);
+                setTool(id);
+              }}
             >
               {label}
             </button>
@@ -970,9 +1016,10 @@ export function SkinEditor3D({
           <span className="free-label">3D Overlay:</span>
           <button
             type="button"
-            className={`chip${isAddingOverlay ? " is-on" : ""}`}
-            aria-pressed={isAddingOverlay}
+            className={`chip${isAddingOverlay && !walking ? " is-on" : ""}`}
+            aria-pressed={isAddingOverlay && !walking}
             onClick={() => {
+              setWalking(false);
               setActiveLayer("overlay");
               setShowOverlay(true);
               setTool("pencil");
@@ -983,9 +1030,10 @@ export function SkinEditor3D({
           </button>
           <button
             type="button"
-            className={`chip${isDeletingOverlay ? " is-on is-danger" : ""}`}
-            aria-pressed={isDeletingOverlay}
+            className={`chip${isDeletingOverlay && !walking ? " is-on is-danger" : ""}`}
+            aria-pressed={isDeletingOverlay && !walking}
             onClick={() => {
+              setWalking(false);
               setActiveLayer("overlay");
               setShowOverlay(true);
               setTool("eraser");
@@ -1056,16 +1104,18 @@ export function SkinEditor3D({
         ) : (
           <canvas
             ref={stageCanvasRef}
-            className={`editor3d-canvas${tool === "rotate" ? " is-rotate" : " is-paint"}`}
+            className={`editor3d-canvas${tool === "rotate" || walking ? " is-rotate" : " is-paint"}`}
             aria-label="Interactive 3D Minecraft skin editor. Drag on the character to paint, drag background or right-drag to rotate, scroll to zoom."
           />
         )}
         <div className="editor3d-hud-top">
           <span className="editor3d-hud-pill">
-            {hoverInfo || "Drag on model to paint · Drag background or right-drag to rotate · Scroll to zoom"}
+            {walking
+              ? "Walking preview · Drag to rotate · Click Stop Walk (W) to paint"
+              : hoverInfo || "Drag on model to paint · Drag background or right-drag to rotate · Scroll to zoom"}
           </span>
         </div>
-        <div className="editor3d-camera-bar" role="group" aria-label="Camera angles">
+        <div className="editor3d-camera-bar" role="group" aria-label="Camera angles and animation">
           {(
             [
               ["front", "Front"],
@@ -1080,6 +1130,15 @@ export function SkinEditor3D({
               {label}
             </button>
           ))}
+          <button
+            type="button"
+            className={`chip is-walk${walking ? " is-on" : ""}`}
+            aria-pressed={walking}
+            onClick={() => setWalking((v) => !v)}
+            title="Preview your skin walking in 3D (Shortcut: W)"
+          >
+            {walking ? "⏸ Stop Walk" : "▶ Walk"}
+          </button>
         </div>
       </div>
 

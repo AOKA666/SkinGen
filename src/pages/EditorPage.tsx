@@ -138,12 +138,40 @@ function Editor({ job, shareId, slim }: { job: string | null; shareId: string | 
 
   return (
     <InnerChrome>
-      <main id="main" className="wrap">
-        <div className="page-head">
-          <p className="kicker">Direct 3D painting · Preview</p>
-          <h1>{tool?.h ?? "Paint directly on the 3D skin"}</h1>{tool && <p>{tool.description}</p>}
+      <main id="main" className="wrap editor-page-main">
+        <div className="editor-page-topbar">
+          <div className="editor-page-title">
+            <h1>{tool?.h ?? "3D Skin Editor"}</h1>
+            {job && (
+              <span className="editor-page-hint">
+                Download edits before leaving · Original in <Link to="/account">My skins</Link>
+              </span>
+            )}
+          </div>
+          <div className="editor-page-actions">
+            <button type="button" className="btn btn-mini" onClick={() => importRef.current?.click()}>
+              Import PNG
+            </button>
+            <button type="button" className="btn btn-mini" onClick={() => void loadStarterPreset(0)}>
+              Hero starter
+            </button>
+            <button type="button" className="btn btn-mini" onClick={() => void loadStarterPreset(1)}>
+              Web Hero
+            </button>
+            <button type="button" className="btn btn-mini" onClick={() => setShareOpen(true)}>
+              Share
+            </button>
+            <button type="button" className="btn btn-mini" onClick={() => void download("mcpack")}>
+              .mcpack
+            </button>
+            <button type="button" className="btn btn-primary btn-mini" onClick={() => void download("png")}>
+              Download PNG
+            </button>
+            <Link className="btn btn-mini" to="/">
+              Generator
+            </Link>
+          </div>
         </div>
-        {job && <p>Download your edits before leaving. Your original stays in <Link to="/account">My skins</Link>.</p>}
         {gate?.kind === "gems" && (
           <div className="error-banner" role="alert">
             <div className="callout">
@@ -166,36 +194,6 @@ function Editor({ job, shareId, slim }: { job: string | null; shareId: string | 
             </div>
           </div>
         )}
-        <div className="prose">
-          <p>
-            Paint, fill, erase, and mirror strokes directly on the 3D Minecraft character — no confusing unwrapped UV
-            sheet. Import any 64×64 PNG or load a free starter preset below, then export PNG or .mcpack.
-          </p>
-        </div>
-        <QuotaBadge />
-        <div className="btn-row" style={{ margin: "12px 0 12px" }}>
-          <button type="button" className="btn btn-primary" onClick={() => importRef.current?.click()}>
-            Import a skin PNG
-          </button>
-          <button type="button" className="btn" onClick={() => void loadStarterPreset(0)}>
-            Load Hero starter
-          </button>
-          <button type="button" className="btn" onClick={() => void loadStarterPreset(1)}>
-            Load Web Hero
-          </button>
-          <button type="button" className="btn" onClick={() => setShareOpen(true)}>
-            Share link
-          </button>
-          <button type="button" className="btn" onClick={() => void download("png")}>
-            Download PNG
-          </button>
-          <button type="button" className="btn" onClick={() => void download("mcpack")}>
-            Download .mcpack
-          </button>
-          <Link className="btn" to="/">
-            Back to generator
-          </Link>
-        </div>
 
         <div className="editor3d-page-card">
           <div className="panel-head">
@@ -218,6 +216,16 @@ function Editor({ job, shareId, slim }: { job: string | null; shareId: string | 
             </div>
           </div>
           <SkinEditor3D skinUrl={skinUrl} model={model} />
+        </div>
+
+        <div className="editor-page-footer-info">
+          <div className="prose">
+            <p>
+              {tool?.description ??
+                "Paint, fill, erase, and add or remove 3D overlay voxels directly on the Minecraft character — no confusing unwrapped UV sheet. Import any 64×64 PNG or load a free starter preset above, then export PNG or .mcpack."}
+            </p>
+          </div>
+          <QuotaBadge />
         </div>
 
         <ShareSkinModal
