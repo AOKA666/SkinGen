@@ -11,7 +11,17 @@ import { SkinEditor3D } from "../components/SkinEditor3D";
 import { FreeSkinBuilder, FREE_BUILDER_PRESETS } from "../components/FreeSkinBuilder";
 import { clearEditorPixelCache, getEditorPixelCache } from "../lib/editor-pixel-cache";
 import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
-import { getSession, jobRawUrl, refineGeneratedSkin, requestExport, safeVisitorErrorMessage, type Entitlement } from "../lib/api";
+import {
+  ApiError,
+  getRefineProgress,
+  getSession,
+  jobRawUrl,
+  refineGeneratedSkin,
+  requestExport,
+  safeVisitorErrorMessage,
+  type Entitlement,
+  type RefineProgressStage,
+} from "../lib/api";
 import { sanitize, render as renderParamSkin, type SkinSpec } from "@shared/param-skin/index.ts";
 import { pixelsToPngBlob } from "../lib/param-skin-client";
 import {
@@ -113,7 +123,10 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
   const [shareOpen, setShareOpen] = useState(false);
   const [refineInstruction, setRefineInstruction] = useState("");
   const [refineBusy, setRefineBusy] = useState(false);
+  const [refineStage, setRefineStage] = useState<RefineProgressStage | null>(null);
+  const [refineElapsedSec, setRefineElapsedSec] = useState(0);
   const [refineError, setRefineError] = useState<string | null>(null);
+  const [refineAuthNeeded, setRefineAuthNeeded] = useState(false);
   const [refineSummary, setRefineSummary] = useState<string | null>(null);
   const [originalSkinUrl, setOriginalSkinUrl] = useState<string | null>(null);
   const [refinedSkinUrl, setRefinedSkinUrl] = useState<string | null>(null);
@@ -286,17 +299,58 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
   useEffect(() => {
     setRefineInstruction("");
     setRefineBusy(false);
+    setRefineStage(null);
+    setRefineElapsedSec(0);
     setRefineError(null);
+    setRefineAuthNeeded(false);
     setRefineSummary(null);
     setOriginalSkinUrl(null);
     setRefinedSkinUrl(null);
     setViewingRefined(false);
   }, [job?.job_id]);
 
+  // Live elapsed timer + real server stage polling while AI Refine is running.
+  useEffect(() => {
+    if (!refineBusy || !job?.job_id) return;
+    const jobId = job.job_id;
+    const started = Date.now();
+    setRefineElapsedSec(0);
+    const tick = window.setInterval(() => {
+      setRefineElapsedSec(Math.floor((Date.now() - started) / 1000));
+    }, 1000);
+    let stopped = false;
+    let pollTimer: number | undefined;
+    const poll = () => {
+      if (stopped) return;
+      void getRefineProgress(jobId)
+        .then((res) => {
+          if (!stopped && res.stage) setRefineStage(res.stage);
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (!stopped) pollTimer = window.setTimeout(poll, 1200);
+        });
+    };
+    pollTimer = window.setTimeout(poll, 500);
+    return () => {
+      stopped = true;
+      window.clearInterval(tick);
+      if (pollTimer !== undefined) window.clearTimeout(pollTimer);
+    };
+  }, [refineBusy, job?.job_id]);
+
   const onRefineSkin = async () => {
     if (!job?.job_id || refineBusy || phase === "generating") return;
+    const isSignedIn = session?.subject.subject_type === "user";
+    if (!isSignedIn && !entitlement?.gen_unlimited) {
+      setRefineAuthNeeded(true);
+      setRefineError("Sign in with Google and use 1 Emerald for AI Refine. Failed refines are never charged.");
+      return;
+    }
     setRefineBusy(true);
+    setRefineStage("preparing");
     setRefineError(null);
+    setRefineAuthNeeded(false);
     const savedOriginal = originalSkinUrl ?? skinUrl;
     const baseMode = refinedSkinUrl && viewingRefined ? "latest" : "original";
     try {
@@ -314,10 +368,18 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
       setLiveTextureActive(false);
       latestSnapshotRef.current = null;
       patchWorkbench({ skinUrl: res.skin_data_url, dirty: false });
+      // Refresh header Emerald balance immediately after successful paid refine.
+      void getSession()
+        .then((fresh) => patchWorkbench({ session: fresh }))
+        .catch(() => undefined);
     } catch (err) {
-      setRefineError(safeVisitorErrorMessage(err, "Could not refine this skin right now. Please try again."));
+      if (err instanceof ApiError && err.code === "auth_required") {
+        setRefineAuthNeeded(true);
+      }
+      setRefineError(safeVisitorErrorMessage(err, "Could not refine this skin right now. No Emerald was charged."));
     } finally {
       setRefineBusy(false);
+      setRefineStage(null);
     }
   };
 
@@ -1259,10 +1321,69 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                           disabled={refineBusy}
                           onClick={() => void onRefineSkin()}
                         >
-                          {refineBusy ? "Refining…" : "✨ AI Refine"}
+                          {refineBusy ? (
+                            <>Refining · {formatElapsed(refineElapsedSec)}</>
+                          ) : (
+                            <>
+                              <span>✨ AI Refine</span>
+                              <span className="ai-refine-cost">
+                                <EmeraldIcon size={13} />1
+                              </span>
+                            </>
+                          )}
                         </button>
                       </div>
-                      {refineError && <p className="ai-refine-error" role="alert">{refineError}</p>}
+                      {refineBusy ? (
+                        <div className="ai-refine-progress" role="status" aria-live="polite">
+                          <div className="ai-refine-progress-head">
+                            <span>
+                              {refineStage === "reviewing"
+                                ? "4/4 Final safety check"
+                                : refineStage === "rendering"
+                                  ? "3/4 Applying pixel fixes"
+                                  : refineStage === "comparing"
+                                    ? "2/4 Comparing with photo"
+                                    : "1/4 Checking request"}
+                            </span>
+                            <span className="ai-refine-timer">{formatElapsed(refineElapsedSec)}</span>
+                          </div>
+                          <div className="ai-refine-progress-track" aria-hidden="true">
+                            <div
+                              className="ai-refine-progress-bar"
+                              style={{
+                                width:
+                                  refineStage === "reviewing"
+                                    ? "92%"
+                                    : refineStage === "rendering"
+                                      ? "78%"
+                                      : refineStage === "comparing"
+                                        ? "52%"
+                                        : "22%",
+                              }}
+                            />
+                          </div>
+                          <span className="ai-refine-note">1 Emerald only on success · Failed refines are never charged.</span>
+                        </div>
+                      ) : (
+                        <span className="ai-refine-note">
+                          {session?.subject.subject_type === "user" || entitlement?.gen_unlimited
+                            ? entitlement?.gen_unlimited
+                              ? "Unlimited preview account · AI Refine enabled."
+                              : "1 Emerald per refine · Failed refines are never charged."
+                            : "Paid feature · Sign in & use 1 Emerald per refine."}
+                        </span>
+                      )}
+                      {refineError && (
+                        <div className="ai-refine-error-box" role="alert">
+                          <p className="ai-refine-error">{refineError}</p>
+                          {refineAuthNeeded && (
+                            <div className="ai-refine-auth-links">
+                              <Link className="btn btn-mini btn-primary" to="/login">Sign in</Link>
+                              <Link className="btn btn-mini" to="/pricing">Buy Emeralds</Link>
+                            </div>
+                          )}
+                        </div>
+                      )}
                       {refinedSkinUrl && originalSkinUrl && (
                         <div className="ai-refine-compare">
                           <div className="ai-refine-toggle" role="group" aria-label="Compare original and refined skin">

@@ -50,6 +50,7 @@ import {
   ParamRelayError,
   parseParamRaw,
   refineParamSkin,
+  type RefineProgressStage,
 } from "./generate-params";
 import { rawModelObjectKeys, canServeRawModelBytes, findRawModelObject, rawAssetPath, rawAssetUrlIfPresent } from "./job-raw";
 import {
@@ -326,6 +327,7 @@ export async function handleApi(request: Request, env: Env, url: URL, ctx?: Work
   if (path === "/api/generate" && method === "POST") return generate(request, env, ctx);
   if (path === "/api/generate/progress" && method === "GET") return generateProgress(request, env);
   if (path === "/api/refine" && method === "POST") return refineSkin(request, env);
+  if (path === "/api/refine/progress" && method === "GET") return refineProgress(request, env, url);
   if (path === "/api/export" && method === "POST") return exportJob(request, env);
   if (path === "/api/share" && method === "POST") return handleCreateShare(request, env);
   const shareSkinMatch = path.match(/^\/api\/share\/([A-Za-z0-9]{8,16})\/skin\.png$/);
@@ -975,6 +977,28 @@ async function generateProgress(request: Request, env: Env): Promise<Response> {
   });
 }
 
+const liveRefineProgress = new Map<string, { stage: RefineProgressStage; updatedAt: number }>();
+
+function setRefineStage(subjectId: string, jobId: string, stage: RefineProgressStage | null) {
+  const key = `${subjectId}:${jobId}`;
+  if (!stage) {
+    liveRefineProgress.delete(key);
+    return;
+  }
+  liveRefineProgress.set(key, { stage, updatedAt: Date.now() });
+}
+
+async function refineProgress(request: Request, env: Env, url: URL): Promise<Response> {
+  const guest = await resolveSubject(env, request);
+  const jobId = (url.searchParams.get("jobId") || "").trim();
+  if (!jobId) return json({ ok: true, stage: null });
+  const entry = liveRefineProgress.get(`${guest.subjectId}:${jobId}`);
+  if (!entry || Date.now() - entry.updatedAt > 120_000) {
+    return json({ ok: true, stage: null });
+  }
+  return json({ ok: true, stage: entry.stage });
+}
+
 async function refineSkin(request: Request, env: Env): Promise<Response> {
   const guest = await resolveSubject(env, request);
   const ip = await ipHash(env, request);
@@ -995,6 +1019,33 @@ async function refineSkin(request: Request, env: Env): Promise<Response> {
     return withCookies(apiError(400, "invalid_input", "Generate a skin before refining."), guest.setCookie);
   }
 
+  // AI Refine is a paid Emerald feature (1 Emerald per successful refine; never free for guests).
+  const unlimitedGen = isUnlimitedGenSubject(env, guest);
+  if (!unlimitedGen && guest.subjectType !== "user") {
+    return withCookies(
+      apiError(
+        401,
+        "auth_required",
+        "Sign in with Google and use 1 Emerald for AI Refine. Failed refines are never charged.",
+        { gem_cost: CUSTOM_GENERATE_GEM_COST, login_url: "/login", pricing_url: "/pricing" },
+      ),
+      guest.setCookie,
+    );
+  }
+
+  const payWithGems = guest.subjectType === "user" && !unlimitedGen;
+  if (payWithGems) {
+    try {
+      await grantSignInGemOnce(env, guest.subjectId);
+    } catch {
+      /* fail soft if migration is not applied yet */
+    }
+    const gems = await loadGemState(env, guest.subjectId);
+    if ((gems?.balance ?? 0) < CUSTOM_GENERATE_GEM_COST) {
+      return withCookies(insufficientGemsResponse(gems?.balance ?? 0), guest.setCookie);
+    }
+  }
+
   if (!hasDeepSeek(env)) {
     return withCookies(
       apiError(503, "model_unavailable", "AI Refine is temporarily unavailable. Please try again shortly."),
@@ -1002,7 +1053,6 @@ async function refineSkin(request: Request, env: Env): Promise<Response> {
     );
   }
 
-  const unlimitedGen = isUnlimitedGenSubject(env, guest);
   const recentRefines = await countRecent(env, ip, "refine", hoursAgoIso(1));
   if (!unlimitedGen && recentRefines >= 20) {
     return withCookies(
@@ -1011,84 +1061,109 @@ async function refineSkin(request: Request, env: Env): Promise<Response> {
     );
   }
 
-  if (instruction) {
-    const safety = await screenPromptBeforeGenerate(env, instruction);
-    if (!safety.allowed && safety.reject) {
+  setRefineStage(guest.subjectId, jobId, "preparing");
+  try {
+    if (instruction) {
+      const safety = await screenPromptBeforeGenerate(env, instruction);
+      if (!safety.allowed && safety.reject) {
+        return withCookies(
+          apiError(safety.reject.status, safety.reject.code, safety.reject.message),
+          guest.setCookie,
+        );
+      }
+    }
+
+    const row = await env.DB.prepare(
+      `SELECT job_id, source, model, prompt, output_asset_key, upload_asset_key, job_status, expires_at
+         FROM jobs
+        WHERE job_id = ? AND subject_id = ? AND job_type = 'generate'`,
+    )
+      .bind(jobId, guest.subjectId)
+      .first<{
+        job_id: string;
+        source: string | null;
+        model: string | null;
+        prompt: string | null;
+        output_asset_key: string | null;
+        upload_asset_key: string | null;
+        job_status: string;
+        expires_at: string | null;
+      }>();
+
+    if (!row || row.job_status !== "succeeded" || (row.expires_at && row.expires_at <= now)) {
+      return withCookies(apiError(404, "not_found", "This generated skin is no longer available to refine."), guest.setCookie);
+    }
+
+    const refinedSpecBytes =
+      baseMode === "latest" ? await getObject(env, generatedParamRefinedKey(jobId)) : null;
+    const origSpecBytes = await getObject(env, generatedParamRawKey(jobId));
+    const currentSpec =
+      (refinedSpecBytes ? parseParamRaw(refinedSpecBytes) : null) ??
+      (origSpecBytes ? parseParamRaw(origSpecBytes) : null);
+
+    if (!currentSpec) {
       return withCookies(
-        apiError(safety.reject.status, safety.reject.code, safety.reject.message),
+        apiError(400, "refine_unsupported", "AI Refine is available for newly generated skins."),
         guest.setCookie,
       );
     }
-  }
+    if (row.model === "slim" || row.model === "classic") {
+      currentSpec.slim = row.model === "slim";
+    }
 
-  const row = await env.DB.prepare(
-    `SELECT job_id, source, model, prompt, output_asset_key, upload_asset_key, job_status, expires_at
-       FROM jobs
-      WHERE job_id = ? AND subject_id = ? AND job_type = 'generate'`,
-  )
-    .bind(jobId, guest.subjectId)
-    .first<{
-      job_id: string;
-      source: string | null;
-      model: string | null;
-      prompt: string | null;
-      output_asset_key: string | null;
-      upload_asset_key: string | null;
-      job_status: string;
-      expires_at: string | null;
-    }>();
+    const referenceImage = row.upload_asset_key ? await getObject(env, row.upload_asset_key) : null;
+    const currentPng =
+      baseMode === "original" && row.output_asset_key ? await getObject(env, row.output_asset_key) : null;
 
-  if (!row || row.job_status !== "succeeded" || (row.expires_at && row.expires_at <= now)) {
-    return withCookies(apiError(404, "not_found", "This generated skin is no longer available to refine."), guest.setCookie);
-  }
+    await recordRate(env, ip, guest.subjectId, "refine", now);
 
-  const refinedSpecBytes =
-    baseMode === "latest" ? await getObject(env, generatedParamRefinedKey(jobId)) : null;
-  const origSpecBytes = await getObject(env, generatedParamRawKey(jobId));
-  const currentSpec =
-    (refinedSpecBytes ? parseParamRaw(refinedSpecBytes) : null) ??
-    (origSpecBytes ? parseParamRaw(origSpecBytes) : null);
-
-  if (!currentSpec) {
-    return withCookies(
-      apiError(400, "refine_unsupported", "AI Refine is available for newly generated skins."),
-      guest.setCookie,
-    );
-  }
-  if (row.model === "slim" || row.model === "classic") {
-    currentSpec.slim = row.model === "slim";
-  }
-
-  const referenceImage = row.upload_asset_key ? await getObject(env, row.upload_asset_key) : null;
-  const currentPng =
-    baseMode === "original" && row.output_asset_key ? await getObject(env, row.output_asset_key) : null;
-
-  await recordRate(env, ip, guest.subjectId, "refine", now);
-
-  try {
     const refined = await refineParamSkin(env, {
       currentSpec,
       currentPng,
       referenceImage,
       originalPrompt: row.prompt ?? undefined,
       instruction: instruction || undefined,
+      onProgress: (stage) => setRefineStage(guest.subjectId, jobId, stage),
     });
 
+    setRefineStage(guest.subjectId, jobId, "reviewing");
     const mod = await moderateSkinOutput(env, refined.png);
     if (mod.verdict === "block") {
       return withCookies(apiError(400, "output_blocked", MSG_OUTPUT_BLOCKED), guest.setCookie);
+    }
+
+    // Charge 1 Emerald atomically ONLY after refinement + safety check succeed.
+    if (payWithGems) {
+      const refineId = crypto.randomUUID();
+      const doneAt = nowIso();
+      try {
+        await env.DB.batch([
+          spendGemStatement(env, guest.subjectId, doneAt),
+          env.DB.prepare(
+            `INSERT INTO emerald_ledger
+              (ledger_id,user_id,entry_type,delta,balance_after,job_id,idempotency_key,created_at)
+             VALUES (?, ?, 'refine_debit', -1,
+               (SELECT balance FROM emerald_wallets WHERE user_id = ?), ?, ?, ?)`,
+          ).bind(`refine:${refineId}`, guest.subjectId, guest.subjectId, jobId, `refine:${refineId}`, doneAt),
+        ]);
+      } catch {
+        const gems = await loadGemState(env, guest.subjectId);
+        return withCookies(insufficientGemsResponse(gems?.balance ?? 0), guest.setCookie);
+      }
     }
 
     if (env.BUCKET) {
       await putObject(env, generatedParamRefinedKey(jobId), encodeParamRaw(refined.spec), "application/json");
     }
 
+    const entitlement = await loadEntitlementForSubject(env, guest);
     return withCookies(
       json({
         ok: true,
         skin_data_url: `data:image/png;base64,${toBase64(refined.png)}`,
         summary: refined.summary,
         changed: refined.changed,
+        entitlement,
       }),
       guest.setCookie,
     );
@@ -1096,10 +1171,12 @@ async function refineSkin(request: Request, env: Env): Promise<Response> {
     const msg =
       err instanceof ParamRelayError
         ? err.outcome === "timeout"
-          ? "AI Refine took too long. Please try again."
-          : "Could not refine this skin right now. Please try again."
-        : "Could not refine this skin right now. Please try again.";
+          ? "AI Refine took too long. No Emerald was charged — please try again."
+          : "Could not refine this skin right now. No Emerald was charged."
+        : "Could not refine this skin right now. No Emerald was charged.";
     return withCookies(apiError(502, "refine_failed", msg), guest.setCookie);
+  } finally {
+    setRefineStage(guest.subjectId, jobId, null);
   }
 }
 

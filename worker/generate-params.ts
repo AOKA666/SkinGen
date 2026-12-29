@@ -760,6 +760,8 @@ export async function generateParamSkin(env: Env, input: LiveGenerateInput): Pro
   };
 }
 
+export type RefineProgressStage = "preparing" | "comparing" | "rendering" | "reviewing";
+
 export type RefineSkinInput = {
   currentSpec: SkinSpec;
   currentPng?: Uint8Array | null;
@@ -767,6 +769,7 @@ export type RefineSkinInput = {
   originalPrompt?: string;
   instruction?: string;
   timeoutMs?: number;
+  onProgress?: (stage: RefineProgressStage) => void;
 };
 
 export type RefineSkinResult = {
@@ -839,6 +842,7 @@ export async function refineParamSkin(env: Env, input: RefineSkinInput): Promise
   partsContent.push({ type: "image_url", image_url: { url: previewDataUrl } });
 
   const visionModel = deepseekVisionModel(env);
+  input.onProgress?.("comparing");
   const ran = await postChatCompletions(env, partsContent, {
     model: visionModel,
     timeoutMs: input.timeoutMs ?? PARAM_REQUEST_TIMEOUT_MS,
@@ -857,6 +861,7 @@ export async function refineParamSkin(env: Env, input: RefineSkinInput): Promise
     });
   }
 
+  input.onProgress?.("rendering");
   const applied = applyRefineDelta(baseSpec, rawDelta);
   const assembled = assembleSkinPng(applied.spec);
   return {

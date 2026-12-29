@@ -16,13 +16,14 @@ export type RefineResult = {
   changed: boolean;
 };
 
-const PREVIEW_SCALE = 8;
-const PREVIEW_PAD = 16;
-const PREVIEW_GAP = 24;
+const PREVIEW_SCALE = 4;
+const PREVIEW_PAD = 8;
+const PREVIEW_GAP = 12;
 
 /**
- * Render a crisp 8x upscaled Front + Back orthographic preview RGBA buffer of a 64x64 Minecraft skin.
- * Left = Front (base + overlay), Right = Back (base + overlay). Zero DOM/Node deps (runs in Workers).
+ * Render a crisp 4x upscaled Front + Back orthographic preview RGBA buffer of a 64x64 Minecraft skin.
+ * Left = Front (base + overlay), Right = Back (base + overlay). Compact (156x144) for fast vision
+ * inference while staying 100% pixel-sharp. Zero DOM/Node deps (runs in Workers).
  */
 export function renderSkinPreviewSheet(
   pixels: Uint8ClampedArray,

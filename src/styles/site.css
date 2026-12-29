@@ -4437,12 +4437,69 @@ body:has(.error-banner) {
 .ai-refine-btn {
   width: 100%;
   justify-content: center;
+  gap: 6px;
   font-weight: 700;
   border-color: var(--ink);
   background: #fff8e6;
 }
 .ai-refine-btn:hover:not(:disabled) {
   background: #ffe8b0;
+}
+.ai-refine-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(34, 139, 86, 0.14);
+  color: #166534;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.ai-refine-note {
+  font-size: 11px;
+  color: var(--ink-soft);
+  line-height: 1.3;
+}
+.ai-refine-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ai-refine-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.ai-refine-timer {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+.ai-refine-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(44, 38, 31, 0.12);
+  overflow: hidden;
+}
+.ai-refine-progress-bar {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), #f59e0b);
+  transition: width 0.35s ease;
+}
+.ai-refine-error-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ai-refine-auth-links {
+  display: flex;
+  gap: 6px;
 }
 .ai-refine-error {
   margin: 0;

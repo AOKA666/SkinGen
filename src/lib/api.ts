@@ -242,11 +242,26 @@ export async function getGenerateProgress(): Promise<GenerateProgressResponse> {
   return parse<GenerateProgressResponse>(res);
 }
 
+export type RefineProgressStage = "preparing" | "comparing" | "rendering" | "reviewing";
+
+export type RefineProgressResponse = {
+  ok: true;
+  stage: RefineProgressStage | null;
+};
+
+export async function getRefineProgress(jobId: string): Promise<RefineProgressResponse> {
+  const res = await fetch(`/api/refine/progress?jobId=${encodeURIComponent(jobId)}`, {
+    credentials: "same-origin",
+  });
+  return parse<RefineProgressResponse>(res);
+}
+
 export type RefineSkinResponse = {
   ok: true;
   skin_data_url: string;
   summary: string;
   changed: boolean;
+  entitlement?: Entitlement;
 };
 
 export async function refineGeneratedSkin(opts: {
@@ -254,17 +269,25 @@ export async function refineGeneratedSkin(opts: {
   instruction?: string;
   base?: "latest" | "original";
 }): Promise<RefineSkinResponse> {
-  const res = await fetch("/api/refine", {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      jobId: opts.jobId,
-      instruction: opts.instruction?.trim() || "",
-      base: opts.base ?? "latest",
-    }),
-  });
-  return parse<RefineSkinResponse>(res);
+  try {
+    const res = await fetch("/api/refine", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        jobId: opts.jobId,
+        instruction: opts.instruction?.trim() || "",
+        base: opts.base ?? "latest",
+      }),
+    });
+    return await parse<RefineSkinResponse>(res);
+  } catch (err) {
+    if (isInsufficientGemsError(err)) {
+      const info = insufficientGemsInfo(err);
+      notifyGemsShort(info.balance, info.cost);
+    }
+    throw err;
+  }
 }
 
 export function jobRawUrl(jobId: string): string {

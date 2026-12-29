@@ -25,14 +25,14 @@ test("renderSkinPreviewSheet renders both Front (left) and Back (right) views cl
   });
   const { pixels } = render(spec, false);
   const sheet = renderSkinPreviewSheet(pixels, true);
-  assert.ok(sheet.width >= 280 && sheet.height >= 260);
-  // Front jacket side (body x=1 -> 16 + 5*8 = 56) is dark navy; center (x=80) is ivory inner shirt!
-  const frontJacket = (120 * sheet.width + 58) * 4;
+  assert.ok(sheet.width >= 140 && sheet.height >= 130);
+  // Front jacket side (body x=1 -> 8 + 5*4 = 28) is dark navy; center (x=40) is ivory inner shirt!
+  const frontJacket = (60 * sheet.width + 29) * 4;
   assert.ok(sheet.data[frontJacket]! < 100, "front jacket side should be dark navy");
-  const frontInner = (120 * sheet.width + 82) * 4;
+  const frontInner = (60 * sheet.width + 41) * 4;
   assert.ok(sheet.data[frontInner]! > 180, "front jacket center should be ivory inner shirt");
   // Back long hair (right half) should show purple hair (b > g + 25).
-  const backHair = (110 * sheet.width + (sheet.width - 80)) * 4;
+  const backHair = (55 * sheet.width + (sheet.width - 40)) * 4;
   assert.ok(sheet.data[backHair + 2]! > sheet.data[backHair + 1]! + 25, "back upper torso should show purple long hair");
 });
 
@@ -151,11 +151,15 @@ test("refineParamSkin sends both reference image and Front+Back skin preview to 
     const refPng = encodePng({ width: 2, height: 2, data: new Uint8Array(16).fill(200) });
     const env = { DEEPSEEK_API_KEY: "test-key" } as Env;
 
+    const stages: string[] = [];
     const out = await refineParamSkin(env, {
       currentSpec: spec,
       referenceImage: refPng,
       instruction: "add a white neck bow",
+      onProgress: (s) => stages.push(s),
     });
+
+    assert.deepEqual(stages, ["comparing", "rendering"]);
 
     assert.equal(capturedParts.length, 3, "should send text prompt + reference image + current skin preview");
     const promptPart = capturedParts[0] as { type: string; text: string };
