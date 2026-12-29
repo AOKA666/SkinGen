@@ -1106,7 +1106,9 @@ function top(p: Painter, S: SkinSpec) {
   const e = T.extra;
   const shaded = S.shade !== "none";
   const mr = makeRamp(m);
-  torso(p, 9, m, shaded && !["armor", "bodysuit", "sailor"].includes(T.style));
+  const shortBottom = S.bottom.style === "skirt" || S.bottom.style === "hotpants";
+  const topRows = shortBottom ? 10 : 9;
+  torso(p, topRows, m, shaded && !["armor", "bodysuit", "sailor"].includes(T.style));
   if (T.style === "tshirt") {
     const sRows = S.photo?.sleeves === "long" ? 10 : S.photo?.sleeves === "elbow" ? 6 : 4;
     if (S.photo?.sleeves !== "sleeveless") sleeve(p, sRows, m, mr.dark, true, shaded);
@@ -1115,10 +1117,10 @@ function top(p: Painter, S: SkinSpec) {
     if (T.emblem && T.emblem !== "none") paintEmblemOnBody(p, T.emblem, e, a, T.badgeColors);
     else if (T.detail === "emblem") p.pat("body", "front", ["...aa...", "..aaaa..", "...aa..."], { a }, 0, 0, 3);
     if (T.detail === "vneck") p.pat("body", "front", ["..ssss..", "...ss..."], { s: S.skin }, 0, 0, 0);
-    if (T.detail === "zipper") p.rect("body", "front", 3, 1, 2, 8, a, 0);
+    if (T.detail === "zipper") p.rect("body", "front", 3, 1, 2, topRows - 1, a, 0);
     if (T.detail === "plaid") {
       SIDES.forEach((f) => {
-        for (let y = 1; y < 9; y++) {
+        for (let y = 1; y < topRows; y++) {
           for (let x = 0; x < 8; x++) {
             if (y % 3 === 0 || x % 3 === 0) p.px("body", f, x, y, mix(m, a, 0.45), 0);
           }
@@ -1247,10 +1249,10 @@ function top(p: Painter, S: SkinSpec) {
     // Formal suit / blazer + crisp shirt V + tie + cuffs.
     sleeve(p, 10, m, a, false, shaded);
     p.rect("body", "front", 2, 0, 4, 6, a, 0.2);
-    p.rect("body", "front", 3, 1, 2, 7, e, 0);
-    p.rect("body", "front", 2, 6, 4, 3, m, 0.5);
-    p.rect("bodyO", "front", 1, 0, 1, 9, mr.mid, 0.5);
-    p.rect("bodyO", "front", 6, 0, 1, 9, mr.mid, 0.5);
+    p.rect("body", "front", 3, 1, 2, topRows - 2, e, 0);
+    p.rect("body", "front", 2, 6, 4, topRows - 6, m, 0.5);
+    p.rect("bodyO", "front", 1, 0, 1, topRows, mr.mid, 0.5);
+    p.rect("bodyO", "front", 6, 0, 1, topRows, mr.mid, 0.5);
     p.rect("bodyO", "front", 2, 0, 1, 3, mr.dark, 0.4);
     p.rect("bodyO", "front", 5, 0, 1, 3, mr.dark, 0.4);
     if (T.emblem && T.emblem !== "none") paintEmblemOnBody(p, T.emblem, e, a, T.badgeColors);
@@ -1291,16 +1293,16 @@ function top(p: Painter, S: SkinSpec) {
     const length = S.photo?.sleeves === "short" ? 4 : S.photo?.sleeves === "elbow" ? 6 : 10;
     const ar = makeRamp(a);
     sleeve(p, S.photo ? length : 9, m, S.photo ? mr.dark : a, false, shaded);
-    p.rect("body", "front", 3, 0, 2, 9, a, 0.5);
+    p.rect("body", "front", 3, 0, 2, topRows, a, 0.5);
     p.rect("body", "front", 1, 0, 2, 1, mr.dark, 0);
     p.rect("body", "front", 5, 0, 2, 1, mr.dark, 0);
     // Lapel / lining accents on base front.
-    p.rect("body", "front", 2, 1, 1, 7, ar.mid, 0.3);
-    p.rect("body", "front", 5, 1, 1, 7, ar.mid, 0.3);
+    p.rect("body", "front", 2, 1, 1, topRows - 2, ar.mid, 0.3);
+    p.rect("body", "front", 5, 1, 1, topRows - 2, ar.mid, 0.3);
     // Overlay volume: collar, open front edges, tailored split lower coat tails, back panel.
     p.rect("bodyO", "front", 2, 0, 4, 1, a, 0.5);
-    p.rect("bodyO", "front", 2, 1, 1, 8, mr.mid, 0.5);
-    p.rect("bodyO", "front", 5, 1, 1, 8, mr.mid, 0.5);
+    p.rect("bodyO", "front", 2, 1, 1, topRows - 1, mr.mid, 0.5);
+    p.rect("bodyO", "front", 5, 1, 1, topRows - 1, mr.mid, 0.5);
     p.rect("bodyO", "front", 0, 10, 2, 2, mr.dark, 0.5);
     p.rect("bodyO", "front", 6, 10, 2, 2, mr.dark, 0.5);
     p.rect("bodyO", "back", 0, 9, 8, 3, mr.dark, 0.5);
@@ -1484,19 +1486,20 @@ function paintOvertop(p: Painter, S: SkinSpec) {
 
   if (O.style === "vest") {
     // Open sleeveless vest / waistcoat showing inner shirt in the center.
+    const vestRows = S.bottom.style === "skirt" || S.bottom.style === "hotpants" ? 10 : 9;
     SIDES.forEach((f) => {
       const w = p.dims("body", f)[0];
       if (f === "front") {
-        p.rect("body", f, 0, 0, 2, 9, c, 0.6);
-        p.rect("body", f, 6, 0, 2, 9, c, 0.6);
-        p.rect("bodyO", f, 0, 0, 2, 9, c, 0.6);
-        p.rect("bodyO", f, 6, 0, 2, 9, c, 0.6);
-        p.rect("bodyO", f, 2, 0, 1, 9, t, 0.3);
-        p.rect("bodyO", f, 5, 0, 1, 9, t, 0.3);
+        p.rect("body", f, 0, 0, 2, vestRows, c, 0.6);
+        p.rect("body", f, 6, 0, 2, vestRows, c, 0.6);
+        p.rect("bodyO", f, 0, 0, 2, vestRows, c, 0.6);
+        p.rect("bodyO", f, 6, 0, 2, vestRows, c, 0.6);
+        p.rect("bodyO", f, 2, 0, 1, vestRows, t, 0.3);
+        p.rect("bodyO", f, 5, 0, 1, vestRows, t, 0.3);
       } else {
-        p.rect("body", f, 0, 0, w, 9, dk, 0.6);
-        p.rect("bodyO", f, 0, 0, w, 9, c, 0.6);
-        p.rect("bodyO", f, 0, 8, w, 1, t, 0.4);
+        p.rect("body", f, 0, 0, w, vestRows, dk, 0.6);
+        p.rect("bodyO", f, 0, 0, w, vestRows, c, 0.6);
+        p.rect("bodyO", f, 0, vestRows - 1, w, 1, t, 0.4);
       }
     });
     return;
@@ -1548,26 +1551,24 @@ function paintSkirt(p: Painter, S: SkinSpec) {
   const deep = mul(m, 0.50);
   const hasTrim = colorDist(a, m) > 38;
 
-  // 1. Torso waist (y=9 tucked on base only) + flared upper skirt (y=10..11 on base + bodyO).
+  // 1. Crisp short miniskirt: fitted waistband at body y=10 + flared upper skirt at y=11 (2px on torso).
   SIDES.forEach((f) => {
     const w = p.dims("body", f)[0];
-    p.clearRect("bodyO", f, 0, 9, w, 3);
+    p.clearRect("bodyO", f, 0, 10, w, 2);
     for (let x = 0; x < w; x++) {
-      // Fitted waistband at y=9 bridges naturally from tops/hoodies without a harsh flat stripe.
-      p.px("body", f, x, 9, shadeCol(m, pleatFactor(x, w, 0)), 0.7);
-      // Flared upper pleats on y=10..11 (both base and overlay so no seam gap ever peeks through).
-      for (let y = 10; y < 12; y++) {
-        const col = shadeCol(m, pleatFactor(x, w, y - 9));
-        p.px("body", f, x, y, col, 0.75);
-        p.px("bodyO", f, x, y, col, 0.75);
-      }
+      // Fitted waistband at y=10 bridges cleanly from tops without a chunky waist block.
+      p.px("body", f, x, 10, shadeCol(m, pleatFactor(x, w, 0)), 0.7);
+      // Flared upper pleats at y=11 on both base and overlay so no seam gap peeks through.
+      const col = shadeCol(m, pleatFactor(x, w, 1));
+      p.px("body", f, x, 11, col, 0.75);
+      p.px("bodyO", f, x, 11, col, 0.75);
     }
   });
   p.fill("body", "bottom", deep, 0.4);
 
-  // 2. Legs: fill base layer under skirt (y=0..2 + top cap) with shaded fabric so walking never
-  // reveals a skin slit/hole; add flared 3D skirt overlay + soft 1px warm shadow on bare thigh.
-  const thighShadow = mix(S.skin, "#7d4530", 0.14);
+  // 2. Legs: crisp 2px upper-thigh pleated miniskirt (y=0..1, total 4px skirt!) so bare legs stay long.
+  // Fill base layer under skirt (y=0..1 + top cap) with shaded fabric so walking never reveals a skin hole.
+  const thighShadow = mix(S.skin, "#7d4530", 0.12);
   (["rLeg", "lLeg"] as const).forEach((k) => {
     const outerFace = k === "rLeg" ? "right" : "left";
     const innerFace = k === "rLeg" ? "left" : "right";
@@ -1578,23 +1579,23 @@ function paintSkirt(p: Painter, S: SkinSpec) {
       const w = isSideFace ? 4 : 8;
       for (let x = 0; x < 4; x++) {
         const gx = f === "front" ? (k === "rLeg" ? x : x + 4) : f === "back" ? (k === "lLeg" ? x : x + 4) : x;
-        for (let y = 0; y < 3; y++) {
-          const factor = pleatFactor(gx, w, y + 3);
-          const isHem = y === 2;
+        for (let y = 0; y < 2; y++) {
+          const factor = pleatFactor(gx, w, y + 2);
+          const isHem = y === 1;
           const trimFactor = f === innerFace ? factor * 0.78 : factor;
           const col = isHem && hasTrim ? shadeCol(a, trimFactor) : shadeCol(m, f === innerFace ? factor * 0.68 : factor);
           // Base layer is always darkened interior skirt cloth (ZERO bare skin under skirt!).
           p.px(k, f, x, y, f === innerFace ? deep : mul(col, 0.86), 0.5);
-          // Outer overlay forms the raised pleated skirt silhouette.
+          // Outer overlay forms the raised pleated miniskirt silhouette.
           if (f !== innerFace) {
             p.px(k + "O", f, x, y, col, 0.75);
-          } else if (y < 2) {
+          } else if (y === 0) {
             // Soft upper inner-edge wrap so wide walking angles stay solid in 3D.
             p.px(k + "O", f, x, y, mul(m, 0.68), 0.5);
           }
         }
-        // Subtle 1px cast shadow on bare upper thigh directly beneath the skirt hem.
-        p.px(k, f, x, 3, f === innerFace ? mul(S.skin, 0.76) : thighShadow, 0.4);
+        // Subtle 1px cast shadow on bare upper thigh directly beneath the miniskirt hem (y=2).
+        p.px(k, f, x, 2, f === innerFace ? mul(S.skin, 0.78) : thighShadow, 0.35);
       }
     });
   });
@@ -1693,6 +1694,29 @@ function bottom(p: Painter, S: SkinSpec) {
   }
   if (B.style === "longskirt") {
     paintLongSkirt(p, S);
+    return;
+  }
+  if (B.style === "hotpants") {
+    // Ultra-short micro shorts / hot pants (body y=10..11 + leg y=0 = 3px total) keeping legs long & sleek.
+    const hr = makeRamp(m);
+    const thighShadow = mix(S.skin, "#a86b72", 0.10);
+    SIDES.forEach((f) => {
+      const w = p.dims("body", f)[0];
+      p.rect("body", f, 0, 10, w, 2, m, 0.55);
+      p.rect("body", f, 0, 11, w, 1, hr.dark, 0.35);
+    });
+    p.fill("body", "bottom", hr.dark, 0.45);
+    legs((k) => {
+      p.fill(k, "top", hr.dark, 0.4);
+      SIDES.forEach((f) => {
+        p.rect(k, f, 0, 0, 4, 1, hr.dark, 0.4);
+        p.rect(k, f, 0, 1, 4, 1, thighShadow, 0.2);
+      });
+    });
+    if (S.photo && S.photo.waist !== "belt") return;
+    if (colorDist(a, m) > 35) {
+      SIDES.forEach((f) => p.rect("bodyO", f, 0, 9, p.dims("body", f)[0], 1, a, 0.4));
+    }
     return;
   }
   SIDES.forEach((f) => {
@@ -1807,22 +1831,6 @@ function bottom(p: Painter, S: SkinSpec) {
     p.px("bodyO", "front", 3, 9, "#d9c46c", 0);
     p.px("bodyO", "front", 4, 9, "#d9c46c", 0);
     p.lockOn = false;
-  } else if (B.style === "hotpants") {
-    // High-waisted short shorts / hot pants (2px on upper thighs) keeping leg proportions light & sleek.
-    const hr = makeRamp(m);
-    const thighShadow = mix(S.skin, "#a86b72", 0.14);
-    legs((k) => {
-      p.fill(k, "top", hr.dark, 0.4);
-      SIDES.forEach((f) => {
-        p.rect(k, f, 0, 0, 4, 2, m, 0.5);
-        p.rect(k, f, 0, 1, 4, 1, hr.dark, 0.3);
-        p.rect(k, f, 0, 2, 4, 1, thighShadow, 0.25);
-      });
-    });
-    if (S.photo && S.photo.waist !== "belt") return;
-    if (colorDist(a, m) > 35) {
-      SIDES.forEach((f) => p.rect("bodyO", f, 0, 9, p.dims("body", f)[0], 1, a, 0.4));
-    }
   } else if (B.style === "shorts") {
     legs((k) => {
       p.fill(k, "top", m, 0.6);
@@ -1847,7 +1855,7 @@ function socks(p: Painter, S: SkinSpec) {
   const B = S.bottom.style;
   if (K.style === "none" || B === "jeans" || B === "longskirt") return;
   const knee = K.style === "knee";
-  const y0 = knee ? (B === "shorts" ? 6 : 5) : B === "hotpants" ? 9 : 8;
+  const y0 = knee ? 6 : B === "hotpants" || B === "skirt" ? 9 : 8;
   const ys = knee ? [y0, y0 + 2] : [y0];
   ["rLeg", "lLeg"].forEach((k) =>
     SIDES.forEach((f) => {

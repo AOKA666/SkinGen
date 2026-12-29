@@ -762,15 +762,19 @@ test("pleated skirt fills base layer under skirt (no walking skin gaps) and keep
   assert.equal(rep.baseHole, 0);
 
   const P = parts(true);
-  // Base layer of upper thighs (y=0..2) must be green skirt fabric (g > r), NOT bare skin (r > g)!
+  // Base layer of upper thighs (y=0..1) must be green miniskirt fabric (g > r), NOT bare skin (r > g); y=2 exposes bare thigh!
   for (const leg of ["rLeg", "lLeg"] as const) {
     for (const face of ["front", "back", "left", "right"] as const) {
       const [lx, ly] = rect(P[leg], face);
-      for (let y = 0; y < 3; y++) {
+      for (let y = 0; y < 2; y++) {
         for (let x = 0; x < 4; x++) {
           const o = ((ly + y) * 64 + (lx + x)) * 4;
           assert.ok(pixels[o + 1]! > pixels[o]!, `${leg}.${face} (${x},${y}) base under skirt must be skirt green, got rgb(${pixels[o]},${pixels[o + 1]},${pixels[o + 2]})`);
         }
+      }
+      if (face === "front") {
+        const thighO = ((ly + 2) * 64 + (lx + 1)) * 4;
+        assert.ok(pixels[thighO]! > pixels[thighO + 1]!, `${leg}.front y=2 must expose bare thigh under short miniskirt`);
       }
     }
     // Top cap of each leg must be dark skirt fabric, never bare skin.
@@ -1222,8 +1226,10 @@ test("V2.2 minihat preserves forehead bangs, hotpants exposes thighs, and pale s
   // Outer face-framing silver hair lock (headO.front x=7, y=5) must stay soft silver-lavender (R > 115), NOT electric dark blue!
   const sideLockPx = ((hoy + 5) * 64 + (hox + 7)) * 4;
   assert.ok(pixels[sideLockPx]! > 115 && pixels[sideLockPx + 1]! > 125, `pale hair side-lock must stay luminous silver-lavender, got rgb(${pixels[sideLockPx]},${pixels[sideLockPx + 1]},${pixels[sideLockPx + 2]})`);
-  // Hotpants exposes bare thigh skin at rLeg.front (1, 3) (R > B, luminous skin, not dark navy shorts!).
+  // Hotpants is ultra-short (leg y=0 only): bare thigh skin starts immediately at rLeg.front y=1 (and y=3)!
   const [lx, ly] = rect(P.rLeg, "front");
+  const upperThighPx = ((ly + 1) * 64 + (lx + 1)) * 4;
+  assert.ok(pixels[upperThighPx]! > 175 && pixels[upperThighPx]! > pixels[upperThighPx + 2]!, `hotpants must expose bare thigh right at y=1, got rgb(${pixels[upperThighPx]},${pixels[upperThighPx + 1]},${pixels[upperThighPx + 2]})`);
   const thighPx = ((ly + 3) * 64 + (lx + 1)) * 4;
   assert.ok(pixels[thighPx]! > 180 && pixels[thighPx]! > pixels[thighPx + 2]!, `hotpants must expose bare thigh at y=3, got rgb(${pixels[thighPx]},${pixels[thighPx + 1]},${pixels[thighPx + 2]})`);
   // Upper hotpants at rLeg.front (1, 0) stays dark navy.
