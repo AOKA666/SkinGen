@@ -52,22 +52,49 @@ export function Tips({tool}: {tool: typeof tools[number]}) {
       </div>
     ))}
 
-    <div className="seo-block">
-      <p className="kicker">Answers</p>
-      <h2>{tool.h} FAQ</h2>
-      <div className="faq">
-        {tool.faqs.map((item, idx) => (
-          <details key={item.q} open={idx === 0}>
-            <summary>{item.q}</summary>
-            <p>{item.a}</p>
-          </details>
-        ))}
+    {tool.path === "/minecraft-skin-maker" ? (
+      <div className="seo-block seo-prose">
+        <p className="kicker">Answers</p>
+        <h2>Common questions about the Free Minecraft Skin Maker</h2>
+        <p>
+          The free minecraft skin maker answers the questions visitors ask most — cost,
+          accounts, Classic vs Slim arms, Java and Bedrock support, and how to make a
+          minecraft skin you can import — directly on the <Link to="/faq">full FAQ page</Link>,
+          so this page stays focused on building your custom minecraft skin. Pick a preset,
+          watch the live 3D preview, switch between Classic (4px) and Slim (3px), and
+          download a clean 64×64 PNG.
+        </p>
       </div>
-    </div>
+    ) : (
+      <div className="seo-block">
+        <p className="kicker">Answers</p>
+        <h2>{tool.h} FAQ</h2>
+        <div className="faq">
+          {tool.faqs.map((item, idx) => (
+            <details key={item.q} open={idx === 0}>
+              <summary>{item.q}</summary>
+              <p>{item.a}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+    )}
 
     <div className="seo-block">
       <p className="kicker">Explore more</p>
       <h2>More Minecraft skin tools &amp; guides</h2>
+      {tool.path === "/minecraft-skins" ? (
+        <p>
+          Downloaded a skin? See <Link to="/how-to-apply">how to apply a minecraft skin</Link> to
+          import it in Java Edition or Bedrock without losing the overlay layers.
+        </p>
+      ) : null}
+      {tool.path === "/minecraft-skin-editor" ? (
+        <p>
+          Prefer assembling a skin instead of painting? The <Link to="/minecraft-skin-maker">free minecraft skin maker</Link> builds
+          a 64×64 skin from presets with a live 3D preview, no AI credits needed.
+        </p>
+      ) : null}
       <nav className="tool-links" aria-label="Related skin tools">
         <Link to="/">Image to Skin AI</Link>
         {tools.filter(t => t.path !== tool.path).map(t => <Link key={t.path} to={t.path}>{t.h}</Link>)}
