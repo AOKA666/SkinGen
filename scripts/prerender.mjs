@@ -23,7 +23,7 @@ if (!existsSync(indexPath)) {
 }
 
 const siteUrl = (process.env.VITE_SITE_URL || process.env.SITE_URL || "").trim().replace(/\/+$/, "");
-const confirmed = Boolean(siteUrl) && !/\[DOMAIN\]/i.test(siteUrl);
+const confirmed = siteUrl === "https://skingenerator.site";
 // Preview / unbound must stay noindex even if a page is a later index candidate.
 const forceNoindex = !confirmed;
 
@@ -290,16 +290,16 @@ const pages = [
   {
     path: "/",
     file: "index.html",
-    title: "SkinGen — Minecraft AI Skin Generator from Image",
+    title: "AI Minecraft Skin Generator from Image | SkinGen",
     description:
-      "A minecraft ai skin generator from image: upload a photo, get a 64×64 wearable skin, preview and edit in the same tool, and download a clean PNG.",
+      "Turn a photo or drawing into a 64×64 Minecraft skin. Preview it in 3D, edit individual pixels and download the PNG. Try one free generation per month as a guest.",
     indexableLater: true,
     body: homeBody,
   },
   {
     path: "/how-to-apply",
     file: "how-to-apply/index.html",
-    title: "How to Use SkinGen and Apply a Minecraft Skin | SkinGen",
+    title: "How to Change Your Minecraft Skin on Java and Bedrock | SkinGen",
     description:
       "Generate a 64×64 skin in SkinGen, preview and edit it, download the PNG, then apply it in Java Edition or on Bedrock devices that support import.",
     indexableLater: true,
@@ -310,7 +310,7 @@ const pages = [
   {
     path: "/image-to-minecraft-skin",
     file: "image-to-minecraft-skin/index.html",
-    title: "Image to Minecraft Skin Converter: How Conversion Really Works | SkinGen",
+    title: "How to Convert a Photo to a Minecraft Skin | SkinGen",
     description:
       "Converting an image to a Minecraft skin means redrawing a reference onto the 64×64 template. See the steps, PNG rules, Classic vs Slim arms, and real limits.",
     indexableLater: true,
@@ -325,12 +325,13 @@ const pages = [
     description:
       "A minecraft ai skin generator from image: upload a photo or drawing and the generator redraws it onto a wearable 64×64 skin you can preview, edit and download.",
     indexableLater: true,
+    breadcrumb: "Minecraft AI Skin Generator from Image",
     body: loadBody("minecraft-ai-skin-generator-from-image.html"),
   },
   {
     path: "/faq",
     file: "faq/index.html",
-    title: "Frequently Asked Questions | SkinGen",
+    title: "Minecraft Skin FAQ: Free Generations, PNGs and Imports | SkinGen",
     description:
       "Short answers about the file you get, Emerald packs, refunds, models, console limits, and how to apply a skin.",
     indexableLater: true,
@@ -340,7 +341,7 @@ const pages = [
   {
     path: "/about",
     file: "about/index.html",
-    title: "About SkinGen | SkinGen",
+    title: "About SkinGen and Its Minecraft Skin Tools",
     description: "SkinGen generates a wearable 64×64 skin from an image, then lets you preview and edit the result in the same tool.",
     indexableLater: true,
     breadcrumb: "About",
@@ -395,7 +396,7 @@ const pages = [
   {
     path: "/pricing",
     file: "pricing/index.html",
-    title: "Pricing — Emerald Packs | SkinGen",
+    title: "AI Minecraft Skin Pricing and Free Tools | SkinGen",
     description:
       "Prepaid Emeralds for SkinGen AI generations. Two one-time packs: 20 Emeralds for $5, 100 Emeralds for $15, with no subscription or auto-renewal.",
     indexableLater: true,
@@ -618,7 +619,8 @@ function buildJsonLd(page) {
         breadcrumbNode(page.breadcrumb || page.title),
         {
           "@type": "TechArticle",
-          headline: page.title.replace(/\s*\|\s*SkinGen$/, ""),
+          headline: page.body.match(/<h1[^>]*>([^<]+)<\/h1>/)?.[1] ?? page.title,
+          dateModified: page.body.match(/<time datetime="([^"]+)"/)?.[1],
           description: page.description,
           url: pageUrl,
           author: { "@id": orgId },
@@ -675,7 +677,12 @@ function upsertTitle(html, title) {
   return html.replace("</head>", `  <title>${title}</title>\n  </head>`);
 }
 
+function schemaAsset(page) {
+  return "/assets/schema/" + (page.path === "/" ? "home" : page.path.slice(1)) + ".json";
+}
+
 const routeMeta = JSON.stringify(Object.fromEntries(pages.map((p) => [p.path, {
+  article: !!p.isArticle, schema: buildJsonLd(p) ? schemaAsset(p) : null,
   title: p.title, description: p.description, index: confirmed && p.indexableLater,
   canonical: confirmed && (p.indexableLater || p.canonicalEvenNoindex) ? (p.path === "/" ? `${siteUrl}/` : `${siteUrl}${p.path}`) : null,
 }]))).replaceAll("<", "\\u003c");
@@ -702,8 +709,11 @@ for (const page of pages) {
   }
   const ld = buildJsonLd(page);
   if (ld) {
+    const file = join(dist, schemaAsset(page));
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(ld));
     const ldJson = JSON.stringify(ld).replaceAll("<", "\\u003c");
-    html = html.replace("</head>", `  <script type="application/ld+json">${ldJson}</script>\n  </head>`);
+    html = html.replace("</head>", `  <script id="page-schema" data-src="${schemaAsset(page)}" type="application/ld+json">${ldJson}</script>\n  </head>`);
   }
 
   const prerender = `\n    <div id="prerender">${page.body}${links}\n${FOOTER}</div>\n`;

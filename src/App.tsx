@@ -31,25 +31,58 @@ export default function App() {
     document.documentElement.lang = "en";
     document.documentElement.setAttribute("translate", "no");
     const tool = tools.find(t => t.path === location.pathname);
-    if (tool || location.pathname === "/" || location.pathname.startsWith("/s/")) window.scrollTo(0,0);
-    if (!location.pathname.startsWith("/s/")) {
-      const meta = JSON.parse(document.getElementById("route-meta")?.textContent || "{}")[location.pathname];
-      document.title = meta?.title ?? tool?.title ?? "SkinGen — Minecraft AI Skin Generator from Image";
-      if (meta) {
-        document.querySelector('meta[name="description"]')?.setAttribute("content", meta.description);
-        document.querySelector('meta[name="robots"]')?.setAttribute("content", meta.index ? "index, follow" : "noindex, nofollow");
-        document.querySelector('link[rel="canonical"]')?.remove();
-        document.querySelector('meta[property="og:url"]')?.remove();
-        if (meta.canonical) {
-          document.head.append(Object.assign(document.createElement("link"), {rel:"canonical", href:meta.canonical}));
-          const og = document.createElement("meta");
-          og.setAttribute("property", "og:url");
-          og.content = meta.canonical;
-          document.head.append(og);
+    if (tool || location.pathname === '/' || location.pathname.startsWith('/s/')) window.scrollTo(0,0);
+    if (location.pathname.startsWith('/s/')) {
+      document.getElementById('page-schema')?.remove();
+      trackPageView(location.pathname);
+      return;
+    }
+    const routes = JSON.parse(document.getElementById("route-meta")?.textContent || "{}");
+    const path = location.pathname.replace(/\/+$/, "") || "/";
+    const meta = Object.prototype.hasOwnProperty.call(routes, path) ? routes[path] : routes["/404"];
+    const controller = new AbortController();
+    document.title = meta?.title ?? tool?.title ?? "AI Minecraft Skin Generator from Image | SkinGen";
+    if (meta) {
+      for (const tag of document.querySelectorAll<HTMLMetaElement>(
+        'meta[property="og:title"], meta[name="twitter:title"]'
+      )) tag.content = meta.title;
+      for (const tag of document.querySelectorAll<HTMLMetaElement>(
+        'meta[name="description"], meta[property="og:description"], meta[name="twitter:description"]'
+      )) tag.content = meta.description;
+      document.querySelector('meta[property="og:type"]')?.setAttribute("content", meta.article ? "article" : "website");
+
+      // Keep the inline graph on first load. Only fetch a graph after client navigation.
+      const schema = document.getElementById("page-schema");
+      if (schema?.dataset.src !== meta.schema) {
+        schema?.remove();
+        if (meta.schema) {
+          void fetch(meta.schema, { signal: controller.signal })
+            .then(response => response.ok ? response.json() : null)
+            .then(graph => {
+              if (!graph || controller.signal.aborted) return;
+              const script = document.createElement("script");
+              script.id = "page-schema";
+              script.type = "application/ld+json";
+              script.dataset.src = meta.schema;
+              script.textContent = JSON.stringify(graph);
+              document.head.append(script);
+            })
+            .catch(() => { /* Offline or superseded navigation. */ });
         }
+      }
+      document.querySelector('meta[name="robots"]')?.setAttribute("content", meta.index ? "index, follow" : "noindex, nofollow");
+      document.querySelector('link[rel="canonical"]')?.remove();
+      document.querySelector('meta[property="og:url"]')?.remove();
+      if (meta.canonical) {
+        document.head.append(Object.assign(document.createElement("link"), {rel:"canonical", href:meta.canonical}));
+        const og = document.createElement("meta");
+        og.setAttribute("property", "og:url");
+        og.content = meta.canonical;
+        document.head.append(og);
       }
     }
     trackPageView(location.pathname);
+    return () => controller.abort();
   }, [location.pathname]);
 
   return (

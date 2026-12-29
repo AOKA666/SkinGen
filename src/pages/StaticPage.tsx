@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { InnerChrome } from "../components/Layout";
 import { handleSpaAnchorClick } from "../lib/spa-navigate";
@@ -11,10 +10,6 @@ export default function StaticPage({
   mainClass?: string;
 }) {
   const navigate = useNavigate();
-
-  useEffect(() => {
-    document.title = "SkinGen — Minecraft AI Skin Generator from Image";
-  }, [body]);
 
   return (
     <InnerChrome>

@@ -4,10 +4,10 @@
     "h": "Free Minecraft Skin Maker",
     "label": "Maker",
     "shortDescription": "Build a custom 64×64 skin from presets, outfits, and colors with zero AI credits.",
-    "description": "Build a custom Minecraft skin online without AI credits. Start with a preset, customize hair, outfits, and colors in 3D, and download a clean 64×64 PNG for Java or Bedrock.",
+    "description": "Create a Minecraft skin from a preset. Customize hair, clothes and colors in 3D, then download a 64×64 PNG for free. No AI credits needed.",
     "question": "How to make a Minecraft skin from scratch",
     "tip": "Choose a starter preset, match the hair, jacket, pants, and shoes, then rotate the 3D model to inspect the back before exporting. For custom details like a sleeve stripe or emblem, switch straight into Edit on 3D.",
-    "title": "Free Minecraft Skin Maker — Create Custom Skins Online | SkinGen",
+    "title": "Free Minecraft Skin Maker | SkinGen",
     "free": true,
     "highlights": [
       {
@@ -88,10 +88,10 @@
     "h": "Minecraft Skin Editor",
     "label": "3D editor",
     "shortDescription": "Paint directly on a 3D Minecraft model, toggle outer layers, and export clean PNGs.",
-    "description": "Free online 3D Minecraft skin editor. Import any 64×64 PNG or start from a template, paint directly on the rotatable 3D model across base and overlay layers, and export clean PNG or .mcpack files.",
+    "description": "Import a 64×64 skin or start with a template. Paint the base and outer layers on a rotating 3D model, then export a PNG or .mcpack for free.",
     "question": "How to edit a Minecraft skin without 2D UV guesswork",
     "tip": "Rotate the 3D character as you paint so front, side, and back pixels meet cleanly at the seams. Toggle the outer overlay layer to add depth for hair bangs, jackets, hoods, or glasses, and confirm Classic (4px) vs Slim (3px) before exporting.",
-    "title": "Minecraft Skin Editor — Free Online 3D Skin Editor | SkinGen",
+    "title": "Free 3D Minecraft Skin Editor | SkinGen",
     "free": true,
     "highlights": [
       {
@@ -172,10 +172,10 @@
     "h": "AI Minecraft Skin Generator from Text",
     "label": "From text",
     "shortDescription": "Describe any character in plain English and turn your prompt into a 64×64 skin.",
-    "description": "Turn a text description into a playable 64×64 Minecraft skin with AI. Pick a character idea or prompt, preview in 3D, refine details in the built-in pixel editor, and download for Java or Bedrock.",
+    "description": "Describe a character to generate a 64×64 Minecraft skin. Preview it in 3D, refine the pixels and download a PNG for Java or supported Bedrock devices.",
     "question": "How to write a prompt that makes a clean Minecraft skin",
     "tip": "Lead with one clear silhouette and two to three strong colors — for example, a dark steel knight with a crimson cape and glowing visor. Broad shapes like jackets, scarves, hoods, and boots translate far better onto a 64×64 texture than tiny text or logos.",
-    "title": "AI Minecraft Skin Generator from Text — Prompt to 64×64 Skin | SkinGen",
+    "title": "AI Minecraft Skin Generator from Text | SkinGen",
     "free": false,
     "highlights": [
       {
@@ -256,10 +256,10 @@
     "h": "Minecraft Skin Viewer",
     "label": "3D viewer",
     "shortDescription": "Inspect any 64×64 skin PNG in 3D with walking animation and Classic/Slim comparison.",
-    "description": "Free browser-based 3D Minecraft skin viewer. Open any 64×64 PNG locally to rotate the character, test walking animation, inspect inner seams, and compare Classic (4px) vs Slim (3px) arms.",
+    "description": "Preview a Minecraft skin PNG in your browser. Rotate the model, test the walking animation and compare Classic and Slim arms. Your file stays on your device.",
     "question": "What to inspect in a 3D skin viewer before importing",
     "tip": "Drag around to check the back of the head and coat hem, then turn on Walk so inner arm and leg faces become visible. Toggle Classic and Slim to make sure no black bars or shifted sleeve pixels appear.",
-    "title": "Minecraft Skin Viewer — Free 3D PNG Skin Preview Online | SkinGen",
+    "title": "Minecraft Skin Viewer | Free 3D Preview | SkinGen",
     "free": true,
     "highlights": [
       {
@@ -340,10 +340,10 @@
     "h": "Minecraft Skins Gallery",
     "label": "Skins",
     "shortDescription": "Browse 11 curated 3D skins, download clean 64×64 PNGs, or remix any look in the editor.",
-    "description": "Explore 11 curated Minecraft skins in interactive 3D. Filter by Fantasy, Anime, Sci-Fi, Casual, Adventure, or Cozy styles, download clean 64×64 PNGs for free, or open any design in the 3D editor to customize it.",
+    "description": "Browse Minecraft skins by style, from fantasy knights to sci-fi mechs. Preview each skin in 3D, edit it online or download the 64×64 PNG for free.",
     "question": "How to download and remix a gallery skin into your own character",
     "tip": "Drag any 3D card to inspect the back and sleeves before downloading. Click Edit on any skin to load it straight into the 3D Skin Editor where you can recolor outfits, swap hair shades, or add custom details for free.",
-    "title": "Minecraft Skins Gallery — Free 3D Skins to Download & Edit | SkinGen",
+    "title": "Free Minecraft Skins to Download and Edit | SkinGen",
     "free": true,
     "highlights": [
       {

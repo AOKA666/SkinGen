@@ -280,6 +280,11 @@ export default {
       return applyCommonHeaders(new Response(body, { status: meta ? 200 : 404, headers }), env, true);
     }
 
+    if (isKnownPage(path) && url.pathname !== path && url.pathname.replace(/\/+$/, "") === path) {
+      url.pathname = path;
+      return applyCommonHeaders(Response.redirect(url.href, 308), env, isPreview(env));
+    }
+
     if (isKnownPage(path)) {
       const res = await pageAsset(env, request, path, 200);
       const noindex = htmlShouldNoindex(env, path, 200, host);

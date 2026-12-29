@@ -174,7 +174,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
   // Tab title notification: when a generation finishes while the user is in
   // another tab, update the title so they notice and come back to download.
   const prevPhaseRef = useRef<Phase>(phase);
-  const baseTitleRef = useRef(tool?.title ?? "SkinGen — Minecraft AI Skin Generator from Image");
+  const baseTitleRef = useRef(tool?.title ?? "AI Minecraft Skin Generator from Image | SkinGen");
   const pendingTitleAlertRef = useRef(false);
   useEffect(() => {
     if (typeof document === "undefined") return;
