@@ -108,6 +108,7 @@ export default function PricingPage() {
     if (checkoutSuccess || status === "loading" || priceViewSent.current) return;
     priceViewSent.current = true;
     track("price_view", {
+      variant: "value_v1",
       moment: "pricing",
       signed_in: signedIn ?? status === "open",
       checkout_status: status === "open" ? "open" : status === "signed_out" ? "signed_out" : "closed",
@@ -206,9 +207,11 @@ export default function PricingPage() {
       const count = card.querySelector<HTMLElement>(".gem-count");
       if (count) count.textContent = String(pack.emeralds);
 
+      button.removeAttribute("aria-label");
       const startCheckout = async (checkoutPack: CatalogPack) => {
         if (busy) return;
         const isGuest = signedIn === null ? status === "signed_out" : !signedIn;
+        track("pricing_pack_click", { variant: "value_v1", plan: checkoutPack.sku, guest: isGuest });
         setBusy(checkoutPack.sku);
         setResumeError(null);
         const result = await startPackCheckout(checkoutPack.sku, {
@@ -237,7 +240,8 @@ export default function PricingPage() {
       } else {
         button.disabled = false;
         button.removeAttribute("aria-disabled");
-        button.textContent = status === "signed_out" ? "Sign in & buy" : "Buy once";
+        button.textContent = status === "signed_out" ? "Continue with Google" : "Review purchase";
+        button.setAttribute("aria-label", button.textContent + " for " + pack.productName + " at " + formatUsd(pack.amountUsd));
       }
     });
 
@@ -245,7 +249,7 @@ export default function PricingPage() {
     if (cta) {
       cta.innerHTML =
         status === "signed_out"
-          ? "<strong>Quick checkout:</strong> clicking a pack signs you in with Google and opens Waffo Checkout automatically — one-time purchase, no subscription."
+          ? "Sign in with Google to review your pack at Waffo Checkout. You will not be charged until you confirm payment."
           : status === "open"
             ? "<strong>Checkout is open.</strong> Packs are one-time purchases with no subscription or auto-renewal."
             : "<strong>Packs are one-time purchases</strong> with no subscription or auto-renewal.";
