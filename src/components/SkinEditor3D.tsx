@@ -7,6 +7,7 @@ import { applyVoxelOuterLayers, clearVoxelOuterLayers } from "../lib/voxel-outer
 import {
   FACE_LABELS,
   PART_LABELS,
+  clearPartOverlay,
   floodFillFace,
   mirrorTexelHit,
   overlayToBaseTexel,
@@ -154,8 +155,23 @@ export function SkinEditor3D({
   onSnapshotRef.current = onSnapshot;
 
   const paintingRef = useRef(false);
+  const strokePushedUndoRef = useRef(false);
   const hoverHitRef = useRef<TexelHit | null>(null);
   const lastPaintedKeyRef = useRef<string>("");
+
+  const formatHoverInfo = useCallback((hit: TexelHit | null): string => {
+    if (!hit) return "";
+    const baseLabel = `${PART_LABELS[hit.partKey]} · ${FACE_LABELS[hit.face]} (${hit.lx}, ${hit.ly})`;
+    if (!hit.partKey.endsWith("O")) return baseLabel;
+    const alpha = pixelsRef.current[(hit.ty * SIZE + hit.tx) * 4 + 3];
+    if (toolRef.current === "eraser") {
+      return alpha >= 40 ? `${baseLabel} · Click to delete overlay` : `${baseLabel} · Empty overlay`;
+    }
+    if (toolRef.current === "pencil" || toolRef.current === "fill") {
+      return alpha < 40 ? `${baseLabel} · Click to add 3D overlay` : baseLabel;
+    }
+    return baseLabel;
+  }, []);
 
   const ensureFullCanvas = useCallback((): HTMLCanvasElement => {
     if (!fullCanvasRef.current) {
@@ -198,8 +214,10 @@ export function SkinEditor3D({
         ? [hoverHit, mirrorTexelHit(hoverHit, modelRef.current === "slim")]
         : [hoverHit];
       const [br, bg, bb] = hexToRgba(colorRef.current);
+      const activeTool = toolRef.current;
       for (const h of hits) {
-        const size = toolRef.current === "pencil" || toolRef.current === "eraser" ? brushRef.current : 1;
+        const size = activeTool === "pencil" || activeTool === "eraser" ? brushRef.current : 1;
+        const isOverlay = h.partKey.endsWith("O");
         for (let dy = 0; dy < size; dy++) {
           for (let dx = 0; dx < size; dx++) {
             const px = h.tx + dx;
@@ -207,16 +225,24 @@ export function SkinEditor3D({
             if (px >= h.rx + h.rw || py >= h.ry + h.rh) continue;
             const i = (py * SIZE + px) * 4;
             if (display[i + 3] < 40) {
-              // Transparent overlay pixel: paint crisp preview tint so user sees exact landing spot!
-              display[i] = toolRef.current === "pencil" ? br : 56;
-              display[i + 1] = toolRef.current === "pencil" ? bg : 189;
-              display[i + 2] = toolRef.current === "pencil" ? bb : 248;
-              display[i + 3] = 170;
+              // Only preview a raised 3D voxel block when ADDING/filling overlay; never show ghost blocks when erasing!
+              if (activeTool === "pencil" || activeTool === "fill") {
+                display[i] = br;
+                display[i + 1] = bg;
+                display[i + 2] = bb;
+                display[i + 3] = 200;
+              }
+            } else if (activeTool === "eraser" && isOverlay) {
+              // Highlight existing 3D overlay voxel in crisp coral-red so deletion target is unmistakable.
+              display[i] = Math.round(display[i] * 0.42 + 239 * 0.58);
+              display[i + 1] = Math.round(display[i + 1] * 0.42 + 68 * 0.58);
+              display[i + 2] = Math.round(display[i + 2] * 0.42 + 68 * 0.58);
+              display[i + 3] = 255;
             } else {
               // Existing pixel: bright crisp highlight blend.
-              const tr = toolRef.current === "pencil" ? br : 255;
-              const tg = toolRef.current === "pencil" ? bg : 255;
-              const tb = toolRef.current === "pencil" ? bb : 255;
+              const tr = activeTool === "pencil" || activeTool === "fill" ? br : 255;
+              const tg = activeTool === "pencil" || activeTool === "fill" ? bg : 255;
+              const tb = activeTool === "pencil" || activeTool === "fill" ? bb : 255;
               display[i] = Math.round(display[i] * 0.45 + tr * 0.55);
               display[i + 1] = Math.round(display[i + 1] * 0.45 + tg * 0.55);
               display[i + 2] = Math.round(display[i + 2] * 0.45 + tb * 0.55);
@@ -256,13 +282,17 @@ export function SkinEditor3D({
     [ensureFullCanvas, restoreFromCache],
   );
 
-  const pushUndo = useCallback(() => {
-    undoRef.current.push(cloneBytes(pixelsRef.current));
+  const pushUndoSnapshot = useCallback((snapshot: Uint8ClampedArray) => {
+    undoRef.current.push(snapshot);
     if (undoRef.current.length > MAX_UNDO) undoRef.current.shift();
     redoRef.current = [];
     setCanUndo(true);
     setCanRedo(false);
   }, []);
+
+  const pushUndo = useCallback(() => {
+    pushUndoSnapshot(cloneBytes(pixelsRef.current));
+  }, [pushUndoSnapshot]);
 
   const handleUndo = useCallback(() => {
     const prev = undoRef.current.pop();
@@ -292,6 +322,21 @@ export function SkinEditor3D({
     uploadToViewer();
     commitSnapshot(true);
   }, [commitSnapshot, pushUndo, uploadToViewer]);
+
+  const handleClearVisibleOverlay = useCallback(() => {
+    const slim = modelRef.current === "slim";
+    const before = cloneBytes(pixelsRef.current);
+    let anyChanged = false;
+    for (const g of BODY_GROUPS) {
+      if (!visiblePartsRef.current[g.key]) continue;
+      if (clearPartOverlay(pixelsRef.current, g.overlay, slim)) anyChanged = true;
+    }
+    if (!anyChanged) return;
+    pushUndoSnapshot(before);
+    uploadToViewer(hoverHitRef.current);
+    setHoverInfo(formatHoverInfo(hoverHitRef.current));
+    commitSnapshot(true);
+  }, [commitSnapshot, formatHoverInfo, pushUndoSnapshot, uploadToViewer]);
 
   const rememberColor = useCallback((hex: string) => {
     const lower = hex.toLowerCase();
@@ -488,6 +533,15 @@ export function SkinEditor3D({
         else if (k === "g") setTool("fill");
         else if (k === "i") setTool("eyedropper");
         else if (k === "r") setTool("rotate");
+        else if (k === "a") {
+          setActiveLayer("overlay");
+          setShowOverlay(true);
+          setTool("pencil");
+        } else if (k === "d") {
+          setActiveLayer("overlay");
+          setShowOverlay(true);
+          setTool("eraser");
+        }
       }
     };
     window.addEventListener("keydown", onKey);
@@ -621,6 +675,7 @@ export function SkinEditor3D({
 
       const targets = symmetryRef.current ? [hit, mirrorTexelHit(hit, slim)] : [hit];
       const rgba = hexToRgba(colorRef.current);
+      const before = strokePushedUndoRef.current ? null : cloneBytes(buf);
 
       if (activeTool === "fill") {
         let anyChanged = false;
@@ -628,8 +683,13 @@ export function SkinEditor3D({
           if (floodFillFace(buf, t, rgba)) anyChanged = true;
         }
         if (anyChanged) {
+          if (before) {
+            pushUndoSnapshot(before);
+            strokePushedUndoRef.current = true;
+          }
           rememberColor(colorRef.current);
           uploadToViewer(hit);
+          setHoverInfo(formatHoverInfo(hit));
           commitSnapshot(true);
         }
         return;
@@ -675,12 +735,17 @@ export function SkinEditor3D({
         }
       }
       if (changed) {
+        if (before) {
+          pushUndoSnapshot(before);
+          strokePushedUndoRef.current = true;
+        }
         if (activeTool === "pencil") rememberColor(colorRef.current);
         uploadToViewer(hit);
+        setHoverInfo(formatHoverInfo(hit));
         commitSnapshot(true);
       }
     },
-    [commitSnapshot, rememberColor, uploadToViewer],
+    [commitSnapshot, formatHoverInfo, pushUndoSnapshot, rememberColor, uploadToViewer],
   );
 
   // Use capture-phase pointer events on the canvas so painting intercepts BEFORE OrbitControls spins.
@@ -717,9 +782,7 @@ export function SkinEditor3D({
         strokeLayerRef.current = layerRef.current;
       }
 
-      if (toolRef.current !== "eyedropper") {
-        pushUndo();
-      }
+      strokePushedUndoRef.current = false;
       applyToolAt(hit);
       lastPaintedKeyRef.current = `${hit.partKey}:${hit.tx},${hit.ty}`;
       paintingRef.current = toolRef.current === "pencil" || toolRef.current === "eraser";
@@ -734,7 +797,7 @@ export function SkinEditor3D({
         hoverHitRef.current = hit;
         if (hit) {
           const key = `${hit.partKey}:${hit.tx},${hit.ty}`;
-          setHoverInfo(`${PART_LABELS[hit.partKey]} · ${FACE_LABELS[hit.face]} (${hit.lx}, ${hit.ly})`);
+          setHoverInfo(formatHoverInfo(hit));
           if (key !== lastPaintedKeyRef.current) {
             lastPaintedKeyRef.current = key;
             applyToolAt(hit);
@@ -760,7 +823,7 @@ export function SkinEditor3D({
         (prev && hit && (prev.tx !== hit.tx || prev.ty !== hit.ty || prev.partKey !== hit.partKey));
       if (changed) {
         hoverHitRef.current = hit;
-        setHoverInfo(hit ? `${PART_LABELS[hit.partKey]} · ${FACE_LABELS[hit.face]} (${hit.lx}, ${hit.ly})` : "");
+        setHoverInfo(formatHoverInfo(hit));
         uploadToViewer(hit);
       }
     };
@@ -769,6 +832,7 @@ export function SkinEditor3D({
       const viewer = viewerRef.current;
       paintingRef.current = false;
       strokeLayerRef.current = null;
+      strokePushedUndoRef.current = false;
       lastPaintedKeyRef.current = "";
       if (viewer && !viewer.disposed) {
         viewer.controls.enabled = true;
@@ -801,7 +865,11 @@ export function SkinEditor3D({
       canvas.removeEventListener("pointerleave", onPointerLeave);
       canvas.removeEventListener("contextmenu", onContextMenu);
     };
-  }, [applyToolAt, pushUndo, raycastHit, uploadToViewer]);
+  }, [applyToolAt, formatHoverInfo, raycastHit, uploadToViewer]);
+
+  const isAddingOverlay = activeLayer === "overlay" && (tool === "pencil" || tool === "fill");
+  const isDeletingOverlay = activeLayer === "overlay" && tool === "eraser";
+  const allPartsVisible = BODY_GROUPS.every((g) => visibleParts[g.key]);
 
   return (
     <div className={`editor3d-root${compact ? " is-compact" : ""}`}>
@@ -899,6 +967,43 @@ export function SkinEditor3D({
 
       <div className="editor3d-layers-bar">
         <div className="editor3d-layer-group">
+          <span className="free-label">3D Overlay:</span>
+          <button
+            type="button"
+            className={`chip${isAddingOverlay ? " is-on" : ""}`}
+            aria-pressed={isAddingOverlay}
+            onClick={() => {
+              setActiveLayer("overlay");
+              setShowOverlay(true);
+              setTool("pencil");
+            }}
+            title="Click or drag anywhere on the 3D character to add new raised 3D overlay voxels (Shortcut: A)"
+          >
+            + Add Overlay (A)
+          </button>
+          <button
+            type="button"
+            className={`chip${isDeletingOverlay ? " is-on is-danger" : ""}`}
+            aria-pressed={isDeletingOverlay}
+            onClick={() => {
+              setActiveLayer("overlay");
+              setShowOverlay(true);
+              setTool("eraser");
+            }}
+            title="Click or drag any raised 3D overlay voxel to delete it without touching Base skin (Shortcut: D)"
+          >
+            - Delete Overlay (D)
+          </button>
+          <button
+            type="button"
+            className="chip"
+            onClick={handleClearVisibleOverlay}
+            title="Delete all 3D overlay pixels on currently visible body parts (can Undo)"
+          >
+            {allPartsVisible ? "Clear Overlay" : "Clear Visible Overlay"}
+          </button>
+        </div>
+        <div className="editor3d-layer-group">
           <span className="free-label">Paint layer:</span>
           <button
             type="button"
@@ -908,7 +1013,7 @@ export function SkinEditor3D({
               setShowBase(true);
               setShowOverlay(true);
             }}
-            title="Paint directly on whatever you see: opaque 3D overlay pixels OR base skin beneath"
+            title="Paint or erase directly on whatever you see: opaque 3D overlay pixels OR base skin beneath"
           >
             Auto (Visible)
           </button>
@@ -919,7 +1024,7 @@ export function SkinEditor3D({
               setActiveLayer("overlay");
               setShowOverlay(true);
             }}
-            title="Paint new raised 3D voxels anywhere on the outer layer (hair, clips, gloves, armor)"
+            title="Edit strictly on the raised 3D outer layer (hair, clips, gloves, armor)"
           >
             Overlay (3D)
           </button>
@@ -934,8 +1039,6 @@ export function SkinEditor3D({
           >
             Base (Body)
           </button>
-        </div>
-        <div className="editor3d-layer-group">
           <label className="free-check">
             <input type="checkbox" checked={showBase} onChange={(e) => setShowBase(e.target.checked)} />
             Show Base

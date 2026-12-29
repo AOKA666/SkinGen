@@ -154,13 +154,42 @@ export function floodFillFace(
     if (seen[key]) continue;
     seen[key] = 1;
     const i = (cy * 64 + cx) * 4;
-    if (buf[i] !== sr || buf[i + 1] !== sg || buf[i + 2] !== sb || buf[i + 3] !== sa) continue;
+    if (sa === 0) {
+      if (buf[i + 3] !== 0) continue;
+    } else if (buf[i] !== sr || buf[i + 1] !== sg || buf[i + 2] !== sb || buf[i + 3] !== sa) {
+      continue;
+    }
     buf[i] = nextRgba[0];
     buf[i + 1] = nextRgba[1];
     buf[i + 2] = nextRgba[2];
     buf[i + 3] = nextRgba[3];
     changed = true;
     stack.push([cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]);
+  }
+  return changed;
+}
+
+/** Clear all 6 faces of an overlay PartKey (e.g. headO, rLegO) to transparent without touching Base. */
+export function clearPartOverlay(buf: Uint8ClampedArray, partKey: PartKey, slim: boolean): boolean {
+  if (!partKey.endsWith("O")) return false;
+  const P = parts(slim);
+  const part = P[partKey];
+  if (!part) return false;
+  let changed = false;
+  for (const f of FACES) {
+    const [rx, ry, rw, rh] = rect(part, f);
+    for (let y = ry; y < ry + rh; y++) {
+      for (let x = rx; x < rx + rw; x++) {
+        const i = (y * 64 + x) * 4;
+        if (buf[i] !== 0 || buf[i + 1] !== 0 || buf[i + 2] !== 0 || buf[i + 3] !== 0) {
+          buf[i] = 0;
+          buf[i + 1] = 0;
+          buf[i + 2] = 0;
+          buf[i + 3] = 0;
+          changed = true;
+        }
+      }
+    }
   }
   return changed;
 }

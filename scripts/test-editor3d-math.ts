@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { parts, rect } from "../shared/param-skin/uv.ts";
 import {
+  clearPartOverlay,
   floodFillFace,
   mirrorTexelHit,
   overlayToBaseTexel,
@@ -73,4 +74,42 @@ test("overlayToBaseTexel maps headOverlay pixel to matching head base pixel", ()
   const base = overlayToBaseTexel(ovHit, false);
   assert.equal(base.tx, 10);
   assert.equal(base.ty, 12);
+});
+
+test("floodFillFace fills empty overlay face even with mismatched RGB on transparent pixels", () => {
+  const buf = new Uint8ClampedArray(64 * 64 * 4);
+  // Seed two transparent pixels with different RGB values inside rLegO.front (4, 36, 4x12).
+  buf[(36 * 64 + 4) * 4] = 56;
+  buf[(36 * 64 + 5) * 4] = 200;
+  // Place an opaque barrier row at y=38 so fill stops cleanly above it.
+  for (let x = 4; x < 8; x++) {
+    const i = (38 * 64 + x) * 4;
+    buf[i] = 10; buf[i + 1] = 20; buf[i + 2] = 30; buf[i + 3] = 255;
+  }
+  const hit = uvToTexelHit("rLegO", (4 + 0.5) / 64, 1 - (36 + 0.5) / 64, false);
+  assert.equal(floodFillFace(buf, hit, [240, 180, 40, 255]), true);
+  assert.equal(buf[(36 * 64 + 5) * 4], 240);
+  assert.equal(buf[(36 * 64 + 5) * 4 + 3], 255);
+  // Below opaque barrier remains transparent.
+  assert.equal(buf[(39 * 64 + 5) * 4 + 3], 0);
+});
+
+test("clearPartOverlay deletes only the chosen overlay part and preserves base skin", () => {
+  const buf = new Uint8ClampedArray(64 * 64 * 4);
+  const P = parts(true);
+  // Paint one pixel on rLeg base front and one on rLegO overlay front.
+  const [bx, by] = rect(P.rLeg, "front");
+  const [ox, oy] = rect(P.rLegO, "front");
+  const bi = (by * 64 + bx) * 4;
+  const oi = (oy * 64 + ox) * 4;
+  buf[bi] = 240; buf[bi + 1] = 210; buf[bi + 2] = 190; buf[bi + 3] = 255;
+  buf[oi] = 20; buf[oi + 1] = 30; buf[oi + 2] = 90; buf[oi + 3] = 255;
+
+  assert.equal(clearPartOverlay(buf, "rLeg", true), false);
+  assert.equal(clearPartOverlay(buf, "rLegO", true), true);
+  assert.equal(buf[oi + 3], 0, "rLegO pixel must be cleared to transparent");
+  assert.equal(buf[bi + 3], 255, "rLeg base pixel must stay intact");
+  assert.equal(buf[bi], 240);
+  // Second clear is a clean no-op.
+  assert.equal(clearPartOverlay(buf, "rLegO", true), false);
 });

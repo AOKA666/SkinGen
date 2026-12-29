@@ -4344,6 +4344,11 @@ body:has(.error-banner) {
 .editor3d-camera-bar .chip {
   background: rgba(255, 251, 244, 0.92);
 }
+.editor3d-layers-bar .chip.is-danger.is-on {
+  background: #c93b3b;
+  border-color: #a62c2c;
+  color: #fff;
+}
 
 @media (max-width: 720px) {
   .free-control-grid {
