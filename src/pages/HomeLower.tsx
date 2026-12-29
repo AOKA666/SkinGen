@@ -230,6 +230,7 @@ export function HomeLower({
             ))}
           </div>
           <h3 className="seo-subhead">Explore all SkinGen tools</h3>
+          <p className="inspiration-lead">Building from scratch costs nothing — the <Link to="/minecraft-skin-maker">free minecraft skin maker</Link> assembles a 64×64 skin from presets with a live 3D preview, Classic/Slim arms, and a clean PNG download.</p>
           <div className="seo-card-grid seo-card-grid-3">
             {tools.map((t) => (
               <Link key={t.path} to={t.path} className="seo-card seo-tool-card">
@@ -254,7 +255,7 @@ export function HomeLower({
             <div>
               <p className="kicker">In game</p>
               <h2>How to apply a Minecraft skin</h2>
-              <p className="inspiration-lead">Pick your platform for quick import steps. Your download keeps both the base and outer 3D layers intact.</p>
+              <p className="inspiration-lead">Pick your platform for quick import steps. Your download keeps both the base and outer 3D layers intact. See <Link to="/how-to-apply">how to apply a minecraft skin</Link> for Java, Bedrock, and mobile import details.</p>
             </div>
             <Link className="btn" to="/how-to-apply">Full import guide →</Link>
           </div>
