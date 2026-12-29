@@ -1097,30 +1097,49 @@ test("single sleeveless photo top leaves arms bare and only draws explicit belts
   }
 });
 
-test("open robe panels, forehead band and paired locks are opt-in", () => {
-  const base = {
-    skin: "#ffead7", hair: { style: "long", color: "#ffe2a8" },
-    eyes: { color: "#548ac6" }, hat: { style: "none" },
-    hairAcc: { style: "headband", color: "#252644", side: "left" },
-    top: { style: "jacket", color: "#4b61c1", accent: "#fffafa", detail: "plain" },
-    bottom: { style: "jeans", color: "#302e41", accent: "#85c667" },
-    shoes: { style: "sneaker", color: "#364299" },
-  };
-  const photo = { waist: "belt", sleeves: "long", necklace: "#cda238" };
-  const before = render(sanitize({ ...base, photo })).pixels;
-  const after = render(sanitize({ ...base, photo: { ...photo, robe: true, trim: "#e8b444",
-    foreheadBand: true, feather: "#ffffff", frontLocks: true } })).pixels;
-  const alpha = (x: number, y: number) => 4 * (64 * y + x) + 3;
-  for (const [x, y] of [[4,40],[7,56],[21,42],[26,42]]) {
-    assert.equal(before[alpha(x,y)], 0);
-    assert.equal(after[alpha(x,y)], 255);
-  }
-  const band = alpha(43,9) - 3;
-  assert.ok(before[band] > 200 && after[band] < 60);
-  assert.equal(after[alpha(7,41)], 0);
-  // Robe cloth sash on bodyO.front (3,9) -> sheet (23,45) must keep green sash color (g > r), not locked yellow buckle.
-  const sash = alpha(23, 45) - 3;
-  assert.ok(after[sash + 1]! > after[sash]! + 20, `expected green robe sash at (23,45), got rgb(${after[sash]},${after[sash + 1]},${after[sash + 2]})`);
+test("legacy single-character photo patch flags are stripped and hotpants keeps top row 9 intact", () => {
+  const spec = sanitize({
+    slim: true,
+    skin: "#f5e4e0",
+    hair: { style: "long", color: "#eef4ff" },
+    eyes: { style: "anime", color: "#3f78ff" },
+    hat: { style: "minihat", color: "#1d2f7a", color2: "#d6b45c" },
+    top: { style: "jacket", color: "#1c3c94", accent: "#eef4ff", detail: "plain", extra: "#d6b45c" },
+    bottom: { style: "hotpants", color: "#111834", accent: "#111834" },
+    shoes: { style: "loafer", color: "#1a2248" },
+    photo: {
+      waist: "plain",
+      sleeves: "long",
+      robe: true,
+      trim: "#e8b444",
+      frontLocks: true,
+      foreheadBand: true,
+      feather: "#ffffff",
+    },
+  });
+  // Legacy single-character flags must be stripped so they can never leak onto other characters.
+  assert.equal("robe" in (spec.photo ?? {}), false);
+  assert.equal("trim" in (spec.photo ?? {}), false);
+  assert.equal("frontLocks" in (spec.photo ?? {}), false);
+  assert.equal("foreheadBand" in (spec.photo ?? {}), false);
+  assert.equal("feather" in (spec.photo ?? {}), false);
+
+  const { pixels, rep } = render(spec, false);
+  assert.equal(rep.stray, 0);
+  assert.equal(rep.baseHole, 0);
+  const P = parts(true);
+  // No leaked robe overlay spiral on rLegO.front y=7..9 and no leaked chest hair locks on bodyO.front (1,4).
+  const [rox, roy] = rect(P.rLegO, "front");
+  assert.equal(pixels[((roy + 7) * 64 + rox) * 4 + 3], 0, "rLegO front must not get leaked robe embroidery");
+  const [box, boy] = rect(P.bodyO, "front");
+  assert.equal(pixels[((boy + 4) * 64 + (box + 1)) * 4 + 3], 0, "bodyO front must not get leaked chest hair locks");
+  // With photo present + hotpants, body.front row 9 stays jacket blue (not overwritten to dark shorts!).
+  const [bx, by] = rect(P.body, "front");
+  const row9Px = ((by + 9) * 64 + bx) * 4;
+  assert.ok(pixels[row9Px + 2]! > 80, `hotpants photo must keep jacket at body.front y=9, got rgb(${pixels[row9Px]},${pixels[row9Px + 1]},${pixels[row9Px + 2]})`);
+  // Image prompt must no longer advertise the removed single-character flags.
+  const imgPrompt = buildImagePrompt("");
+  assert.doesNotMatch(imgPrompt, /photo\.robe|frontLocks|foreheadBand|photo\.feather/);
 });
 
 test("V2.1 hue-shifted ramps, anime eyes, multi-layer hair specular, and compact prompt", async () => {
