@@ -77,10 +77,9 @@ bottom:{style:${ENUM.bottom.join("|")},color:hex,accent:hex}
 socks:{style:${ENUM.socks.join("|")},color:hex,stripe:hex}
 shoes:{style:${ENUM.shoes.join("|")},color:hex}
 texture:${ENUM.texture.join("|")}, shade:${ENUM.shade.join("|")}
-photo:{sleeves?:"sleeveless"|"short"|"elbow"|"long",waist:"loose"|"belt"|"plain",fringe:bool,digits:str,ink:hex,robe?:bool,trim?:hex,frontLocks?:bool,foreheadBand?:bool,feather?:hex,backpack?:hex,strap?:"left"|"right"|"both",headphones?:hex,necklace?:hex,watch?:hex,wrist?:"left"|"right"}
+photo:{sleeves?:"sleeveless"|"short"|"elbow"|"long",waist:"loose"|"belt"|"plain",fringe:bool,digits:str,ink:hex,backpack?:hex,strap?:"left"|"right"|"both",headphones?:hex,necklace?:hex,watch?:hex,wrist?:"left"|"right"}
 Photo cues (omit absent; ignore background; waist-cropped→dark jeans):
 - Tank/sleeveless→photo.sleeves="sleeveless", top.style="tshirt", detail="plain", accent=color, omit overtop. waist="belt" ONLY if visible. Never infer headband from hairline/shine.
-- Open knee+ robe/coat→jacket+photo.robe=true, top.accent=visible inner chest shirt/tunic (NOT sleeve lining), bottom.accent=waist sash/belt hex, photo.trim=hem hex if embroidered. Chest locks→hair="long"+photo.frontLocks=true. Forehead band→hairAcc="headband"+photo.foreheadBand=true (+photo.feather).
 - Plaid overshirt→jacket+detail="plaid", color=ground, extra=check, accent=inner shirt (or ground if closed). Numeric shirt→detail="plain", emblem="none", photo.digits+ink.
 ${LIKENESS_RULES_EN}${styleHint ? `\n${styleHint}` : ""}
 ${designRules(style)}

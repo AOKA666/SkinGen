@@ -155,11 +155,6 @@ export function sanitize(r: unknown): SkinSpec {
     slim: raw.slim === true,
     ...(raw.photo && typeof raw.photo === "object" ? {
       photo: {
-        robe: photo.robe === true,
-        frontLocks: photo.frontLocks === true,
-        foreheadBand: photo.foreheadBand === true,
-        ...(hexOk(photo.trim) ? { trim: col(photo.trim, "") } : {}),
-        ...(hexOk(photo.feather) ? { feather: col(photo.feather, "") } : {}),
         sleeves: one(photo.sleeves, ["sleeveless", "short", "elbow", "long", "none"] as const, "none"),
         strap: one(photo.strap, ["left", "right", "both"] as const, "both"),
         backpack: hexOk(photo.backpack) ? col(photo.backpack, "") : undefined,
