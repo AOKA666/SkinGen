@@ -344,7 +344,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
     const isSignedIn = session?.subject.subject_type === "user";
     if (!isSignedIn && !entitlement?.gen_unlimited) {
       setRefineAuthNeeded(true);
-      setRefineError("Sign in with Google and use 1 Emerald for AI Refine. Failed refines are never charged.");
+      setRefineError("Sign in with Google for 1 free AI Refine try, then 1 Emerald per refine.");
       return;
     }
     setRefineBusy(true);
@@ -1323,12 +1323,24 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                         >
                           {refineBusy ? (
                             <>Refining · {formatElapsed(refineElapsedSec)}</>
-                          ) : (
+                          ) : entitlement?.gen_unlimited ? (
+                            <span>✨ AI Refine</span>
+                          ) : session?.subject.subject_type === "user" && entitlement?.refine_free_available ? (
+                            <>
+                              <span>✨ AI Refine</span>
+                              <span className="ai-refine-cost">Free 1st try</span>
+                            </>
+                          ) : session?.subject.subject_type === "user" ? (
                             <>
                               <span>✨ AI Refine</span>
                               <span className="ai-refine-cost">
                                 <EmeraldIcon size={13} />1
                               </span>
+                            </>
+                          ) : (
+                            <>
+                              <span>✨ AI Refine</span>
+                              <span className="ai-refine-cost">1 free try</span>
                             </>
                           )}
                         </button>
@@ -1362,15 +1374,21 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                               }}
                             />
                           </div>
-                          <span className="ai-refine-note">1 Emerald only on success · Failed refines are never charged.</span>
+                          <span className="ai-refine-note">
+                            {entitlement?.refine_free_available
+                              ? "Using your 1 free try · Failed refines are never charged."
+                              : "1 Emerald only on success · Failed refines are never charged."}
+                          </span>
                         </div>
                       ) : (
                         <span className="ai-refine-note">
-                          {session?.subject.subject_type === "user" || entitlement?.gen_unlimited
-                            ? entitlement?.gen_unlimited
-                              ? "Unlimited preview account · AI Refine enabled."
-                              : "1 Emerald per refine · Failed refines are never charged."
-                            : "Paid feature · Sign in & use 1 Emerald per refine."}
+                          {entitlement?.gen_unlimited
+                            ? "Unlimited preview account · AI Refine enabled."
+                            : session?.subject.subject_type === "user" && entitlement?.refine_free_available
+                              ? "1 free AI Refine included with your account · Then 1 Emerald each."
+                              : session?.subject.subject_type === "user"
+                                ? "1 Emerald per refine · Failed refines are never charged."
+                                : "Sign in with Google for 1 free AI Refine try · Then 1 Emerald each."}
                         </span>
                       )}
                       {refineError && (

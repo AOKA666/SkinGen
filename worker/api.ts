@@ -22,6 +22,7 @@ import {
   countRecent,
   CUSTOM_GENERATE_GEM_COST,
   ensureSubject,
+  hasFreeRefineTrial,
   INSUFFICIENT_GEMS_MESSAGE,
   ipHash,
   ipUsedThisPeriod,
@@ -1019,21 +1020,23 @@ async function refineSkin(request: Request, env: Env): Promise<Response> {
     return withCookies(apiError(400, "invalid_input", "Generate a skin before refining."), guest.setCookie);
   }
 
-  // AI Refine is a paid Emerald feature (1 Emerald per successful refine; never free for guests).
+  // AI Refine: Google sign-in unlocks 1 free try per account, then 1 Emerald per successful refine.
   const unlimitedGen = isUnlimitedGenSubject(env, guest);
   if (!unlimitedGen && guest.subjectType !== "user") {
     return withCookies(
       apiError(
         401,
         "auth_required",
-        "Sign in with Google and use 1 Emerald for AI Refine. Failed refines are never charged.",
+        "Sign in with Google for 1 free AI Refine try, then 1 Emerald per refine.",
         { gem_cost: CUSTOM_GENERATE_GEM_COST, login_url: "/login", pricing_url: "/pricing" },
       ),
       guest.setCookie,
     );
   }
 
-  const payWithGems = guest.subjectType === "user" && !unlimitedGen;
+  const freeTrialAvailable =
+    guest.subjectType === "user" && !unlimitedGen ? await hasFreeRefineTrial(env, guest.subjectId) : false;
+  const payWithGems = guest.subjectType === "user" && !unlimitedGen && !freeTrialAvailable;
   if (payWithGems) {
     try {
       await grantSignInGemOnce(env, guest.subjectId);
@@ -1132,23 +1135,45 @@ async function refineSkin(request: Request, env: Env): Promise<Response> {
       return withCookies(apiError(400, "output_blocked", MSG_OUTPUT_BLOCKED), guest.setCookie);
     }
 
-    // Charge 1 Emerald atomically ONLY after refinement + safety check succeed.
-    if (payWithGems) {
-      const refineId = crypto.randomUUID();
+    // Charge ONLY after refinement + safety check succeed:
+    // - 1st try per signed-in account: claim unique refine_trial:<user_id> (0 Emerald).
+    // - Subsequent tries (or concurrent 2nd click): atomically debit 1 Emerald.
+    let usedFreeTrial = false;
+    if (guest.subjectType === "user" && !unlimitedGen) {
       const doneAt = nowIso();
-      try {
-        await env.DB.batch([
-          spendGemStatement(env, guest.subjectId, doneAt),
-          env.DB.prepare(
+      let needDebit = !freeTrialAvailable;
+      if (freeTrialAvailable) {
+        try {
+          await env.DB.prepare(
             `INSERT INTO emerald_ledger
               (ledger_id,user_id,entry_type,delta,balance_after,job_id,idempotency_key,created_at)
-             VALUES (?, ?, 'refine_debit', -1,
-               (SELECT balance FROM emerald_wallets WHERE user_id = ?), ?, ?, ?)`,
-          ).bind(`refine:${refineId}`, guest.subjectId, guest.subjectId, jobId, `refine:${refineId}`, doneAt),
-        ]);
-      } catch {
-        const gems = await loadGemState(env, guest.subjectId);
-        return withCookies(insufficientGemsResponse(gems?.balance ?? 0), guest.setCookie);
+             VALUES (?, ?, 'refine_trial', 0,
+               COALESCE((SELECT balance FROM emerald_wallets WHERE user_id = ?), 0), ?, ?, ?)`,
+          )
+            .bind(`refine_trial:${guest.subjectId}`, guest.subjectId, guest.subjectId, jobId, `refine_trial:${guest.subjectId}`, doneAt)
+            .run();
+          usedFreeTrial = true;
+        } catch {
+          // Concurrent second request lost the trial UNIQUE constraint: fall back to 1 Emerald debit.
+          needDebit = true;
+        }
+      }
+      if (needDebit) {
+        const refineId = crypto.randomUUID();
+        try {
+          await env.DB.batch([
+            spendGemStatement(env, guest.subjectId, doneAt),
+            env.DB.prepare(
+              `INSERT INTO emerald_ledger
+                (ledger_id,user_id,entry_type,delta,balance_after,job_id,idempotency_key,created_at)
+               VALUES (?, ?, 'refine_debit', -1,
+                 (SELECT balance FROM emerald_wallets WHERE user_id = ?), ?, ?, ?)`,
+            ).bind(`refine:${refineId}`, guest.subjectId, guest.subjectId, jobId, `refine:${refineId}`, doneAt),
+          ]);
+        } catch {
+          const gems = await loadGemState(env, guest.subjectId);
+          return withCookies(insufficientGemsResponse(gems?.balance ?? 0), guest.setCookie);
+        }
       }
     }
 
@@ -1163,6 +1188,7 @@ async function refineSkin(request: Request, env: Env): Promise<Response> {
         skin_data_url: `data:image/png;base64,${toBase64(refined.png)}`,
         summary: refined.summary,
         changed: refined.changed,
+        used_free_trial: usedFreeTrial,
         entitlement,
       }),
       guest.setCookie,

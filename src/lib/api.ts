@@ -261,6 +261,7 @@ export type RefineSkinResponse = {
   skin_data_url: string;
   summary: string;
   changed: boolean;
+  used_free_trial?: boolean;
   entitlement?: Entitlement;
 };
 
