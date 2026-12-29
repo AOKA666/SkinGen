@@ -1,4 +1,5 @@
 import type { GenerateProgressStage } from "../contracts/types";
+import { recordCheck } from "./content-safety/metrics";
 import { chargeSuccess, refundSuccess } from "./session";
 import { generateLiveSkin, type LiveGenerateInput, userFacingGenerateError } from "./generate-live";
 import { persistRelayDiagnostics, relayDiagnosticsFromError } from "./generate-params";
@@ -103,6 +104,7 @@ export async function runLiveGenerateFollowThrough(
 
       await persistJobProgress(env, jobId, "reviewing");
       const out = await gateSkinBeforeDisplay(env, live.png, deps.outputGate);
+      await recordCheck(env, "output", out.verdict, out.reason, jobId);
       if (moderationPre) {
         await persistJobModeration(env, jobId, auditFieldsFromOutput(moderationPre, out));
       } else {

@@ -68,6 +68,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
   const tool = tools.find(t => t.path === window.location.pathname);
   const {
     session,
+    checkingInput,
     prompt,
     model,
     style,
@@ -626,7 +627,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
     showViewer ? (phase === "quota" ? "is-quota" : phase === "download-success" ? "is-success" : "is-result") : phase === "generating" ? "is-generating" : "is-empty",
   ].join(" ");
   const stageLabel = phase === "generating"
-    ? `Generating · 64×64 · ${formatElapsed(elapsedSec)}`
+    ? checkingInput ? `Checking input - ${formatElapsed(elapsedSec)}` : `Generating · 64×64 · ${formatElapsed(elapsedSec)}`
     : hasSkin
       ? `${skinName ?? "Starting skin"} · 64×64`
       : "Example skin · 64×64";
@@ -1126,6 +1127,9 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                       onUserPause={() => setSpinning(false)}
                     />
                   ) : phase === "generating" ? (
+                    checkingInput ? (
+                      <div className="stage-hint is-generating-hint" role="status">Checking your request before generation...</div>
+                    ) : (
                     <GeneratingStage
                       elapsedSec={elapsedSec}
                       source={job?.source ?? (genMode === "free" ? "text" : genMode)}
@@ -1133,6 +1137,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                       isGuest={remaining?.kind === "guest"}
                       progressStage={progressStage ?? job?.progress_stage ?? null}
                     />
+                    )
                   ) : (
                     <div className="stage-example-wrap" aria-label="Skin style preview">
                       <div className="stage-example">

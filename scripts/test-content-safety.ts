@@ -404,3 +404,31 @@ test("output gate parses content arrays, retries once on unparseable output, and
   assert.equal(stillFailed.verdict, "failed");
   assert.equal(stillFailed.reason, "unparseable");
 });
+
+import { moderateUpload } from "../worker/content-safety/output-moderation.ts";
+for (const verdict of ["allow", "block", "timeout"]) {
+  test("upload preflight: " + verdict, async () => {
+    const result = await moderateUpload({ DEEPSEEK_API_KEY: "test" } as Parameters<typeof moderateUpload>[0], new Uint8Array([1]), "jpeg", {
+      fetch: async (_, init) => {
+        assert.match(String(init?.body), /data:image\/jpeg;base64,AQ==/);
+        if (verdict === "timeout") throw new DOMException("timeout", "AbortError");
+        return Response.json({ choices: [{ message: { content: JSON.stringify({ verdict }) } }] });
+      },
+    });
+    assert.equal(result.verdict, verdict === "timeout" ? "failed" : verdict);
+    if (verdict === "timeout") assert.equal(result.reason, "timeout");
+  });
+}
+
+import { recordCheck } from "../worker/content-safety/metrics.ts";
+test("safety events separate outages from blocks and omit free-form reasons", async () => {
+  const rows: unknown[][] = [];
+  const env = { DB: { prepare: () => ({ bind: (...args: unknown[]) => ({ run: () => rows.push(args) }) }) } } as unknown as Parameters<typeof recordCheck>[0];
+  await recordCheck(env, "output", "failed", "http_429", "job123");
+  await recordCheck(env, "upload", "block", "sensitive detail");
+  await recordCheck(env, "prompt", "failed", "sensitive detail");
+  assert.equal(rows[0][1], "safety_check_failed");
+  assert.deepEqual(JSON.parse(String(rows[0][3])), { stage: "output", reason: "http_429", job_id: "job123" });
+  assert.equal(rows[1][1], "safety_check_blocked");
+  assert.ok(!JSON.stringify(rows).includes("sensitive detail"));
+});

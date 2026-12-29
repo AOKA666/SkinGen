@@ -1,3 +1,4 @@
+import { recordCheck } from "./content-safety/metrics";
 import type { GenerateSource, SkinModel } from "../contracts/types";
 import { decodePng, encodePng } from "./image-codec";
 import { persistFailedModelOutput, userFacingGenerateError, GENERATED_PREFIX } from "./generate-live";
@@ -233,6 +234,7 @@ export async function completeGenerateFromRawIfNeeded(
   } catch {
     out = { verdict: "failed", reason: "moderation_error", model: null, checkedAt: new Date().toISOString() };
   }
+  await recordCheck(env, "output", out.verdict, out.reason, jobId);
   await persistOutputModerationResult(env, jobId, out, { noUserText });
   if (out.verdict !== "allow") {
     const message = out.verdict === "block" ? MSG_OUTPUT_BLOCKED : MSG_OUTPUT_FAILED;

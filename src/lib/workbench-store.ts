@@ -43,6 +43,7 @@ export type Phase =
   | "gems-required";
 
 export type WorkbenchState = {
+  checkingInput?: boolean;
   prompt: string;
   model: SkinModel;
   style: SkinStyleId;
@@ -221,6 +222,7 @@ function emit(): void {
 
 export function patchWorkbench(partial: Partial<WorkbenchState>): void {
   state = { ...state, ...partial };
+  if (partial.phase || partial.job) state.checkingInput = partial.checkingInput ?? false;
   emit();
 }
 
@@ -732,7 +734,7 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
       }
       // Copyright notices never block: keep them as a grey light hint only,
       // and clear any stale global error now that a generate succeeded.
-      patchWorkbench({ softNotice: res.soft_notice ?? null, globalError: null });
+      patchWorkbench({ checkingInput: false, softNotice: res.soft_notice ?? null, globalError: null });
       if (res.job.job_id) rememberCurrentGenerateJobId(res.job.job_id);
       if (isActiveGenerateStatus(res.job.job_status)) {
         patchWorkbench({
@@ -896,6 +898,7 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
   patchWorkbench({
     errorText: "",
     phase: "generating",
+    checkingInput: gated,
     skinName,
     startedAt,
     gate: null,

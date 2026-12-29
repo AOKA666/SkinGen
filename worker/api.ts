@@ -1,3 +1,6 @@
+import { recordCheck } from "./content-safety/metrics";
+import { moderateUpload } from "./content-safety/output-moderation";
+import { hasDeepSeek } from "./types";
 import { INSUFFICIENT_GEMS, PRESET_LOOK_IDS, STUB_LABEL, type GenerateSource, type Job, type SkinModel } from "../contracts/types";
 import { parseSkinStyle, type SkinStyleId } from "../shared/skin-styles";
 import { buildMcpack } from "./mcpack";
@@ -514,6 +517,12 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
   // Content safety (local lexicon + Waffo Prompt Sift) before quota charge / job create.
   // Remix or image with no user text → skip Prompt Sift, record as no_user_text.
   const safety = await screenPromptBeforeGenerate(env, prompt);
+  if (safety.hasUserText) {
+    const transport = safety.sift?.transport;
+    const result = transport && transport !== "ok" ? "failed" :
+      safety.allowed ? "allow" : safety.sift?.action === "review" ? "review" : "block";
+    await recordCheck(env, "prompt", result, transport);
+  }
   const moderationPre = auditFieldsFromPre(safety);
   if (!safety.allowed && safety.reject) {
     const jobId = crypto.randomUUID();
@@ -665,6 +674,27 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
   }
   if (guest.subjectType === "guest") await recordRate(env, ip, guest.subjectId, "generate", now);
 
+  if (!hasDeepSeek(env)) {
+    await recordCheck(env, "configuration", "failed", "vision_unavailable");
+    return withCookies(apiError(503, "safety_unavailable", "Safety checks are temporarily unavailable. Please try again shortly."), guest.setCookie);
+  }
+  if (image) {
+    const kind = sniffImage(image);
+    if (kind === "unknown") return withCookies(apiError(400, "invalid_input", "Choose a PNG, JPEG or WebP image."), guest.setCookie);
+    const review = await moderateUpload(env, image, kind);
+    await recordCheck(env, "upload", review.verdict, review.reason);
+    if (review.verdict === "block") {
+      return withCookies(apiError(400, "image_blocked", "This image doesn't meet our usage guidelines. Choose a different image."), guest.setCookie);
+    }
+    if (review.verdict !== "allow") {
+      return withCookies(apiError(503, "safety_unavailable", "We couldn't check your image. Generation hasn't started. Please try again shortly."), guest.setCookie);
+    }
+    // Another tab may have started a job while the vision request was pending.
+    const active = await loadCurrentGenerateJob(env, guest.subjectId, { ipHash: ip, unlimitedGen });
+    if (active && (active.job_status === "queued" || active.job_status === "running") && entitlement.max_concurrent_jobs === 1) {
+      return withCookies(apiError(409, "concurrent_limit", CONCURRENT_LIMIT_MESSAGE, { job: active }), guest.setCookie);
+    }
+  }
   const backend = backendMode(env);
   const jobId = crypto.randomUUID();
   const ttl = num(env, "JOB_TTL_SECONDS", 604800);
@@ -834,6 +864,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
 
   // Output moderation before display / charge (stub workshop skins too).
   const out = await gateSkinBeforeDisplay(env, skin);
+  await recordCheck(env, "output", out.verdict, out.reason, jobId);
   if (out.verdict !== "allow") {
     const message = out.verdict === "block" ? MSG_OUTPUT_BLOCKED : MSG_OUTPUT_FAILED;
     const code = out.verdict === "block" ? "content_blocked" : "content_review";
