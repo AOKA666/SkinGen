@@ -319,6 +319,15 @@ const pages = [
     body: loadBody("image-to-minecraft-skin.html"),
   },
   {
+    path: "/minecraft-ai-skin-generator-from-image",
+    file: "minecraft-ai-skin-generator-from-image/index.html",
+    title: "Minecraft AI Skin Generator from Image — Turn a Photo into a Skin | SkinGen",
+    description:
+      "A minecraft ai skin generator from image: upload a photo or drawing and the generator redraws it onto a wearable 64×64 skin you can preview, edit and download.",
+    indexableLater: true,
+    body: loadBody("minecraft-ai-skin-generator-from-image.html"),
+  },
+  {
     path: "/faq",
     file: "faq/index.html",
     title: "Frequently Asked Questions | SkinGen",
@@ -710,6 +719,17 @@ for (const page of pages) {
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, html);
   console.log("prerendered", page.path, "->", page.file, robots, ld ? "+jsonld" : "");
+}
+
+// Emit sitemap.xml for indexable pages once the official origin is confirmed.
+if (confirmed) {
+  const urls = pages
+    .filter((p) => p.indexableLater)
+    .map((p) => `  <url><loc>${p.path === "/" ? `${siteUrl}/` : `${siteUrl}${p.path}`}</loc></url>`)
+    .join("\n");
+  const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
+  writeFileSync(join(dist, "sitemap.xml"), sitemap);
+  console.log("wrote sitemap.xml with", pages.filter((p) => p.indexableLater).length, "urls");
 }
 
 console.log("prerender done. confirmed domain:", confirmed);

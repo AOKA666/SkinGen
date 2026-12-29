@@ -203,6 +203,9 @@ export function HomeLower({
             <h2>Give your skin a recognizable look</h2>
             <p>Use soft daylight and a front view. Keep the hair, shoulders and outfit in frame. In this example, the red plaid shirt makes the character easier to recognize than a close-up of the face alone.</p>
             <Link to="/image-to-minecraft-skin">Read the image to Minecraft skin guide →</Link>
+            <p style={{marginTop: 12}}>
+              <Link to="/minecraft-ai-skin-generator-from-image">Try the Minecraft AI skin generator from image →</Link>
+            </p>
           </div>
           <div className="photo-pair">
             <figure>

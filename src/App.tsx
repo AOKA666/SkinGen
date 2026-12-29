@@ -20,6 +20,7 @@ import refund from "./content/refund.html?raw";
 import faq from "./content/faq.html?raw";
 import howToApply from "./content/how-to-apply.html?raw";
 import imageToMinecraftSkin from "./content/image-to-minecraft-skin.html?raw";
+import minecraftAiSkinGeneratorFromImage from "./content/minecraft-ai-skin-generator-from-image.html?raw";
 import about from "./content/about.html?raw";
 import notFound from "./content/not-found.html?raw";
 
@@ -63,6 +64,7 @@ export default function App() {
         <Route path="/minecraft-skin-viewer" element={<Showcase />} />
         <Route path="/how-to-apply" element={<StaticPage body={howToApply} />} />
         <Route path="/image-to-minecraft-skin" element={<StaticPage body={imageToMinecraftSkin} />} />
+        <Route path="/minecraft-ai-skin-generator-from-image" element={<StaticPage body={minecraftAiSkinGeneratorFromImage} />} />
         <Route path="/faq" element={<StaticPage body={faq} />} />
         <Route path="/about" element={<StaticPage body={about} />} />
         <Route path="/contact" element={<ContactPage />} />
