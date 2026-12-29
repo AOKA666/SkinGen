@@ -83,6 +83,18 @@ export function Tips({tool}: {tool: typeof tools[number]}) {
     <div className="seo-block">
       <p className="kicker">Explore more</p>
       <h2>More Minecraft skin tools &amp; guides</h2>
+      {tool.path === "/minecraft-skins" ? (
+        <p>
+          Downloaded a skin? See <Link to="/how-to-apply">how to apply a minecraft skin</Link> to
+          import it in Java Edition or Bedrock without losing the overlay layers.
+        </p>
+      ) : null}
+      {tool.path === "/minecraft-skin-editor" ? (
+        <p>
+          Prefer assembling a skin instead of painting? The <Link to="/minecraft-skin-maker">free minecraft skin maker</Link> builds
+          a 64×64 skin from presets with a live 3D preview, no AI credits needed.
+        </p>
+      ) : null}
       <nav className="tool-links" aria-label="Related skin tools">
         <Link to="/">Image to Skin AI</Link>
         {tools.filter(t => t.path !== tool.path).map(t => <Link key={t.path} to={t.path}>{t.h}</Link>)}
