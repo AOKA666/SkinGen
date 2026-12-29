@@ -384,6 +384,26 @@ export async function googleAuthCallback(request: Request, env: Env, url: URL): 
 
   await recordWorkerEvent(env, { name: "login_success", path: "/api/auth/google/callback" }).catch(() => undefined);
   const target = new URL(safeReturnTo(row.return_to), url.origin);
+  // If the guest clicked AI Refine before signing in, transfer that just-generated
+  // skin from their HttpOnly guest cookie to the signed-in account so the page can
+  // immediately restore the skin and start refining with zero extra clicks.
+  const refineJob = target.searchParams.get("refineJob")?.trim() || "";
+  const guestId = cookieValue(request, cookieName(env, "guest"));
+  if (refineJob && guestId && guestId !== userId && /^[a-zA-Z0-9_-]{8,80}$/.test(guestId)) {
+    try {
+      await env.DB.prepare(
+        `UPDATE jobs
+            SET subject_id = ?, updated_at = ?
+          WHERE job_id = ? AND subject_id = ? AND job_type = 'generate'
+            AND job_status = 'succeeded' AND (expires_at IS NULL OR expires_at > ?)`,
+      )
+        .bind(userId, now, refineJob, guestId, now)
+        .run();
+    } catch (err) {
+      const detail = err instanceof Error ? `${err.name}: ${err.message}` : "error";
+      console.error("refine job transfer failed", detail);
+    }
+  }
   if (gemGrant.granted) target.searchParams.set("welcomeGem", "1");
   const dest = target.pathname + target.search + target.hash;
   const res = new Response(null, { status: 303, headers: { location: dest } });

@@ -13,6 +13,7 @@ import { clearEditorPixelCache, getEditorPixelCache } from "../lib/editor-pixel-
 import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
 import {
   ApiError,
+  getJob,
   getRefineProgress,
   getSession,
   jobRawUrl,
@@ -126,11 +127,12 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
   const [refineStage, setRefineStage] = useState<RefineProgressStage | null>(null);
   const [refineElapsedSec, setRefineElapsedSec] = useState(0);
   const [refineError, setRefineError] = useState<string | null>(null);
-  const [refineAuthNeeded, setRefineAuthNeeded] = useState(false);
   const [refineSummary, setRefineSummary] = useState<string | null>(null);
   const [originalSkinUrl, setOriginalSkinUrl] = useState<string | null>(null);
   const [refinedSkinUrl, setRefinedSkinUrl] = useState<string | null>(null);
   const [viewingRefined, setViewingRefined] = useState(false);
+  const [pendingAutoRefine, setPendingAutoRefine] = useState<{ jobId: string; instruction: string } | null>(null);
+  const pendingRefineAfterAuthRef = useRef<{ jobId: string; instruction: string } | null>(null);
   const [examplePose, setExamplePose] = useState<{ back: boolean }>();
   const [reducedMotion, setReducedMotion] = useState(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -295,6 +297,82 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
     };
   }, []);
 
+  const PENDING_REFINE_KEY = "skingen.pending_refine";
+
+  const redirectToGoogleForRefine = (jobId: string, instruction: string) => {
+    try {
+      window.sessionStorage.setItem(
+        PENDING_REFINE_KEY,
+        JSON.stringify({ jobId, instruction: instruction.trim(), savedAt: Date.now() }),
+      );
+    } catch {
+      /* sessionStorage unavailable */
+    }
+    const basePath = typeof window !== "undefined" ? window.location.pathname : "/";
+    const candidate = `${basePath}?refineJob=${encodeURIComponent(jobId)}`;
+    const nextPath = candidate.length <= 190 ? candidate : `/?refineJob=${encodeURIComponent(jobId)}`;
+    window.location.assign(`/api/auth/google?next=${encodeURIComponent(nextPath)}`);
+  };
+
+  // Capture ?refineJob=<id> right after returning from Google sign-in and strip it from the URL.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    const refineJob = url.searchParams.get("refineJob")?.trim();
+    if (!refineJob) return;
+    let savedInstruction = "";
+    try {
+      const raw = window.sessionStorage.getItem(PENDING_REFINE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { jobId?: string; instruction?: string };
+        if (parsed.jobId === refineJob && typeof parsed.instruction === "string") {
+          savedInstruction = parsed.instruction;
+        }
+      }
+      window.sessionStorage.removeItem(PENDING_REFINE_KEY);
+    } catch {
+      /* ignore storage errors */
+    }
+    pendingRefineAfterAuthRef.current = { jobId: refineJob, instruction: savedInstruction };
+    url.searchParams.delete("refineJob");
+    const clean = url.pathname + (url.searchParams.toString() ? `?${url.searchParams.toString()}` : "") + url.hash;
+    window.history.replaceState(null, "", clean);
+  }, []);
+
+  // Once signed-in session loads, restore the pre-login generated skin and auto-start AI Refine.
+  useEffect(() => {
+    if (session?.subject.subject_type !== "user") return;
+    const pending = pendingRefineAfterAuthRef.current;
+    if (!pending) return;
+    pendingRefineAfterAuthRef.current = null;
+    let cancelled = false;
+    void getJob(pending.jobId)
+      .then((res) => {
+        if (cancelled) return;
+        const restored = res.job;
+        if (restored.job_status !== "succeeded" || !restored.asset_url) return;
+        clearEditorPixelCache();
+        setLiveTextureActive(false);
+        latestSnapshotRef.current = null;
+        patchWorkbench({
+          job: restored,
+          model: restored.model,
+          skinUrl: `${restored.asset_url}?t=${Date.now()}`,
+          skinName: "Starting skin",
+          phase: "result",
+          dirty: false,
+          spinning: true,
+          errorText: "",
+          globalError: null,
+        });
+        setPendingAutoRefine({ jobId: restored.job_id, instruction: pending.instruction });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.subject.subject_type]);
+
   // Reset AI Refine before/after state whenever a new generated job becomes active.
   useEffect(() => {
     setRefineInstruction("");
@@ -302,7 +380,6 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
     setRefineStage(null);
     setRefineElapsedSec(0);
     setRefineError(null);
-    setRefineAuthNeeded(false);
     setRefineSummary(null);
     setOriginalSkinUrl(null);
     setRefinedSkinUrl(null);
@@ -339,27 +416,17 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
     };
   }, [refineBusy, job?.job_id]);
 
-  const onRefineSkin = async () => {
-    if (!job?.job_id || refineBusy || phase === "generating") return;
-    const isSignedIn = session?.subject.subject_type === "user";
-    if (!isSignedIn && !entitlement?.gen_unlimited) {
-      setRefineAuthNeeded(true);
-      setRefineError("Sign in with Google for 1 free AI Refine try, then 1 Emerald per refine.");
-      return;
-    }
+  const executeRefine = async (targetJobId: string, instructionText: string, savedOriginalUrl: string | null, baseMode: "latest" | "original") => {
     setRefineBusy(true);
     setRefineStage("preparing");
     setRefineError(null);
-    setRefineAuthNeeded(false);
-    const savedOriginal = originalSkinUrl ?? skinUrl;
-    const baseMode = refinedSkinUrl && viewingRefined ? "latest" : "original";
     try {
       const res = await refineGeneratedSkin({
-        jobId: job.job_id,
-        instruction: refineInstruction,
+        jobId: targetJobId,
+        instruction: instructionText,
         base: baseMode,
       });
-      if (savedOriginal && !originalSkinUrl) setOriginalSkinUrl(savedOriginal);
+      if (savedOriginalUrl && !originalSkinUrl) setOriginalSkinUrl(savedOriginalUrl);
       setRefinedSkinUrl(res.skin_data_url);
       setViewingRefined(true);
       setRefineSummary(res.summary);
@@ -368,19 +435,42 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
       setLiveTextureActive(false);
       latestSnapshotRef.current = null;
       patchWorkbench({ skinUrl: res.skin_data_url, dirty: false });
-      // Refresh header Emerald balance immediately after successful paid refine.
+      // Refresh header Emerald balance immediately after successful refine.
       void getSession()
         .then((fresh) => patchWorkbench({ session: fresh }))
         .catch(() => undefined);
     } catch (err) {
       if (err instanceof ApiError && err.code === "auth_required") {
-        setRefineAuthNeeded(true);
+        redirectToGoogleForRefine(targetJobId, instructionText);
+        return;
       }
       setRefineError(safeVisitorErrorMessage(err, "Could not refine this skin right now. No Emerald was charged."));
     } finally {
       setRefineBusy(false);
       setRefineStage(null);
     }
+  };
+
+  // Auto-trigger AI Refine right after returning from Google sign-in once the job is restored.
+  useEffect(() => {
+    if (!pendingAutoRefine || job?.job_id !== pendingAutoRefine.jobId || !skinUrl) return;
+    const req = pendingAutoRefine;
+    setPendingAutoRefine(null);
+    if (req.instruction) setRefineInstruction(req.instruction);
+    void executeRefine(req.jobId, req.instruction, skinUrl, "original");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingAutoRefine, job?.job_id, skinUrl]);
+
+  const onRefineSkin = async () => {
+    if (!job?.job_id || refineBusy || phase === "generating") return;
+    const isSignedIn = session?.subject.subject_type === "user";
+    if (!isSignedIn && !entitlement?.gen_unlimited) {
+      redirectToGoogleForRefine(job.job_id, refineInstruction);
+      return;
+    }
+    const savedOriginal = originalSkinUrl ?? skinUrl;
+    const baseMode = refinedSkinUrl && viewingRefined ? "latest" : "original";
+    await executeRefine(job.job_id, refineInstruction, savedOriginal, baseMode);
   };
 
   const switchRefineView = (showRefined: boolean) => {
@@ -1394,12 +1484,6 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                       {refineError && (
                         <div className="ai-refine-error-box" role="alert">
                           <p className="ai-refine-error">{refineError}</p>
-                          {refineAuthNeeded && (
-                            <div className="ai-refine-auth-links">
-                              <Link className="btn btn-mini btn-primary" to="/login">Sign in</Link>
-                              <Link className="btn btn-mini" to="/pricing">Buy Emeralds</Link>
-                            </div>
-                          )}
                         </div>
                       )}
                       {refinedSkinUrl && originalSkinUrl && (
