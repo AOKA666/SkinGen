@@ -690,14 +690,20 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
       void getGenerateProgress()
         .then((prog) => {
           if (progressStop || id !== runId || state.phase !== "generating") return;
-          if (prog.job?.progress_stage) {
-            patchWorkbench({ progressStage: prog.job.progress_stage });
+          if (prog.job) {
+            // Once the server has created a running/queued job, preflight safety checks
+            // have already passed — transition out of "Checking your request..." into the
+            // live GeneratingStage immediately and mirror server progress_stage.
+            patchWorkbench({
+              checkingInput: false,
+              ...(prog.job.progress_stage ? { progressStage: prog.job.progress_stage } : {}),
+            });
           }
         })
         .catch(() => undefined)
         .finally(() => {
           if (!progressStop && id === runId && state.phase === "generating") {
-            progressTimer = setTimeout(pollLiveProgress, 2200);
+            progressTimer = setTimeout(pollLiveProgress, 1800);
           }
         });
     };
@@ -712,7 +718,7 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
       // Poll lightweight server-side progress while POST /api/generate is in flight
       // (skip when tests override generateFn).
       if (generateFn === generateSkin && typeof window !== "undefined") {
-        progressTimer = setTimeout(pollLiveProgress, 1200);
+        progressTimer = setTimeout(pollLiveProgress, 600);
       }
       const res = await generateFn({
         prompt,

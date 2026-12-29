@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { SkinViewer, WalkingAnimation } from "skinview3d";
+import { SkinViewer } from "skinview3d";
 import { DirectionalLight } from "three";
 import { parts, rect, type PartKey } from "@shared/param-skin/uv";
 import { applyVoxelOuterLayers, clearVoxelOuterLayers } from "../lib/voxel-outer-layer";
+import { NaturalWalkAnimation, resetPlayerPose } from "../lib/walk-animation";
 
 export type PreviewAngle = "front" | "back" | "arms";
 
@@ -212,13 +213,13 @@ export function SkinPreview3D({
     viewer.autoRotate = autoRotateRef.current;
     viewer.background = null;
 
-    // Camera-attached 3D studio rig: crisp side-front key + soft fill so 3D voxel edges pop
-    // AND the back stays just as bright and readable as the front from every angle (360°).
-    viewer.globalLight.intensity = 2.15;
-    viewer.cameraLight.intensity = 0.25;
-    const keyLight = new DirectionalLight(0xfffaf0, 1.35);
-    keyLight.position.set(16, 14, 14);
-    const fillLight = new DirectionalLight(0xdce8ff, 0.6);
+    // Camera-attached 3D studio rig: balanced 360° studio lighting so 3D voxel edges pop
+    // without blowing out pale skin or silver hair when limbs swing upward during walking.
+    viewer.globalLight.intensity = 1.75;
+    viewer.cameraLight.intensity = 0.15;
+    const keyLight = new DirectionalLight(0xfffaf0, 0.95);
+    keyLight.position.set(16, 12, 14);
+    const fillLight = new DirectionalLight(0xdce8ff, 0.45);
     fillLight.position.set(-16, 6, 8);
     viewer.camera.add(keyLight, keyLight.target, fillLight, fillLight.target);
 
@@ -329,9 +330,10 @@ export function SkinPreview3D({
     if (!viewer || viewer.disposed) return;
     const current = viewer.animation;
     if (walkActive) {
-      if (!(current instanceof WalkingAnimation)) viewer.animation = new WalkingAnimation();
-    } else if (current instanceof WalkingAnimation) {
+      if (!(current instanceof NaturalWalkAnimation)) viewer.animation = new NaturalWalkAnimation();
+    } else if (current instanceof NaturalWalkAnimation) {
       viewer.animation = null;
+      resetPlayerPose(viewer.playerObject);
     }
     // skinUrl intentionally excluded: a texture change must not restart walking.
   }, [walkActive, model, variant]);

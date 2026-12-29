@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SkinViewer, WalkingAnimation } from "skinview3d";
+import { SkinViewer } from "skinview3d";
 import { DirectionalLight, Raycaster, Vector2, type Object3D } from "three";
 import type { PartKey } from "@shared/param-skin/uv";
 import { getEditorPixelCache, setEditorPixelCache } from "../lib/editor-pixel-cache";
 import { applyVoxelOuterLayers, clearVoxelOuterLayers } from "../lib/voxel-outer-layer";
+import { NaturalWalkAnimation, resetPlayerPose } from "../lib/walk-animation";
 import {
   FACE_LABELS,
   PART_LABELS,
@@ -399,12 +400,12 @@ export function SkinEditor3D({
     viewer.controls.enablePan = false;
     viewer.playerWrapper.rotation.set(0.1, 0.45, 0);
 
-    // Match SkinPreview3D's 360° camera-attached studio lighting so back & sides edit clearly.
-    viewer.globalLight.intensity = 2.15;
-    viewer.cameraLight.intensity = 0.25;
-    const keyLight = new DirectionalLight(0xfffaf0, 1.35);
-    keyLight.position.set(16, 14, 14);
-    const fillLight = new DirectionalLight(0xdce8ff, 0.6);
+    // Match SkinPreview3D's balanced 360° camera-attached studio lighting without clipping pale skin/hair.
+    viewer.globalLight.intensity = 1.75;
+    viewer.cameraLight.intensity = 0.15;
+    const keyLight = new DirectionalLight(0xfffaf0, 0.95);
+    keyLight.position.set(16, 12, 14);
+    const fillLight = new DirectionalLight(0xdce8ff, 0.45);
     fillLight.position.set(-16, 6, 8);
     viewer.camera.add(keyLight, keyLight.target, fillLight, fillLight.target);
 
@@ -457,18 +458,12 @@ export function SkinEditor3D({
         setHoverInfo("");
         uploadToViewer(null);
       }
-      if (!(viewer.animation instanceof WalkingAnimation)) {
-        viewer.animation = new WalkingAnimation();
+      if (!(viewer.animation instanceof NaturalWalkAnimation)) {
+        viewer.animation = new NaturalWalkAnimation();
       }
     } else {
       if (viewer.animation) viewer.animation = null;
-      const skin = viewer.playerObject.skin;
-      skin.head.rotation.set(0, 0, 0);
-      skin.body.rotation.set(0, 0, 0);
-      skin.rightArm.rotation.set(0, 0, 0);
-      skin.leftArm.rotation.set(0, 0, 0);
-      skin.rightLeg.rotation.set(0, 0, 0);
-      skin.leftLeg.rotation.set(0, 0, 0);
+      resetPlayerPose(viewer.playerObject);
     }
   }, [walking, model, uploadToViewer]);
 
