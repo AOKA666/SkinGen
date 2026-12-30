@@ -63,9 +63,18 @@ export function paintDesign(p: Painter, s: SkinSpec) {
   const oldLock = p.lockOn;
   p.lockOn = true;
   try {
+    const unmasked = s.hat.style !== "mask" && s.hat.style !== "helmet";
     if (design.clear) {
+      const headOInk = design.patches.reduce((sum, patch) => {
+        if (patch.part !== "headO") return sum;
+        let n = 0;
+        for (const row of patch.rows) for (const ch of row) if (ch !== "." && ch !== "-") n++;
+        return sum + n;
+      }, 0);
       for (const part of design.clear) {
         if (!part.endsWith("O")) continue;
+        // Never wipe 3D parametric hair bangs on headO unless masked/helmeted, bald, or repainted in full.
+        if (part === "headO" && unmasked && s.hair.style !== "none" && headOInk < 24) continue;
         for (const face of FACES) {
           const [w, h] = p.dims(part, face);
           p.clearRect(part, face, 0, 0, w, h);
@@ -86,8 +95,12 @@ export function paintDesign(p: Painter, s: SkinSpec) {
           if (key === ".") continue;
           const x = Math.round((patch.x + i) * (actual - 1) / (width - 1));
           const paint = (k: string, f: string, u: number) => {
-            if ((k === "headO" || k === "head") && f === "front" && s.hat.style !== "mask" && s.hat.style !== "helmet"
-                && (y === 4 || y === 5) && [1, 2, 5, 6].includes(u) && key !== "-") return;
+            if (unmasked && f === "front" && key !== "-") {
+              // Protect the entire unmasked facial feature zone on head.front from double-exposed ASCII faces.
+              if (k === "head" && y >= 2 && y <= 7 && u >= 1 && u <= 6) return;
+              // Protect eye pixels on headO.front so overlays never cover eyes.
+              if (k === "headO" && (y === 4 || y === 5) && [1, 2, 5, 6].includes(u)) return;
+            }
             if (key === "-") p.clearRect(k, f, u, y, 1, 1);
             else p.px(k, f, u, y, design.palette[key]!, 0);
           };

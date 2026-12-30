@@ -189,13 +189,27 @@ function eyes(p: Painter, S: SkinSpec) {
 function mouth(p: Painter, S: SkinSpec) {
   const skRgb = rgb(S.skin);
   const coolSkin = skRgb[2] >= skRgb[0] - 6;
+  const isNeutralWhiteSkin =
+    skRgb[0] > 215 &&
+    skRgb[1] > 215 &&
+    skRgb[2] > 215 &&
+    Math.max(skRgb[0], skRgb[1], skRgb[2]) - Math.min(skRgb[0], skRgb[1], skRgb[2]) < 18;
   const m = ({
-    smile: mix(S.skin, "#be555c", S.eyes.style === "anime" ? 0.48 : 0.72),
-    flat: mix(S.skin, "#7a4442", S.eyes.style === "anime" ? 0.42 : 0.65),
+    smile: isNeutralWhiteSkin ? "#2a2c34" : mix(S.skin, "#be555c", S.eyes.style === "anime" ? 0.48 : 0.72),
+    flat: isNeutralWhiteSkin ? "#383b44" : mix(S.skin, "#7a4442", S.eyes.style === "anime" ? 0.42 : 0.65),
     open: "#62222c",
   } as Record<string, string>)[S.mouth];
   if (m) {
-    [3, 4].forEach((x) => p.px("head", "front", x, 6, S.photo && S.mouth !== "open" ? mix(S.skin, m, 0.42) : m, 0));
+    const lipCol = isNeutralWhiteSkin
+      ? m
+      : S.photo && S.mouth !== "open"
+        ? mix(S.skin, m, 0.42)
+        : m;
+    [3, 4].forEach((x) => p.px("head", "front", x, 6, lipCol, 0));
+    if (isNeutralWhiteSkin && S.mouth === "smile") {
+      // Softly tapered smile ends at y=6 so Roblox/toy neutral-white heads read cleanly without touching y=5 eyes.
+      [2, 5].forEach((x) => p.px("head", "front", x, 6, mix(S.skin, m, 0.25), 0));
+    }
     if (S.mouth === "open") [3, 4].forEach((x) => p.px("head", "front", x, 7, mix("#62222c", S.skin, 0.25), 0));
   }
   const blushTint = coolSkin ? "#d89ad6" : "#ff889e";

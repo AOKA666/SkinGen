@@ -228,3 +228,83 @@ test("applyRefineDelta supports full coat silhouette redraw with design.clear + 
   const rInnerOpen = ((rfy + 3) * 64 + (rfx + 3)) * 4;
   assert.equal(pixels[rInnerOpen + 3], 0, "open-front center stays transparent on rLegO");
 });
+
+test("applyRefineDelta blocks headO hair wipes, ASCII face corruption, and noisy base limb overwrites", () => {
+  const base = sanitize({
+    slim: false,
+    skin: "#d8dadf",
+    hair: { style: "spiky", color: "#6e4024" },
+    eyes: { style: "normal", color: "#1c1d22" },
+    mouth: "flat",
+    top: { style: "jacket", color: "#1c1f26", accent: "#1270e0" },
+    bottom: { style: "jeans", color: "#1b1e24", accent: "#1b1e24" },
+    shoes: { style: "sneaker", color: "#f2f4f8" },
+  });
+
+  // Simulate a destructive refine output like the Roblox Bacon Hair regression:
+  // tries to clear headO (wiping spiky hair bangs), hand-draw an ASCII face on head.front,
+  // and scribble grey/dark noise over base rArm (hands) and base rLeg (pants),
+  // alongside legitimate specPatch + bodyO chest print improvements.
+  const refined = applyRefineDelta(base, {
+    summary: "Brighter skin, smiling face, blue graphic tee.",
+    replaceDesign: true,
+    specPatch: {
+      skin: "#f3f4f7",
+      mouth: "smile",
+    },
+    design: {
+      clear: ["headO", "rArmO"],
+      palette: { K: "#101010", G: "#999999", B: "#1068d8" },
+      patches: [
+        { part: "head", face: "front", x: 1, y: 3, rows: "KK..KK/.KKKK./K....K" },
+        { part: "rArm", face: "front", x: 0, y: 8, mirror: true, rows: "GGGG/GGGG/GGGG/GGGG" },
+        { part: "rLeg", face: "front", x: 0, y: 0, mirror: true, rows: "K.K./.K.K/K.K." },
+        { part: "bodyO", face: "front", x: 3, y: 3, rows: "KB/BK" },
+      ],
+    },
+  });
+
+  // headO must NOT be cleared without >=24 replacement headO pixels
+  assert.ok(!(refined.spec.design?.clear ?? []).includes("headO"), "headO clear must be blocked to preserve 3D hair bangs");
+  // Destructive head.front face patch and base rArm/rLeg patches must be stripped
+  assert.equal(refined.spec.design?.patches.length, 1, "only valid bodyO chest graphic patch should remain");
+  assert.equal(refined.spec.design?.patches[0]?.part, "bodyO");
+  assert.equal(refined.spec.skin, "#f3f4f7");
+  assert.equal(refined.spec.mouth, "smile");
+
+  const { pixels, rep } = render(refined.spec, false);
+  assert.equal(rep.baseHole, 0);
+  assert.equal(rep.stray, 0);
+
+  const P = parts(false);
+  // 1) Spiky brown hair bangs on headO.front y=1 remain opaque & brown (not wiped bald!)
+  const [hox, hoy] = rect(P.headO, "front");
+  let opaqueHairBangs = 0;
+  for (let x = 0; x < 8; x++) {
+    const o = ((hoy + 1) * 64 + (hox + x)) * 4;
+    if (pixels[o + 3] === 255 && pixels[o]! > pixels[o + 2]!) opaqueHairBangs++;
+  }
+  assert.ok(opaqueHairBangs >= 4, `expected >=4 brown spiky hair bang pixels on headO.front y=1, got ${opaqueHairBangs}`);
+
+  // 2) Unmasked face corners at y=6, x=1 and x=6 remain bright white skin (no black clown dots!)
+  const [hfx, hfy] = rect(P.head, "front");
+  const cornerL = ((hfy + 6) * 64 + (hfx + 1)) * 4;
+  const cornerR = ((hfy + 6) * 64 + (hfx + 6)) * 4;
+  assert.ok(pixels[cornerL]! > 190 && pixels[cornerR]! > 190, "face cheeks at y=6 x=1,6 must remain bright skin");
+
+  // 3) Neutral-white head smile at y=6, x=3..4 renders crisp dark charcoal (not washed-out pink)
+  const smilePx = ((hfy + 6) * 64 + (hfx + 3)) * 4;
+  assert.ok(pixels[smilePx]! < 90 && pixels[smilePx + 1]! < 90, "neutral-white head smile should render crisp dark charcoal");
+
+  // 4) Bare right hand on rArm.front y=10 stays bright white skin (not overwritten by grey GGGG box!)
+  const [rax, ray] = rect(P.rArm, "front");
+  const handPx = ((ray + 10) * 64 + (rax + 1)) * 4;
+  assert.ok(pixels[handPx]! > 195, `bare hand should remain bright skin (>195), got ${pixels[handPx]}`);
+
+  // 5) buildRefinePrompt exposes skin & mouth in compactSpec and forbids headO clear / head.front face painting
+  const promptText = buildRefinePrompt(base, { hasReferenceImage: true });
+  assert.match(promptText, /"skin":"#d8dadf"/);
+  assert.match(promptText, /"mouth":"flat"/);
+  assert.match(promptText, /NEVER paint face\/eyes\/mouth/);
+  assert.match(promptText, /NEVER put "headO" in design\.clear/);
+});

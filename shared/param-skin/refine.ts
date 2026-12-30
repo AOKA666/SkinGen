@@ -233,10 +233,89 @@ function mergeSub(base: unknown, patch: unknown): unknown {
   return patch;
 }
 
+function countDesignCells(design: PixelDesign, targetPart: PartKey): number {
+  let n = 0;
+  for (const p of design.patches) {
+    const matchesDirect = p.part === targetPart;
+    const matchesMirror =
+      p.mirror === true &&
+      ((p.part === "rArmO" && targetPart === "lArmO") ||
+        (p.part === "lArmO" && targetPart === "rArmO") ||
+        (p.part === "rLegO" && targetPart === "lLegO") ||
+        (p.part === "lLegO" && targetPart === "rLegO"));
+    if (!matchesDirect && !matchesMirror) continue;
+    for (const row of p.rows) {
+      for (const ch of row) if (ch !== "." && ch !== "-") n++;
+    }
+  }
+  return n;
+}
+
+/**
+ * Strip destructive AI-refine artifacts that routinely degrade clean parametric skins:
+ * - Clearing `headO` when unmasked/haired without repainting replacement 3D hair/hat (>=24 cells)
+ * - Clearing limb overlays (`rArmO`/`lArmO`/`rLegO`/`lLegO`) without painting replacement pixels on them
+ * - Painting hand-drawn ASCII face pixels onto `head.front` facial zone (y=2..7, x=1..6) when unmasked
+ * - Scribbling noisy patches over base limb layers (`rArm`/`lArm`/`rLeg`/`lLeg`) instead of overlays
+ */
+function guardRefineDesign(design: PixelDesign | undefined, spec: SkinSpec): PixelDesign | undefined {
+  if (!design) return undefined;
+  const unmasked = spec.hat.style !== "mask" && spec.hat.style !== "helmet";
+  const headOInk = countDesignCells(design, "headO");
+
+  const nextClear = (design.clear ?? []).filter((part) => {
+    if (part === "headO" && unmasked && spec.hair.style !== "none" && headOInk < 24) return false;
+    if (part === "rArmO" || part === "lArmO" || part === "rLegO" || part === "lLegO") {
+      return countDesignCells(design, part) > 0;
+    }
+    return true;
+  });
+
+  const nextPatches: PixelDesign["patches"] = [];
+  for (const p of design.patches) {
+    // Base limbs carry parametric shading, bare hands, pants, socks, and sneakers.
+    // Refine must layer garment details on overlays (rArmO/lArmO/rLegO/lLegO) instead of overwriting base limbs.
+    if (p.part === "rArm" || p.part === "lArm" || p.part === "rLeg" || p.part === "lLeg") {
+      continue;
+    }
+
+    if (unmasked && p.part === "head" && p.face === "front") {
+      let hasInk = false;
+      const filteredRows = p.rows.map((row, j) => {
+        const y = p.y + j;
+        let out = "";
+        for (let i = 0; i < row.length; i++) {
+          const ch = row[i]!;
+          const x = p.x + i;
+          if (ch !== "." && y >= 2 && y <= 7 && x >= 1 && x <= 6) {
+            out += ".";
+          } else {
+            if (ch !== ".") hasInk = true;
+            out += ch;
+          }
+        }
+        return out;
+      });
+      if (hasInk) nextPatches.push({ ...p, rows: filteredRows });
+      continue;
+    }
+
+    nextPatches.push(p);
+  }
+
+  if (!nextPatches.length && !nextClear.length) return undefined;
+  return {
+    palette: design.palette,
+    patches: nextPatches,
+    ...(nextClear.length ? { clear: nextClear } : {}),
+  };
+}
+
 /**
  * Apply an AI visual-critique delta onto the current SkinSpec safely:
  * - Preserves slim/seed/shade/texture and untouched face/body fields.
  * - Deep-merges whitelisted garment/hair/accessory fields in specPatch.
+ * - Guards against destructive headO hair wipes, double-exposed ASCII faces, and base-limb scribbles.
  * - Layers incremental V2 design patches on top of existing patches (or replaces if replaceDesign=true).
  */
 export function applyRefineDelta(baseSpec: SkinSpec, rawDelta: unknown): RefineResult {
@@ -283,7 +362,9 @@ export function applyRefineDelta(baseSpec: SkinSpec, rawDelta: unknown): RefineR
   mergedRaw.shade = baseSpec.shade;
   mergedRaw.texture = baseSpec.texture;
 
-  const incomingDesign = sanitizeDesign(delta.design);
+  // Sanitize structural fields first so design guards know final hat/hair styles.
+  const structuralSpec = sanitize({ ...mergedRaw, design: undefined });
+  const incomingDesign = guardRefineDesign(sanitizeDesign(delta.design), structuralSpec);
   const nextDesign = mergePixelDesigns(baseSpec.design, incomingDesign, delta.replaceDesign === true);
   if (nextDesign) mergedRaw.design = nextDesign;
   else delete mergedRaw.design;
@@ -294,12 +375,17 @@ export function applyRefineDelta(baseSpec: SkinSpec, rawDelta: unknown): RefineR
   return { spec: nextSpec, summary, changed };
 }
 
-/** Build a visual-critique prompt that can boldly fix garment silhouettes, length, 360° shapes, and details. */
+/** Build a disciplined visual-critique prompt: preserve clean parametric face/hair/shading, fix real gaps via specPatch first, then surgical overlay patches. */
 export function buildRefinePrompt(
   currentSpec: SkinSpec,
   opts: { instruction?: string; hasReferenceImage: boolean; originalPrompt?: string },
 ): string {
   const compactSpec = {
+    skin: currentSpec.skin,
+    mouth: currentSpec.mouth,
+    blush: currentSpec.blush,
+    glasses: currentSpec.glasses,
+    ...(currentSpec.glasses ? { glassesColor: currentSpec.glassesColor } : {}),
     hair: currentSpec.hair,
     eyes: currentSpec.eyes,
     hat: currentSpec.hat,
@@ -318,22 +404,24 @@ export function buildRefinePrompt(
     ? "Image 1 = original reference. Image 2 = CURRENT 64x64 Minecraft skin (Left=Front, Middle=Right Side, Right=Back)."
     : `Current 64x64 Minecraft skin (Left=Front, Middle=Right Side, Right=Back). Original description: ${originalPrompt || "(none)"}`;
 
-  return `You are a senior Minecraft 64x64 pixel-art skin artist doing a ONE-SHOT visual redesign & refinement. Output ONE compact JSON object (no prose/fence).
+  return `You are a senior Minecraft 64x64 pixel-art skin artist doing a ONE-SHOT visual critique & precision refinement. Output ONE compact JSON object (no prose/fence).
 ${imageDesc}
 Current spec: ${JSON.stringify(compactSpec)}
-${instruction ? `USER REQUEST (top priority): ${instruction}` : "Task: Visually compare Image 1 (Reference) vs Image 2 (Front, Side, Back). Prioritize OVERALL SILHOUETTE & GARMENT SHAPE first (coat/robe/dress/cloak length, skirt/shorts cut, sleeve length, cape, collar/lapels, hair volume, hat shape), then signature 360° details and shading."}
+${instruction ? `USER REQUEST (top priority): ${instruction}` : "Task: Compare Image 1 (Reference) vs Image 2 (Front, Side, Back). PRESERVE everything that already looks clean and faithful (especially 3D hair bangs, clean face, shaded jacket/pants/hands/shoes). Fix ONLY genuine mismatches in colors, garment cut/length, silhouette, and missing signature motifs."}
 Return JSON:
-{"summary":"short English summary <=18 words","specPatch":{...changed structural fields},"replaceDesign":true,"design":{"clear":["bodyO","rLegO","lLegO"],"palette":{"A":"#rrggbb","B":"#rrggbb"},"patches":[{"part":"rLegO","face":"front","x":0,"y":0,"mirror":true,"rows":"AB../AB../AB.."}]}}
-CRITICAL SILHOUETTE & STRUCTURE RULES:
-1. Do NOT just tweak tiny color spots when the garment shape or length is wrong! Boldly redraw the whole garment structure across specPatch + design so the silhouette truly matches Image 1 from Front, Side, AND Back.
-2. HOW TO EXTEND LONG COATS / TRENCHCOATS / TAILCOATS / ROBES / CLOAKS / DRESSES BELOW THE WAIST:
-   - body(8x12) stops at the waist (y=11). ANY garment extending below the waist MUST continue seamlessly onto rLegO(4x12, mirror:true) across front, right (side), AND back!
-   - Leg length guide (y=0..11): y=0..3 mid-thigh coat/tunic, y=0..6 knee-length coat/dress, y=0..8 calf/long coat, y=0..10 floor-length robe/trenchcoat.
-   - Open-front coat / tailcoat: keep inner pants/thighs visible on rLeg base; paint outer coat lapels/flaps on rLegO.front outer columns (x=0..1, mirror:true), PLUS full coat side on rLegO.right (x=0..3) and full coat back on rLegO.back (x=0..3, mirror:true), matching bodyO seamlessly!
-   - Closed coat / robe / dress: paint full width (x=0..3) across rLegO.front, rLegO.right, and rLegO.back (mirror:true) down to hem y, with hem trim/folds.
-3. CLEAN REDRAW: Whenever reshaping an outfit, hair, or sleeves, set "replaceDesign":true and list conflicting overlay parts in design.clear (only *O parts: headO|bodyO|rArmO|lArmO|rLegO|lLegO) so old template overlay is wiped cleanly before your new silhouette paints!
-4. 360° CONSISTENCY & SHADING: Paint front, back, AND side faces (e.g. bodyO front+back+left+right, rArmO front+back+right with mirror:true, rLegO front+back+right with mirror:true). Use 2-3 shaded tones per main fabric (light/mid/shadow) for folds, lapels, cuffs, and hems — never flat single-color blocks.
-5. Keep good face/eyes/skin untouched unless clearly wrong or requested.
-6. Format & budget: compact "/"-joined rows, up to 24 patches, <=450 painted cells, <=16 single-char palette keys. "." skips, "-" clears single overlay pixel. part: head(8x8), body(8x12), rArm/lArm/rLeg/lLeg(4x12), +O=overlay (r=wearer right). face: front|back|left|right|top|bottom. mirror:true mirrors r<->l parts automatically.
-7. Structural specPatch enums: hair.style(none|short|long|bob|spiky), hat.style(none|cap|beanie|minihat|helmet|mask|hood|crown), top.style(tshirt|hoodie|sailor|jacket|armor|bodysuit|suit), top.cape("#hex"|null), bottom.style(jeans|shorts|hotpants|skirt|longskirt), socks.style(none|knee|ankle), shoes.style(sneaker|boot|loafer|barefoot), gloves({style:"fingerless"|"full",color:"#hex"}|null), photo.sleeves(sleeveless|short|elbow|long|none), photo.waist(loose|belt|plain).`.trim();
+{"summary":"short English summary <=18 words","specPatch":{...changed semantic fields},"design":{"palette":{"A":"#rrggbb"},"patches":[{"part":"bodyO","face":"front","x":2,"y":2,"rows":"..AA../.AAAA."}]}}
+CRITICAL QUALITY & DO-NO-HARM RULES:
+1. SEMANTIC specPatch FIRST: Always fix skin tone/brightness, hair style/color/bangs, eyes style/color, mouth (smile|flat|open|none), blush, glasses, jacket/hoodie/tshirt/suit/armor/bodysuit style & colors, pants/shorts/skirt, sleeve length (photo.sleeves), waist (photo.waist), shoes, gloves, hat, hairAcc, overtop, and cape via specPatch — the parametric renderer paints them with crisp 3D hue-shifted shading and symmetry.
+2. NEVER DESTROY FACE OR HAIR:
+   - NEVER paint face/eyes/mouth pixels onto head.front (unless hat.style is "mask" or "helmet") — always use specPatch.skin / eyes / mouth / blush / glasses!
+   - NEVER put "headO" in design.clear when the character has hair — clearing headO erases all 3D hair bangs!
+   - NEVER overwrite base limbs (rArm/lArm/rLeg/lLeg) with noisy patches — that ruins clean shaded hands, pants, and sneakers.
+3. SURGICAL OVERLAY design.patches ONLY WHEN specPatch CANNOT EXPRESS IT:
+   - If specPatch alone already makes the skin match Image 1 cleanly, OMIT "design" completely!
+   - Focal motifs (shirt graphic/print, collar bow/cravat/tie, scarf, belt buckle, shoulder trim): use 1-4 crisp patches on bodyO (or center inner shirt of body.front).
+   - Long coats / trenchcoats / tailcoats / robes / cloaks / dresses extending below the waist: body(8x12) stops at waist y=11, so continue the coat hem onto rLegO(4x12, mirror:true) across front, right (side), AND back (y=0..3 mid-thigh, y=0..6 knee, y=0..8 calf, y=0..10 floor). Open coat: paint outer flaps on rLegO.front (x=0..1, mirror:true) + full rLegO.right & rLegO.back, keeping inner pants visible on rLeg base!
+   - ONLY set "replaceDesign":true and design.clear (only bodyO|rLegO|lLegO|rArmO|lArmO, NEVER headO) when an existing overlay silhouette actively conflicts with the new garment shape.
+4. 360° CONSISTENCY & SHADING: When painting overlay garments (like coat tails or scarves), cover front, back, AND side faces using 2-3 shaded tones (light/mid/shadow) — never flat single-color blocks or noisy random speckles.
+5. Format & budget: compact "/"-joined rows, up to 16 patches, <=320 painted cells, <=14 single-char palette keys. "." skips, "-" clears single overlay pixel. part: body(8x12), bodyO/headO/rArmO/lArmO/rLegO/lLegO (r=wearer right). face: front|back|left|right|top|bottom. mirror:true mirrors r<->l parts automatically.
+6. Structural specPatch enums: skin("#hex"), mouth(smile|flat|open|none), blush(bool), glasses(bool), hair.style(none|short|long|bob|spiky), hair.bangs(none|left|right), eyes.style(normal|anime|round|wide|angled|slit|visor), hat.style(none|cap|beanie|minihat|helmet|mask|hood|crown), hairAcc({style:"clip"|"bow"|"flower"|"headband"|"ears"|"star",color:"#hex",side:"left"|"right"|"both"}|null), top.style(tshirt|hoodie|sailor|jacket|armor|bodysuit|suit), top.detail(plain|stripes|emblem|web|vneck|zipper|plaid), top.emblem(none|spider|reactor|star|heart|lightning|shield|crest|badge), top.overtop({style:"camisole"|"vest"|"apron",color:"#hex",trim?:"#hex"}|null), top.cape("#hex"|null), bottom.style(jeans|shorts|hotpants|skirt|longskirt), socks.style(none|knee|ankle), shoes.style(sneaker|boot|loafer|barefoot), gloves({style:"fingerless"|"full",color:"#hex",cuff?:"#hex"}|null), photo.sleeves(sleeveless|short|elbow|long|none), photo.waist(loose|belt|plain).`.trim();
 }
