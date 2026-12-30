@@ -234,6 +234,7 @@ export function HomeLower({
           </div>
           <h3 className="seo-subhead">Explore all SkinGen tools</h3>
           <p className="inspiration-lead">Building from scratch costs nothing — the <Link to="/minecraft-skin-maker">free minecraft skin maker</Link> assembles a 64×64 skin from presets with a live 3D preview, Classic/Slim arms, and a clean PNG download.</p>
+          <p className="inspiration-lead">Starting from a picture instead? The <Link to="/minecraft-ai-skin-generator-from-image">minecraft ai skin generator from image</Link> turns a photo or drawing into a playable 64×64 skin.</p>
           <div className="seo-card-grid seo-card-grid-3">
             {tools.map((t) => (
               <Link key={t.path} to={t.path} className="seo-card seo-tool-card">
