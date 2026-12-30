@@ -40,6 +40,7 @@ function esc(str) {
 }
 
 const tools = JSON.parse(readFileSync(join(root, "shared/tools.json"), "utf8"));
+const robloxExamples = JSON.parse(readFileSync(join(root, "shared/roblox-examples.json"), "utf8"));
 const homeSeo = JSON.parse(readFileSync(join(root, "shared/home-seo.json"), "utf8"));
 const gallerySkins = JSON.parse(readFileSync(join(root, "shared/skins.json"), "utf8"));
 const featuredSkins = gallerySkins.filter((s) => s.featured);
@@ -104,6 +105,11 @@ function renderToolPrerenderBody(t) {
   <h1>${esc(t.h)}</h1>
   <p>${esc(t.description)}</p>
   ${gallerySection}
+  ${t.path === "/roblox-to-minecraft-skin" ? `<section>
+    <h2>From Roblox avatar to Minecraft skin</h2>
+    ${robloxExamples.map(({id, name, alt}) => `<figure><img loading="lazy" width="140" src="/assets/roblox/${id}.jpg" alt="${esc(alt)}">
+      <figcaption><a download href="/assets/roblox/${id}.png">${esc(name)} · Download PNG</a></figcaption></figure>`).join("")}
+  </section>` : ""}
   ${t.path === "/minecraft-ai-skin-generator-from-image" ? `<section>
     <h2>Example: a plaid shirt in pixels</h2>
     <img src="/assets/illustrations/teen.png" width="160" alt="Reference portrait with a plaid shirt">

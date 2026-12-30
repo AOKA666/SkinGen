@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import tools from "../../shared/tools.json";
+import examples from "../../shared/roblox-examples.json";
 import gallerySkins from "../../shared/skins.json";
 import { InnerChrome } from "../components/Layout";
 import { GallerySkin } from "../components/GallerySkin";
@@ -13,8 +14,34 @@ export function selectedSkin() {
   return skins.find(s => s.id === id);
 }
 
+function RobloxExamples() {
+  const [selected, select] = useState(examples[0]);
+  const base = "/assets/roblox/" + selected.id;
+  return <section className="seo-block rb-examples" id="examples">
+    <p className="kicker">Real conversions</p>
+    <h2>From Roblox avatar to Minecraft skin</h2>
+    <p>Choose an avatar, then drag the Minecraft skin to see it from every angle.</p>
+    <div className="rb-options" role="group" aria-label="Choose an example">
+      {examples.map(item => <button type="button" key={item.id} aria-label={item.name}
+        aria-pressed={selected === item} onClick={() => select(item)}>
+        <img src={"/assets/roblox/" + item.id + ".jpg"} alt="" loading="lazy" />
+      </button>)}
+    </div>
+    <div className="rb-pair">
+      <figure><img src={base + ".jpg"} alt={selected.alt} loading="lazy" /><figcaption>Roblox avatar</figcaption></figure>
+      <figure><GallerySkin key={selected.id} url={base + ".png"} label={selected.name + " Minecraft skin"} />
+        <figcaption>Minecraft · 3D</figcaption></figure>
+    </div>
+    <div className="rb-caption">
+      <strong aria-live="polite">{selected.name}</strong>
+      <a className="btn btn-mini" href={base + ".png"} download={selected.id + ".png"}>Download PNG</a>
+    </div>
+  </section>;
+}
+
 export function Tips({tool}: {tool: typeof tools[number]}) {
   return <section className="wrap tool-tips">
+    {tool.path === "/roblox-to-minecraft-skin" && <RobloxExamples />}
     {tool.path === "/minecraft-ai-skin-generator-from-image" && (
       <div className="seo-block">
         <h2>Example: a plaid shirt in pixels</h2>

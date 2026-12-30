@@ -2853,6 +2853,16 @@ textarea { min-height: 140px; resize: vertical; }
   cursor: grab;
 }
 .gallery-skin:active { cursor: grabbing; }
+.rb-options, .rb-caption { display:flex; align-items:center; gap:clamp(5px,1vw,12px); margin-top:16px; }
+.rb-options button { padding:3px; width:min(16%,68px); border:2px solid transparent; border-radius:14px; background:white; cursor:pointer; }
+.rb-options button[aria-pressed=true] { border-color:#bc5525; }
+.rb-options img { display:block; width:100%; aspect-ratio:1; object-fit:contain; border-radius:9px; }
+.rb-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:16px; }
+.rb-pair figure { margin:0; overflow:hidden; border-radius:16px; border:1px solid #dedbd2; background:white; text-align:center; }
+.rb-pair figure + figure { background:radial-gradient(ellipse,#fffdf3,#e2efe5); }
+.rb-pair img, .rb-pair .gallery-skin { position:static; display:block; width:100%; height:clamp(190px,36vw,390px); object-fit:contain; }
+.rb-pair figcaption { padding:10px 0; font-size:14px; font-weight:600; }
+.rb-caption { justify-content:space-between; flex-wrap:wrap; }
 .gallery-skin:focus-visible { outline: 2px solid #93531f; outline-offset: -3px; }
 .stage-example span { font-size: clamp(22px, 3vw, 40px); color: #99511e; }
 .stage-example figcaption {
