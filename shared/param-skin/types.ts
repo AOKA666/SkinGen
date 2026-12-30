@@ -1,4 +1,5 @@
 export const ENUM = {
+  subject: ["human", "anime", "roblox", "cartoon", "armor"] as const,
   hair: ["none", "short", "long", "bob", "spiky"] as const,
   bangs: ["none", "left", "right"] as const,
   overtop: ["none", "camisole", "vest", "apron"] as const,
@@ -18,6 +19,7 @@ export const ENUM = {
   shade: ["none", "soft", "rich"] as const,
 };
 
+export type SubjectType = (typeof ENUM.subject)[number];
 export type HairStyle = (typeof ENUM.hair)[number];
 export type BangsSide = (typeof ENUM.bangs)[number];
 export type OvertopStyle = (typeof ENUM.overtop)[number];
@@ -58,6 +60,8 @@ export type SkinPixelArt = {
 };
 
 export type SkinSpec = {
+  /** Classified image/character type so Roblox, anime, cartoon, armor, and human photo render pipelines never contaminate each other. */
+  subject?: SubjectType;
   slim: boolean;
   seed: number;
   texture: TextureStyle;
@@ -133,6 +137,20 @@ export const DEFAULT_SPEC: SkinSpec = {
 };
 
 export const TEX_AMP: Record<TextureStyle, number> = { none: 0, fine: 3, mid: 6 };
+
+/**
+ * True ONLY when `hat.style === "helmet"` represents a closed full-face metal faceplate
+ * (e.g. Iron Man / mech / Mandalorian). Open-face helmets (construction hard hats, bike/skate
+ * helmets where the wearer's face/mouth/normal eyes are visible on a non-armored outfit) return false.
+ */
+export function isFullFaceHelmet(S: SkinSpec): boolean {
+  if (S.hat.style !== "helmet") return false;
+  if (S.subject === "armor") return true;
+  if (S.top.style === "armor" || S.top.style === "bodysuit") return true;
+  if (S.eyes.style === "slit" || S.eyes.style === "visor" || S.eyes.style === "angled") return true;
+  if (S.subject === "roblox") return false;
+  return S.mouth === "none" && S.hair.style === "none";
+}
 
 export type MaskReport = {
   stray: number;

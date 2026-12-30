@@ -5,6 +5,7 @@ import { apply as applyLighting, SHADE_STRENGTH } from "./lighting";
 import {
   DEFAULT_SPEC,
   ENUM,
+  isFullFaceHelmet,
   TEX_AMP,
   type MaskReport,
   type Preset,
@@ -13,7 +14,7 @@ import {
   type SkinSpec,
 } from "./types";
 
-export { DEFAULT_SPEC, ENUM, TEX_AMP };
+export { DEFAULT_SPEC, ENUM, isFullFaceHelmet, TEX_AMP };
 export type { MaskReport, Preset, RenderResult, SkinPixelArt, SkinSpec };
 
 const hexOk = (v: unknown): v is string => typeof v === "string" && /^#([0-9a-f]{6}|[0-9a-f]{3})$/i.test(v);
@@ -152,6 +153,9 @@ export function sanitize(r: unknown): SkinSpec {
   const art = sanitizeArt(raw.art);
   const photo = obj(raw.photo);
   const out: SkinSpec = {
+    ...(typeof raw.subject === "string" && (ENUM.subject as readonly string[]).includes(raw.subject)
+      ? { subject: raw.subject as SkinSpec["subject"] }
+      : {}),
     slim: raw.slim === true,
     ...(raw.photo && typeof raw.photo === "object" ? {
       photo: {
@@ -439,7 +443,9 @@ export function unusedTransparency(buf: Uint8ClampedArray | Uint8Array, m: Uint8
 export function render(S: SkinSpec, debug = false): RenderResult {
   const P = parts(S.slim);
   const m = mask(P);
-  const texAmp = TEX_AMP[S.texture] * (S.shade === "none" ? 1 : 0.35);
+  const baseTexAmp = TEX_AMP[S.texture] * (S.shade === "none" ? 1 : 0.35);
+  // Roblox/Lego & bold 2D cartoons look cleaner with smoother surfaces and less gritty pixel noise.
+  const texAmp = S.subject === "roblox" || S.subject === "cartoon" ? baseTexAmp * 0.45 : baseTexAmp;
   const p = Painter(P, S.seed, texAmp);
   if (debug) paintDebug(p, P);
   else {

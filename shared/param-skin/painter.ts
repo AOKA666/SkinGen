@@ -1,7 +1,7 @@
 import { paintDesign } from "./design";
 import { col as hueCol, makeRamp } from "./lighting";
 import { FACES, hash, mix, mul, rgb, rect, type Parts } from "./uv";
-import type { SkinSpec } from "./types";
+import { isFullFaceHelmet, type SkinSpec } from "./types";
 
 export const SIDES = ["front", "back", "right", "left"] as const;
 
@@ -134,6 +134,14 @@ function eyes(p: Painter, S: SkinSpec) {
   const K = "#1c1b26";
   const hr = makeRamp(S.hair.color);
   const darkHair = pixelLum(S.hair.color) < 55;
+  const isRoblox = S.subject === "roblox";
+  // Isolated Roblox/Lego smiley face pipeline: ONLY activates when explicitly classified as subject="roblox"
+  // so pale anime or yellow non-Roblox characters are NEVER contaminated!
+  if (isRoblox && st === "round" && !S.glasses) {
+    const dotCol = pixelLum(ec) < 95 ? ec : K;
+    [2, 5].forEach((x) => p.px("head", "front", x, 3, dotCol, 0));
+    return;
+  }
   const brow =
     S.hair.style === "none"
       ? mix(S.skin, "#3a2420", 0.50)
@@ -141,7 +149,11 @@ function eyes(p: Painter, S: SkinSpec) {
         ? mix(hr.mid, S.skin, 0.22)
         : mix(hr.dark, S.skin, 0.16);
   // A gap between a dark brow and the fringe reads as a hole in the hair.
-  if (!(S.photo?.fringe && S.hair.style === "short" && S.hat.style === "none" && S.top.style !== "bodysuit")) {
+  // Skip heavy brown brows on bald Roblox/Lego heads (never affects human/anime portraits).
+  if (
+    !(S.photo?.fringe && S.hair.style === "short" && S.hat.style === "none" && S.top.style !== "bodysuit") &&
+    !(isRoblox && S.hair.style === "none")
+  ) {
     [1, 2, 5, 6].forEach((x) => p.px("head", "front", x, 3, brow, 0));
   }
   if (st === "normal") {
@@ -189,37 +201,40 @@ function eyes(p: Painter, S: SkinSpec) {
 function mouth(p: Painter, S: SkinSpec) {
   const skRgb = rgb(S.skin);
   const coolSkin = skRgb[2] >= skRgb[0] - 6;
-  const isNeutralWhiteSkin =
-    skRgb[0] > 215 &&
-    skRgb[1] > 215 &&
-    skRgb[2] > 215 &&
-    Math.max(skRgb[0], skRgb[1], skRgb[2]) - Math.min(skRgb[0], skRgb[1], skRgb[2]) < 18;
+  const isRoblox = S.subject === "roblox";
+  const isAnime = S.subject === "anime" || S.eyes.style === "anime";
   const m = ({
-    smile: isNeutralWhiteSkin ? "#2a2c34" : mix(S.skin, "#be555c", S.eyes.style === "anime" ? 0.48 : 0.72),
-    flat: isNeutralWhiteSkin ? "#383b44" : mix(S.skin, "#7a4442", S.eyes.style === "anime" ? 0.42 : 0.65),
+    smile: isRoblox ? "#1e2028" : mix(S.skin, "#be555c", isAnime ? 0.48 : 0.72),
+    flat: isRoblox ? "#383b44" : mix(S.skin, "#7a4442", isAnime ? 0.42 : 0.65),
     open: "#62222c",
   } as Record<string, string>)[S.mouth];
   if (m) {
-    const lipCol = isNeutralWhiteSkin
-      ? m
-      : S.photo && S.mouth !== "open"
-        ? mix(S.skin, m, 0.42)
-        : m;
-    [3, 4].forEach((x) => p.px("head", "front", x, 6, lipCol, 0));
-    if (isNeutralWhiteSkin && S.mouth === "smile") {
-      // Softly tapered smile ends at y=6 so Roblox/toy neutral-white heads read cleanly without touching y=5 eyes.
-      [2, 5].forEach((x) => p.px("head", "front", x, 6, mix(S.skin, m, 0.25), 0));
+    if (isRoblox && S.mouth === "smile" && S.eyes.style === "round" && !S.glasses) {
+      // Iconic wide upturned Roblox/Lego smiley curve: corners at (1,5)/(6,5) + arc across (2..5,6)!
+      [2, 3, 4, 5].forEach((x) => p.px("head", "front", x, 6, m, 0));
+      [1, 6].forEach((x) => p.px("head", "front", x, 5, mix(S.skin, m, 0.85), 0));
+    } else {
+      const lipCol = isRoblox
+        ? m
+        : S.photo && S.mouth !== "open"
+          ? mix(S.skin, m, 0.42)
+          : m;
+      [3, 4].forEach((x) => p.px("head", "front", x, 6, lipCol, 0));
+      if (isRoblox && S.mouth === "smile") {
+        // Softly tapered dark smile ends at y=6 for Roblox heads using normal/wide eyes.
+        [2, 5].forEach((x) => p.px("head", "front", x, 6, mix(S.skin, m, 0.35), 0));
+      }
+      if (S.mouth === "open") [3, 4].forEach((x) => p.px("head", "front", x, 7, mix("#62222c", S.skin, 0.25), 0));
     }
-    if (S.mouth === "open") [3, 4].forEach((x) => p.px("head", "front", x, 7, mix("#62222c", S.skin, 0.25), 0));
   }
   const blushTint = coolSkin ? "#d89ad6" : "#ff889e";
   if (S.blush) {
     [1, 6].forEach((x) => p.px("head", "front", x, 6, mix(S.skin, blushTint, 0.44), 0));
-    if (S.eyes.style === "anime") {
+    if (isAnime) {
       [2, 5].forEach((x) => p.px("head", "front", x, 6, mix(S.skin, blushTint, 0.16), 0));
     }
-  } else if (S.eyes.style === "anime") {
-    // Delicate rosy cheek warmth so stylized anime faces stay luminous and alive.
+  } else if (isAnime && !isRoblox) {
+    // Delicate rosy cheek warmth so stylized anime faces stay luminous and alive (never on Roblox/human).
     [1, 6].forEach((x) => p.px("head", "front", x, 6, mix(S.skin, blushTint, 0.20), 0));
   }
 }
@@ -469,7 +484,8 @@ function longHairHang(p: Painter, S: SkinSpec) {
 function glasses(p: Painter, S: SkinSpec) {
   if (!S.glasses) return;
   const c = S.glassesColor;
-  const bot = S.eyes.style === "anime" ? 6 : 5;
+  // All 2px-tall eye styles (anime, wide, round) occupy y=4..5, so place bottom rim at y=6 to avoid slicing eyes.
+  const bot = S.eyes.style === "normal" ? 5 : 6;
   for (let x = 0; x < 8; x++) p.px("headO", "front", x, 3, c, 0);
   [1, 2, 5, 6].forEach((x) => p.px("headO", "front", x, bot, c, 0));
   for (let y = 4; y < bot; y++) [0, 3, 4, 7].forEach((x) => p.px("headO", "front", x, y, c, 0));
@@ -493,28 +509,48 @@ function hat(p: Painter, S: SkinSpec) {
     p.rect("headO", "right", 4, 2, 4, 1, d, 0);
     p.rect("headO", "left", 0, 2, 4, 1, d, 0);
   } else if (H.style === "helmet") {
-    // Crown/shell = color (red); faceplate = color2 (gold). Keep them distinct.
-    const glow = S.eyes.color;
     const shell = c;
     const plate = trim;
-    p.fill("headO", "top", shell, 1);
-    p.rect("headO", "top", 1, 1, 6, 6, mul(shell, 0.92), 0.4);
-    // Upper rim / brow in shell; face plate below.
-    p.rect("headO", "front", 0, 0, 8, 2, shell, 1);
-    p.rect("headO", "front", 0, 2, 8, 5, plate, 0.3);
-    p.rect("headO", "front", 0, 2, 1, 5, mul(shell, 0.85), 0);
-    p.rect("headO", "front", 7, 2, 1, 5, mul(shell, 0.85), 0);
-    // Narrow glowing eye slits on the gold faceplate.
-    [[1, 3], [2, 3], [5, 3], [6, 3]].forEach(([x, y]) => p.px("headO", "front", x, y, glow, 0));
-    [[1, 4], [2, 4], [5, 4], [6, 4]].forEach(([x, y]) => p.px("headO", "front", x, y, mix(glow, "#ffffff", 0.5), 0));
-    p.rect("headO", "front", 2, 6, 4, 1, mul(plate, 0.75), 0);
-    (["right", "left", "back"] as const).forEach((f) => {
-      p.rect("headO", f, 0, 0, 8, 3, shell, 1);
-      p.rect("headO", f, 0, 3, 8, 4, mul(shell, 0.9), 1);
-    });
-    // Cheek / jaw trim hint in plate color on sides.
-    p.rect("headO", "right", 4, 3, 4, 2, plate, 0.4);
-    p.rect("headO", "left", 0, 3, 4, 2, plate, 0.4);
+    if (!isFullFaceHelmet(S)) {
+      // Open-face hard hat / construction / bike helmet on headO (y=0..2 only): preserves bare face, eyes, and smile!
+      const hr = makeRamp(shell);
+      const brim = plate.toLowerCase() !== shell.toLowerCase() ? plate : hr.dark;
+      p.fill("headO", "top", shell, 0.5);
+      p.rect("headO", "top", 3, 0, 2, 8, hr.hi, 0.25); // raised center crown ridge
+      p.rect("headO", "top", 0, 0, 1, 8, hr.dark, 0.2);
+      p.rect("headO", "top", 7, 0, 1, 8, hr.dark, 0.2);
+      // Front dome (y=0..1) + crisp brim band (y=2), leaving y=3..7 face completely unobstructed.
+      p.rect("headO", "front", 0, 0, 8, 2, shell, 0.5);
+      p.px("headO", "front", 0, 0, hr.dark, 0);
+      p.px("headO", "front", 7, 0, hr.dark, 0);
+      p.rect("headO", "front", 3, 0, 2, 2, hr.hi, 0.2);
+      p.rect("headO", "front", 0, 2, 8, 1, brim, 0);
+      (["right", "left", "back"] as const).forEach((f) => {
+        p.rect("headO", f, 0, 0, 8, 2, shell, 0.5);
+        p.rect("headO", f, 0, 2, 8, 1, brim, 0);
+      });
+    } else {
+      // Full-face armored helmet: crown/shell = color (red); faceplate = color2 (gold).
+      const glow = S.eyes.color;
+      p.fill("headO", "top", shell, 1);
+      p.rect("headO", "top", 1, 1, 6, 6, mul(shell, 0.92), 0.4);
+      // Upper rim / brow in shell; face plate below.
+      p.rect("headO", "front", 0, 0, 8, 2, shell, 1);
+      p.rect("headO", "front", 0, 2, 8, 5, plate, 0.3);
+      p.rect("headO", "front", 0, 2, 1, 5, mul(shell, 0.85), 0);
+      p.rect("headO", "front", 7, 2, 1, 5, mul(shell, 0.85), 0);
+      // Narrow glowing eye slits on the gold faceplate.
+      [[1, 3], [2, 3], [5, 3], [6, 3]].forEach(([x, y]) => p.px("headO", "front", x, y, glow, 0));
+      [[1, 4], [2, 4], [5, 4], [6, 4]].forEach(([x, y]) => p.px("headO", "front", x, y, mix(glow, "#ffffff", 0.5), 0));
+      p.rect("headO", "front", 2, 6, 4, 1, mul(plate, 0.75), 0);
+      (["right", "left", "back"] as const).forEach((f) => {
+        p.rect("headO", f, 0, 0, 8, 3, shell, 1);
+        p.rect("headO", f, 0, 3, 8, 4, mul(shell, 0.9), 1);
+      });
+      // Cheek / jaw trim hint in plate color on sides.
+      p.rect("headO", "right", 4, 3, 4, 2, plate, 0.4);
+      p.rect("headO", "left", 0, 3, 4, 2, plate, 0.4);
+    }
   } else if (H.style === "hood") {
     p.fill("headO", "top", c, 1);
     (["right", "left", "back"] as const).forEach((f) => p.fill("headO", f, c, 1));
@@ -728,7 +764,7 @@ export function paintHead(p: Painter, S: SkinSpec) {
     hat(p, S);
     return;
   }
-  if (S.hat.style === "helmet") {
+  if (isFullFaceHelmet(S)) {
     // Base: red/shell crown + sides/back/bottom; gold faceplate on front only.
     const shell = S.hat.color;
     const plate = S.hat.color2;
@@ -1082,6 +1118,20 @@ function paintEmblemOnBody(
   p.lockOn = false;
 }
 
+/**
+ * True when an untucked top (tshirt/hoodie/jacket/suit over jeans/shorts without a belt or overtop)
+ * should cover the full 12px Minecraft torso (y=0..11) so shirts/hoodies never look like crop tops
+ * with 3 rows of high-waisted pants cutting into the belly.
+ */
+function isFullLengthTop(S: SkinSpec): boolean {
+  if (isSkirtStyle(S.bottom.style) || S.bottom.style === "hotpants") return false;
+  if (S.top.style === "armor" || S.top.style === "bodysuit" || S.top.style === "sailor") return false;
+  if (S.top.overtop) return false;
+  if (S.photo?.waist === "belt") return false;
+  if (S.photo) return true;
+  return S.top.style === "hoodie" || S.top.style === "jacket" || S.top.style === "suit";
+}
+
 function top(p: Painter, S: SkinSpec) {
   const T = S.top;
   const m = T.color;
@@ -1090,12 +1140,16 @@ function top(p: Painter, S: SkinSpec) {
   const shaded = S.shade !== "none";
   const mr = makeRamp(m);
   const shortBottom = S.bottom.style === "skirt" || S.bottom.style === "hotpants";
-  const topRows = shortBottom ? 10 : 9;
+  const fullTop = isFullLengthTop(S);
+  const topRows = fullTop ? 12 : shortBottom ? 10 : 9;
   torso(p, topRows, m, shaded && !["armor", "bodysuit", "sailor"].includes(T.style));
+  if (fullTop) p.fill("body", "bottom", mr.dark, 0.4);
   if (T.style === "tshirt") {
     const sRows = S.photo?.sleeves === "long" ? 10 : S.photo?.sleeves === "elbow" ? 6 : 4;
     if (S.photo?.sleeves !== "sleeveless") sleeve(p, sRows, m, mr.dark, true, shaded);
-    (["front", "back"] as const).forEach((f) => p.rect("body", f, 2, 0, 4, 1, a, 0));
+    if (T.detail !== "vneck") {
+      (["front", "back"] as const).forEach((f) => p.rect("body", f, 2, 0, 4, 1, a, 0));
+    }
     if (T.detail === "stripes") SIDES.forEach((f) => [3, 5].forEach((y) => p.rect("body", f, 0, y, 8, 1, a, 0)));
     if (T.emblem && T.emblem !== "none") paintEmblemOnBody(p, T.emblem, e, a, T.badgeColors);
     else if (T.detail === "emblem") p.pat("body", "front", ["...aa...", "..aaaa..", "...aa..."], { a }, 0, 0, 3);
@@ -1229,40 +1283,94 @@ function top(p: Painter, S: SkinSpec) {
       });
     }
   } else if (T.style === "suit") {
-    // Formal suit / blazer + crisp shirt V + tie + cuffs.
+    // Formal suit / blazer + crisp shirt V + tie + cohesive 3D blazer shell & cuffs.
     sleeve(p, 10, m, a, false, shaded);
-    p.rect("body", "front", 2, 0, 4, 6, a, 0.2);
-    p.rect("body", "front", 3, 1, 2, topRows - 2, e, 0);
-    p.rect("body", "front", 2, 6, 4, topRows - 6, m, 0.5);
-    p.rect("bodyO", "front", 1, 0, 1, topRows, mr.mid, 0.5);
-    p.rect("bodyO", "front", 6, 0, 1, topRows, mr.mid, 0.5);
-    p.rect("bodyO", "front", 2, 0, 1, 3, mr.dark, 0.4);
-    p.rect("bodyO", "front", 5, 0, 1, 3, mr.dark, 0.4);
-    if (T.emblem && T.emblem !== "none") paintEmblemOnBody(p, T.emblem, e, a, T.badgeColors);
-  } else if (T.style === "hoodie") {
-    sleeve(p, 9, m, a, false, shaded);
-    // Raise hoodie lower cuffs and front kangaroo pocket edges for real 3D relief.
     arms((k, F) =>
       AF.forEach((r) => {
         if (r === "top") return;
-        p.rect(k + "O", F(r), 0, 7, 9, 2, r === "outer" ? m : mr.mid, 0.5);
-        p.rect(k + "O", F(r), 0, 8, 9, 1, a, 0.4);
+        p.rect(k + "O", F(r), 0, 7, 9, 2, r === "outer" ? m : mr.mid, 0.45);
+        p.rect(k + "O", F(r), 0, 8, 9, 1, mr.dark, 0.35);
       }),
     );
-    p.rect("body", "front", 2, 0, 4, 1, a, 0);
-    p.rect("body", "front", 1, 6, 6, 3, mr.mid, 0.5);
-    p.rect("body", "front", 1, 6, 6, 1, mr.dark, 0);
-    p.rect("bodyO", "front", 1, 6, 6, 3, mr.mid, 0.45);
-    p.rect("bodyO", "front", 2, 6, 4, 1, mr.dark, 0.35);
-    if (T.emblem === "badge") {
-      // Keep drawstrings subtle and clear of the 2x2 chest badge at (5..6, 3..4).
-      [2, 5].forEach((x) => p.rect("body", "front", x, 1, 1, 1, mix(m, a, 0.45), 0));
-    } else {
-      [2, 5].forEach((x) => p.rect("body", "front", x, 1, 1, 3, "#e9ecef", 0));
+    const suitH = fullTop ? 12 : topRows;
+    p.rect("body", "front", 2, 0, 4, 6, a, 0.2);
+    p.rect("body", "front", 3, 1, 2, 5, e, 0);
+    p.rect("body", "front", 2, 6, 4, suitH - 6, m, 0.5);
+    // Continuous 3D blazer panels (full outer columns x=0..2, x=5..7 — never skinny 1px rails!).
+    p.rect("bodyO", "front", 0, 0, 2, suitH, m, 0.45);
+    p.rect("bodyO", "front", 6, 0, 2, suitH, m, 0.45);
+    p.rect("bodyO", "front", 2, 0, 1, 4, mr.dark, 0.35);
+    p.rect("bodyO", "front", 5, 0, 1, 4, mr.dark, 0.35);
+    p.rect("bodyO", "front", 2, 6, 4, suitH - 6, m, 0.45);
+    p.rect("bodyO", "front", 0, suitH - 1, 8, 1, mr.dark, 0.35);
+    p.rect("bodyO", "back", 0, 0, 8, suitH, m, 0.45);
+    p.rect("bodyO", "back", 0, suitH - 1, 8, 1, mr.dark, 0.35);
+    (["right", "left"] as const).forEach((f) => {
+      p.rect("bodyO", f, 0, 0, 4, suitH, m, 0.45);
+      p.rect("bodyO", f, 0, suitH - 1, 4, 1, mr.dark, 0.35);
+    });
+    if (T.emblem && T.emblem !== "none") paintEmblemOnBody(p, T.emblem, e, a, T.badgeColors);
+  } else if (T.style === "hoodie") {
+    const sRows = S.photo?.sleeves === "short" ? 4 : S.photo?.sleeves === "elbow" ? 6 : 10;
+    const isZip = T.detail === "zipper";
+    const cuffCol = isZip ? mr.dark : a;
+    const hoodCol = isZip ? mr.dark : a;
+    const cuffEnd = S.photo ? sRows : 10;
+    sleeve(p, cuffEnd, m, cuffCol, false, shaded);
+    // Raise hoodie lower cuffs for real 3D relief.
+    if (cuffEnd >= 6) {
+      arms((k, F) =>
+        AF.forEach((r) => {
+          if (r === "top") return;
+          p.rect(k + "O", F(r), 0, cuffEnd - 2, 9, 2, r === "outer" ? m : mr.mid, 0.5);
+          p.rect(k + "O", F(r), 0, cuffEnd - 1, 9, 1, cuffCol, 0.4);
+        }),
+      );
     }
-    p.rect("bodyO", "back", 0, 0, 8, 3, a, 0.6);
-    p.rect("bodyO", "front", 2, 0, 4, 1, a, 0.6);
-    (["right", "left"] as const).forEach((f) => p.rect("bodyO", f, 0, 0, 4, 2, a, 0.6));
+    const hemY = fullTop ? 11 : topRows - 1;
+    if (isZip) {
+      // Closed zip-up hoodie: inner shirt V-neck collar (accent), center zipper seam, cohesive 3D front panels & ribbed hem.
+      p.rect("body", "front", 2, 0, 4, 1, a, 0.2);
+      p.rect("body", "front", 3, 1, 2, 1, a, 0.2);
+      p.rect("body", "front", 3, 2, 2, hemY - 1, mr.dark, 0.2);
+      p.px("body", "front", 3, 2, "#cfd5de", 0); // metallic zipper pull
+      // Continuous raised 3D front hoodie panels (shoulders y=0 + chest y=1..hemY) + split pocket seams & ribbed waist hem.
+      p.rect("bodyO", "front", 0, 0, 2, 1, m, 0.4);
+      p.rect("bodyO", "front", 6, 0, 2, 1, m, 0.4);
+      p.rect("bodyO", "front", 0, 1, 3, hemY, m, 0.45);
+      p.rect("bodyO", "front", 5, 1, 3, hemY, m, 0.45);
+      p.rect("bodyO", "front", 2, 1, 1, hemY, mr.mid, 0.35);
+      p.rect("bodyO", "front", 5, 1, 1, hemY, mr.mid, 0.35);
+      const pocketY = Math.min(hemY - 3, 7);
+      p.rect("bodyO", "front", 1, pocketY, 2, 1, mr.dark, 0.25);
+      p.rect("bodyO", "front", 5, pocketY, 2, 1, mr.dark, 0.25);
+      p.rect("bodyO", "front", 0, hemY, 8, 1, mr.dark, 0.35);
+      p.rect("bodyO", "back", 0, 0, 8, 3, hoodCol, 0.55);
+      p.rect("bodyO", "back", 0, hemY, 8, 1, mr.dark, 0.35);
+      (["right", "left"] as const).forEach((f) => {
+        p.rect("bodyO", f, 0, 0, 4, 2, hoodCol, 0.5);
+        p.rect("bodyO", f, 0, hemY, 4, 1, mr.dark, 0.35);
+      });
+    } else {
+      const pocketY = fullTop ? 7 : 6;
+      p.rect("body", "front", 2, 0, 4, 1, a, 0);
+      p.rect("body", "front", 1, pocketY, 6, 3, mr.mid, 0.5);
+      p.rect("body", "front", 1, pocketY, 6, 1, mr.dark, 0);
+      p.rect("bodyO", "front", 1, pocketY, 6, 3, mr.mid, 0.45);
+      p.rect("bodyO", "front", 2, pocketY, 4, 1, mr.dark, 0.35);
+      if (fullTop) {
+        SIDES.forEach((f) => p.rect("bodyO", f, 0, 11, p.dims("body", f)[0], 1, mr.dark, 0.35));
+      }
+      if (T.emblem === "badge") {
+        // Keep drawstrings subtle and clear of the 2x2 chest badge at (5..6, 3..4).
+        [2, 5].forEach((x) => p.rect("body", "front", x, 1, 1, 1, mix(m, a, 0.45), 0));
+      } else {
+        [2, 5].forEach((x) => p.rect("body", "front", x, 1, 1, 3, "#e9ecef", 0));
+      }
+      p.rect("bodyO", "back", 0, 0, 8, 3, a, 0.6);
+      p.rect("bodyO", "front", 2, 0, 4, 1, a, 0.6);
+      (["right", "left"] as const).forEach((f) => p.rect("bodyO", f, 0, 0, 4, 2, a, 0.6));
+    }
     if (T.emblem && T.emblem !== "none") paintEmblemOnBody(p, T.emblem, e, a, T.badgeColors);
   } else if (T.style === "sailor") {
     sleeve(p, 4, m, undefined, true, shaded);
@@ -1272,26 +1380,57 @@ function top(p: Painter, S: SkinSpec) {
     p.pat("body", "back", ["aaaaaaaa", "aaaaaaaa", "aaaaaaaa", ".aaaaaa."], { a }, 0);
     (["right", "left"] as const).forEach((f) => p.rect("body", f, 0, 0, 4, 2, a, 0));
   } else if (T.style === "jacket") {
-    // Robe / long coat / open jacket: base torso + bodyO volume (collar, open front, hem, back panel).
+    // Cohesive 3D open/zipped jacket: full continuous bodyO outer panels (no skinny 1px suspenders or floating y=10 hip blocks).
     const length = S.photo?.sleeves === "short" ? 4 : S.photo?.sleeves === "elbow" ? 6 : 10;
     const ar = makeRamp(a);
-    sleeve(p, S.photo ? length : 9, m, S.photo ? mr.dark : a, false, shaded);
-    p.rect("body", "front", 3, 0, 2, topRows, a, 0.5);
-    p.rect("body", "front", 1, 0, 2, 1, mr.dark, 0);
-    p.rect("body", "front", 5, 0, 2, 1, mr.dark, 0);
-    // Lapel / lining accents on base front.
-    p.rect("body", "front", 2, 1, 1, topRows - 2, ar.mid, 0.3);
-    p.rect("body", "front", 5, 1, 1, topRows - 2, ar.mid, 0.3);
-    // Overlay volume: collar, open front edges, tailored split lower coat tails, back panel.
-    p.rect("bodyO", "front", 2, 0, 4, 1, a, 0.5);
-    p.rect("bodyO", "front", 2, 1, 1, topRows - 1, mr.mid, 0.5);
-    p.rect("bodyO", "front", 5, 1, 1, topRows - 1, mr.mid, 0.5);
-    p.rect("bodyO", "front", 0, 10, 2, 2, mr.dark, 0.5);
-    p.rect("bodyO", "front", 6, 10, 2, 2, mr.dark, 0.5);
-    p.rect("bodyO", "back", 0, 9, 8, 3, mr.dark, 0.5);
+    const isZip = T.detail === "zipper";
+    const sLen = S.photo ? length : 10;
+    sleeve(p, sLen, m, mr.dark, false, shaded);
+    if (sLen >= 6) {
+      arms((k, F) =>
+        AF.forEach((r) => {
+          if (r === "top") return;
+          p.rect(k + "O", F(r), 0, sLen - 2, 9, 2, r === "outer" ? m : mr.mid, 0.45);
+          p.rect(k + "O", F(r), 0, sLen - 1, 9, 1, mr.dark, 0.35);
+        }),
+      );
+    }
+    const jacketH = fullTop ? 12 : topRows; // full y=0..11 untucked, or y=0..9 above skirts/hotpants/belted waist
+    if (isZip) {
+      // Zipped jacket: inner shirt V-neck collar only at y=0..1 + center zipper line + continuous 3D panels.
+      p.rect("body", "front", 2, 0, 4, 1, a, 0.25);
+      p.rect("body", "front", 3, 1, 2, 1, a, 0.25);
+      p.rect("body", "front", 3, 2, 2, jacketH - 2, mr.dark, 0.2);
+      p.px("body", "front", 3, 2, "#cfd5de", 0);
+      p.rect("bodyO", "front", 0, 0, 3, jacketH, m, 0.45);
+      p.rect("bodyO", "front", 5, 0, 3, jacketH, m, 0.45);
+      p.px("bodyO", "front", 2, 0, mr.dark, 0);
+      p.px("bodyO", "front", 5, 0, mr.dark, 0);
+      p.rect("bodyO", "front", 2, 1, 1, jacketH - 1, mr.mid, 0.35);
+      p.rect("bodyO", "front", 5, 1, 1, jacketH - 1, mr.mid, 0.35);
+      p.rect("bodyO", "front", 0, jacketH - 1, 8, 1, mr.dark, 0.35);
+    } else {
+      // Open jacket: crisp recessed inner shirt at center x=3..4 + continuous raised 3D left/right jacket fronts (x=0..2, x=5..7).
+      p.rect("body", "front", 2, 0, 4, jacketH, a, 0.35);
+      p.rect("body", "front", 2, 0, 1, jacketH, ar.mid, 0.25);
+      p.rect("body", "front", 5, 0, 1, jacketH, ar.mid, 0.25);
+      p.rect("bodyO", "front", 0, 0, 3, jacketH, m, 0.45);
+      p.rect("bodyO", "front", 5, 0, 3, jacketH, m, 0.45);
+      // Tailored lapel edge & collar fold along inner opening.
+      p.rect("bodyO", "front", 2, 0, 1, jacketH, mr.mid, 0.35);
+      p.rect("bodyO", "front", 5, 0, 1, jacketH, mr.mid, 0.35);
+      p.px("bodyO", "front", 1, 0, mr.dark, 0);
+      p.px("bodyO", "front", 6, 0, mr.dark, 0);
+      p.rect("bodyO", "front", 0, jacketH - 1, 3, 1, mr.dark, 0.35);
+      p.rect("bodyO", "front", 5, jacketH - 1, 3, 1, mr.dark, 0.35);
+    }
+    // Continuous 3D sides & back panel matching front hem height (never inner-shirt color on outer shoulders!).
+    p.rect("bodyO", "back", 0, 0, 8, jacketH, m, 0.45);
+    p.rect("bodyO", "back", 0, 0, 8, 1, mr.dark, 0.35);
+    p.rect("bodyO", "back", 0, jacketH - 1, 8, 1, mr.dark, 0.35);
     (["right", "left"] as const).forEach((f) => {
-      p.rect("bodyO", f, 0, 0, 4, 2, a, 0.5);
-      p.rect("bodyO", f, 0, 10, 4, 2, mr.dark, 0.5);
+      p.rect("bodyO", f, 0, 0, 4, jacketH, m, 0.45);
+      p.rect("bodyO", f, 0, jacketH - 1, 4, 1, mr.dark, 0.35);
     });
     if (T.emblem && T.emblem !== "none") paintEmblemOnBody(p, T.emblem, e, a, T.badgeColors);
   } else {
@@ -1702,11 +1841,14 @@ function bottom(p: Painter, S: SkinSpec) {
     }
     return;
   }
-  SIDES.forEach((f) => {
-    p.rect("body", f, 0, 9, 8, 3, m, 1);
-    p.rect("body", f, 0, 9, 8, 1, a, 0);
-  });
-  p.fill("body", "bottom", m, 1);
+  const fullTop = isFullLengthTop(S);
+  if (!fullTop) {
+    SIDES.forEach((f) => {
+      p.rect("body", f, 0, 9, 8, 3, m, 1);
+      p.rect("body", f, 0, 9, 8, 1, a, 0);
+    });
+    p.fill("body", "bottom", m, 1);
+  }
   // Full-body bodysuit: proper thigh/trunks/boot color assignment (never invert top & bottom!).
   if (S.top.style === "bodysuit" && !isSkirtStyle(B.style)) {
     const isWebSuit = S.top.detail === "web" || S.top.emblem === "spider";
@@ -1806,7 +1948,7 @@ function bottom(p: Painter, S: SkinSpec) {
         }
       });
     });
-    if (S.photo && S.photo.waist !== "belt") return;
+    if (fullTop || (S.photo && S.photo.waist !== "belt")) return;
     SIDES.forEach((f) => p.rect("bodyO", f, 0, 9, p.dims("body", f)[0], 1, a, 0.5));
     p.lockOn = true;
     p.px("body", "front", 3, 9, "#d9c46c", 0);
@@ -1822,7 +1964,7 @@ function bottom(p: Painter, S: SkinSpec) {
         p.rect(k, f, 0, 5, 4, 1, mul(m, 0.8), 0);
       });
     });
-    if (S.photo && S.photo.waist !== "belt") return;
+    if (fullTop || (S.photo && S.photo.waist !== "belt")) return;
     SIDES.forEach((f) => p.rect("bodyO", f, 0, 9, p.dims("body", f)[0], 1, a, 0.5));
     p.lockOn = true;
     p.px("body", "front", 3, 9, "#d9c46c", 0);
@@ -2155,7 +2297,8 @@ function paintPhotoDetails(p: Painter, S: SkinSpec, d: NonNullable<SkinSpec["pho
   const shirt = S.top.color;
   const white = "#f7f7fa";
   if (!isSkirtStyle(S.bottom.style) && S.bottom.style !== "hotpants" && !["armor", "bodysuit"].includes(S.top.style)) {
-    if (d.waist !== "belt") {
+    const fullTop = isFullLengthTop(S);
+    if (!fullTop && d.waist !== "belt") {
       for (const f of SIDES) p.rect("body", f, 0, 9, p.dims("body", f)[0], 1, S.bottom.color, 1);
     }
     if (d.waist === "loose" && S.top.style === "tshirt" && !S.top.overtop) {

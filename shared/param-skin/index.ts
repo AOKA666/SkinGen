@@ -24,6 +24,7 @@ export {
   enforceSheet,
   hasPixelArt,
   isDebugSkin,
+  isFullFaceHelmet,
   PRESETS,
   randomSpec,
   render,
@@ -51,12 +52,19 @@ export type {
   ShadeStyle,
   ShoesStyle,
   SocksStyle,
+  SubjectType,
   TextureStyle,
   TopStyle,
 } from "./types";
 export { buildPrompt, buildImagePrompt, extractJsonObject, IMAGE_PARAM_PROMPT, textOf } from "./prompt";
 export { apply as applyLighting, col as hueShiftCol, makeRamp, tone as lightingTone, SHADE_STRENGTH, type ColorRamp } from "./lighting";
 
+export {
+  convertSkinArmModelRgba,
+  detectSkinArmModel,
+  ensureSkinArmModelRgba,
+  type ArmModel,
+} from "./model-convert";
 export { refineSpecColorsFromImage, detectArmorCues, findCharacterBounds, type RgbaBuffer, type ArmorCueReport } from "./sample-colors";
 export {
   applyRefineDelta,

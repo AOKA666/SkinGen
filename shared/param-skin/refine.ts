@@ -1,6 +1,6 @@
 import { sanitizeDesign, type PixelDesign } from "./design";
 import { sanitize } from "./spec";
-import type { SkinSpec } from "./types";
+import { isFullFaceHelmet, type SkinSpec } from "./types";
 import { parts, rect, type PartKey } from "./uv";
 
 export type RefineDelta = {
@@ -260,7 +260,7 @@ function countDesignCells(design: PixelDesign, targetPart: PartKey): number {
  */
 function guardRefineDesign(design: PixelDesign | undefined, spec: SkinSpec): PixelDesign | undefined {
   if (!design) return undefined;
-  const unmasked = spec.hat.style !== "mask" && spec.hat.style !== "helmet";
+  const unmasked = spec.hat.style !== "mask" && !isFullFaceHelmet(spec);
   const headOInk = countDesignCells(design, "headO");
 
   const nextClear = (design.clear ?? []).filter((part) => {
@@ -329,6 +329,7 @@ export function applyRefineDelta(baseSpec: SkinSpec, rawDelta: unknown): RefineR
   const patch = isRecord(delta.specPatch) ? delta.specPatch : {};
 
   const allowedKeys = [
+    "subject",
     "skin",
     "mouth",
     "blush",
@@ -381,6 +382,7 @@ export function buildRefinePrompt(
   opts: { instruction?: string; hasReferenceImage: boolean; originalPrompt?: string },
 ): string {
   const compactSpec = {
+    ...(currentSpec.subject ? { subject: currentSpec.subject } : {}),
     skin: currentSpec.skin,
     mouth: currentSpec.mouth,
     blush: currentSpec.blush,
@@ -423,5 +425,5 @@ CRITICAL QUALITY & DO-NO-HARM RULES:
    - ONLY set "replaceDesign":true and design.clear (only bodyO|rLegO|lLegO|rArmO|lArmO, NEVER headO) when an existing overlay silhouette actively conflicts with the new garment shape.
 4. 360° CONSISTENCY & SHADING: When painting overlay garments (like coat tails or scarves), cover front, back, AND side faces using 2-3 shaded tones (light/mid/shadow) — never flat single-color blocks or noisy random speckles.
 5. Format & budget: compact "/"-joined rows, up to 16 patches, <=320 painted cells, <=14 single-char palette keys. "." skips, "-" clears single overlay pixel. part: body(8x12), bodyO/headO/rArmO/lArmO/rLegO/lLegO (r=wearer right). face: front|back|left|right|top|bottom. mirror:true mirrors r<->l parts automatically.
-6. Structural specPatch enums: skin("#hex"), mouth(smile|flat|open|none), blush(bool), glasses(bool), hair.style(none|short|long|bob|spiky), hair.bangs(none|left|right), eyes.style(normal|anime|round|wide|angled|slit|visor), hat.style(none|cap|beanie|minihat|helmet|mask|hood|crown), hairAcc({style:"clip"|"bow"|"flower"|"headband"|"ears"|"star",color:"#hex",side:"left"|"right"|"both"}|null), top.style(tshirt|hoodie|sailor|jacket|armor|bodysuit|suit), top.detail(plain|stripes|emblem|web|vneck|zipper|plaid), top.emblem(none|spider|reactor|star|heart|lightning|shield|crest|badge), top.overtop({style:"camisole"|"vest"|"apron",color:"#hex",trim?:"#hex"}|null), top.cape("#hex"|null), bottom.style(jeans|shorts|hotpants|skirt|longskirt), socks.style(none|knee|ankle), shoes.style(sneaker|boot|loafer|barefoot), gloves({style:"fingerless"|"full",color:"#hex",cuff?:"#hex"}|null), photo.sleeves(sleeveless|short|elbow|long|none), photo.waist(loose|belt|plain).`.trim();
+6. Structural specPatch enums: subject(human|anime|roblox|cartoon|armor), skin("#hex"), mouth(smile|flat|open|none), blush(bool), glasses(bool), hair.style(none|short|long|bob|spiky), hair.bangs(none|left|right), eyes.style(normal|anime|round|wide|angled|slit|visor), hat.style(none|cap|beanie|minihat|helmet|mask|hood|crown), hairAcc({style:"clip"|"bow"|"flower"|"headband"|"ears"|"star",color:"#hex",side:"left"|"right"|"both"}|null), top.style(tshirt|hoodie|sailor|jacket|armor|bodysuit|suit), top.detail(plain|stripes|emblem|web|vneck|zipper|plaid), top.emblem(none|spider|reactor|star|heart|lightning|shield|crest|badge), top.overtop({style:"camisole"|"vest"|"apron",color:"#hex",trim?:"#hex"}|null), top.cape("#hex"|null), bottom.style(jeans|shorts|hotpants|skirt|longskirt), socks.style(none|knee|ankle), shoes.style(sneaker|boot|loafer|barefoot), gloves({style:"fingerless"|"full",color:"#hex",cuff?:"#hex"}|null), photo.sleeves(sleeveless|short|elbow|long|none), photo.waist(loose|belt|plain).`.trim();
 }

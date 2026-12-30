@@ -1132,7 +1132,9 @@ test("legacy single-character photo patch flags are stripped and hotpants keeps 
   const [rox, roy] = rect(P.rLegO, "front");
   assert.equal(pixels[((roy + 7) * 64 + rox) * 4 + 3], 0, "rLegO front must not get leaked robe embroidery");
   const [box, boy] = rect(P.bodyO, "front");
-  assert.equal(pixels[((boy + 4) * 64 + (box + 1)) * 4 + 3], 0, "bodyO front must not get leaked chest hair locks");
+  const chestPx = ((boy + 4) * 64 + (box + 1)) * 4;
+  // Must stay jacket blue (never leaked bright silver hair locks #eef4ff!).
+  assert.ok(pixels[chestPx]! < 100 && pixels[chestPx + 2]! > pixels[chestPx]!, "bodyO front must not get leaked silver chest hair locks");
   // With photo present + hotpants, body.front row 9 stays jacket blue (not overwritten to dark shorts!).
   const [bx, by] = rect(P.body, "front");
   const row9Px = ((by + 9) * 64 + bx) * 4;
@@ -1254,4 +1256,256 @@ test("V2.2 minihat preserves forehead bangs, hotpants exposes thighs, and pale s
   // Upper hotpants at rLeg.front (1, 0) stays dark navy.
   const shortPx = (ly * 64 + (lx + 1)) * 4;
   assert.ok(pixels[shortPx]! < 60 && pixels[shortPx + 2]! > pixels[shortPx]!, "hotpants upper hip y=0 must be dark shorts");
+});
+
+test("open-face hard hat helmet preserves bare face while armored helmet keeps full-face faceplate", () => {
+  // Builderman-style yellow construction hard hat on a casual jacket + smiling face must NOT turn into a black Iron Man faceplate!
+  const hardhat = sanitize({
+    slim: false,
+    skin: "#f2c69c",
+    hair: { style: "none", color: "#222222" },
+    eyes: { style: "normal", color: "#1c1c22" },
+    mouth: "smile",
+    hat: { style: "helmet", color: "#f2c810", color2: "#1c1c20" },
+    top: { style: "hoodie", color: "#4a4b50", accent: "#c82020", detail: "zipper" },
+    bottom: { style: "jeans", color: "#20508c", accent: "#1c1c20" },
+    shoes: { style: "sneaker", color: "#f2f4f8" },
+  });
+  const { pixels, rep } = render(hardhat, false);
+  assert.equal(rep.stray, 0);
+  assert.equal(rep.partial, 0);
+  assert.equal(rep.baseHole, 0);
+
+  const P = parts(false);
+  const [hx, hy] = rect(P.head, "front");
+  const [hox, hoy] = rect(P.headO, "front");
+  // Face cheek at head.front (3, 5) stays warm peach skin (NOT black faceplate!)
+  const cheekPx = ((hy + 5) * 64 + (hx + 3)) * 4;
+  assert.ok(pixels[cheekPx]! > 190 && pixels[cheekPx]! > pixels[cheekPx + 2]! + 30, `open-face hard hat must keep bare peach face, got rgb(${pixels[cheekPx]},${pixels[cheekPx + 1]},${pixels[cheekPx + 2]})`);
+  // Overlay at headO.front (3, 5) stays transparent so face is unobstructed!
+  const faceOverlayPx = ((hoy + 5) * 64 + (hox + 3)) * 4;
+  assert.equal(pixels[faceOverlayPx + 3], 0, "open-face hard hat must leave headO face rows y=3..7 transparent");
+  // Hard hat dome at headO.front (1, 1) is vivid yellow, center ridge (3, 1) is bright sunlit yellow, and brim at y=2 is dark black!
+  const domePx = ((hoy + 1) * 64 + (hox + 1)) * 4;
+  assert.ok(pixels[domePx]! > 190 && pixels[domePx + 1]! > 150 && pixels[domePx]! > pixels[domePx + 2]! + 90, "hard hat dome at (1,1) must be vivid yellow");
+  const ridgePx = ((hoy + 1) * 64 + (hox + 3)) * 4;
+  assert.ok(pixels[ridgePx]! > 220 && pixels[ridgePx + 1]! > 190 && pixels[ridgePx]! > pixels[ridgePx + 2]! + 60, "hard hat center ridge at (3,1) must be sunlit yellow");
+  const brimPx = ((hoy + 2) * 64 + (hox + 3)) * 4;
+  assert.ok(pixels[brimPx + 3] === 255 && pixels[brimPx]! < 70, "hard hat brim at y=2 must be dark black");
+
+  // Armored Iron Man helmet STILL paints full-face faceplate!
+  const ironman = sanitize({
+    slim: false,
+    hair: { style: "none", color: "#222222" },
+    eyes: { style: "normal", color: "#7ec8ff" },
+    mouth: "none",
+    hat: { style: "helmet", color: "#c62d2d", color2: "#e8c547" },
+    top: { style: "armor", color: "#c62d2d", accent: "#e8c547", detail: "emblem", extra: "#7ec8ff" },
+  });
+  const im = render(ironman, false);
+  const imFaceOverlayPx = ((hoy + 5) * 64 + (hox + 3)) * 4;
+  assert.equal(im.pixels[imFaceOverlayPx + 3], 255, "armored helmet must still paint full-face faceplate on headO");
+});
+
+test("jacket and zipped hoodie render cohesive 3D front panels without floating hip blocks or red cuffs", () => {
+  const openJacket = sanitize({
+    slim: false,
+    skin: "#f2c69c",
+    top: { style: "jacket", color: "#4a4b50", accent: "#c82020", detail: "plain" },
+    bottom: { style: "jeans", color: "#20508c", accent: "#1c1c20" },
+    shoes: { style: "sneaker", color: "#f2f4f8" },
+  });
+  const oj = render(openJacket, false);
+  assert.equal(oj.rep.stray, 0);
+  assert.equal(oj.rep.baseHole, 0);
+  const P = parts(false);
+  const [box, boy] = rect(P.bodyO, "front");
+  // Continuous 3D jacket panel covers outer x=0..2 seamlessly through y=0..11 (no skinny 1px rails and no y=9 gap!).
+  const outerPanelPx = ((boy + 4) * 64 + (box + 0)) * 4;
+  assert.equal(oj.pixels[outerPanelPx + 3], 255, "open jacket bodyO must cover outer column x=0 (not skinny 1px rails)");
+  const waistContinuousPx = ((boy + 9) * 64 + (box + 0)) * 4;
+  const hemContinuousPx = ((boy + 11) * 64 + (box + 0)) * 4;
+  assert.equal(oj.pixels[waistContinuousPx + 3], 255, "open jacket bodyO must stay continuous through y=9");
+  assert.equal(oj.pixels[hemContinuousPx + 3], 255, "open jacket bodyO must reach full torso hem at y=11");
+  // Center x=3..4 stays transparent on bodyO so inner red shirt shows cleanly!
+  const centerOpenPx = ((boy + 4) * 64 + (box + 3)) * 4;
+  assert.equal(oj.pixels[centerOpenPx + 3], 0, "open jacket center x=3..4 must stay open on bodyO");
+  // Outer jacket sides must be jacket grey (NOT red inner shirt color!)
+  const [brx, bry] = rect(P.bodyO, "right");
+  const sideShoulderPx = ((bry + 0) * 64 + (brx + 1)) * 4;
+  assert.ok(oj.pixels[sideShoulderPx]! < 120, "open jacket side shoulder must stay jacket grey, not red inner shirt");
+
+  // Zipped hoodie: red inner V collar at y=0..1, dark zipper center at y=5, dark grey sleeve cuffs, and NO gold belt at y=9!
+  const zipHoodie = sanitize({
+    slim: false,
+    skin: "#f2c69c",
+    top: { style: "hoodie", color: "#4a4b50", accent: "#c82020", detail: "zipper" },
+    bottom: { style: "jeans", color: "#20508c", accent: "#4b3524" },
+    shoes: { style: "sneaker", color: "#f2f4f8" },
+  });
+  const zh = render(zipHoodie, false);
+  assert.equal(zh.rep.stray, 0);
+  assert.equal(zh.rep.baseHole, 0);
+  const [bx, by] = rect(P.body, "front");
+  const collarPx = ((by + 0) * 64 + (bx + 3)) * 4;
+  assert.ok(zh.pixels[collarPx]! > 150 && zh.pixels[collarPx]! > zh.pixels[collarPx + 2]! + 60, "zipped hoodie must show red inner collar at y=0");
+  const chestZipPx = ((by + 5) * 64 + (bx + 3)) * 4;
+  assert.ok(zh.pixels[chestZipPx]! < 110, "zipped hoodie chest center y=5 must be dark zipper, not wide red shirt");
+  const noBeltBucklePx = ((by + 9) * 64 + (bx + 3)) * 4;
+  assert.ok(zh.pixels[noBeltBucklePx]! < 120, "untucked hoodie must NOT get a gold belt buckle stamped at y=9");
+  const [rax, ray] = rect(P.rArmO, "front");
+  const cuffPx = ((ray + 9) * 64 + (rax + 1)) * 4;
+  assert.ok(zh.pixels[cuffPx]! < 110, "zipped hoodie sleeve cuff must be dark hoodie cuff, not red inner shirt");
+});
+
+test("untucked photo tshirt covers full 12px torso, suit uses 3D blazer panels, glasses clear 2px eyes, and vneck keeps back clean", () => {
+  // 1) Roblox/Lego yellow-skin + blue-shirt photo (default photo.waist='plain') must cover full body y=0..11 in blue (NO yellow belly band!)
+  const lego = sanitize({
+    subject: "roblox",
+    slim: false,
+    skin: "#ffd000",
+    hair: { style: "none", color: "#ffd000" },
+    eyes: { style: "round", color: "#141418" },
+    mouth: "smile",
+    glasses: true,
+    glassesColor: "#181820",
+    top: { style: "tshirt", color: "#0088ff", accent: "#0088ff", detail: "plain" },
+    bottom: { style: "jeans", color: "#ffd000", accent: "#ffd000" },
+    shoes: { style: "barefoot", color: "#ffd000" },
+    photo: { waist: "plain", sleeves: "short" },
+  });
+  const lg = render(lego, false);
+  assert.equal(lg.rep.stray, 0);
+  assert.equal(lg.rep.baseHole, 0);
+  const P = parts(false);
+  const [bx, by] = rect(P.body, "front");
+  const bottomTorsoPx = ((by + 10) * 64 + (bx + 3)) * 4;
+  assert.ok(lg.pixels[bottomTorsoPx + 2]! > lg.pixels[bottomTorsoPx]! + 60, `untucked photo tshirt must stay blue down to y=10 (no yellow belly band!), got rgb(${lg.pixels[bottomTorsoPx]},${lg.pixels[bottomTorsoPx + 1]},${lg.pixels[bottomTorsoPx + 2]})`);
+  // Yellow toy head smile at y=6 stays crisp dark charcoal!
+  const [hx, hy] = rect(P.head, "front");
+  const smilePx = ((hy + 6) * 64 + (hx + 3)) * 4;
+  assert.ok(lg.pixels[smilePx]! < 90, "bright yellow toy head smile should render crisp dark charcoal");
+  // Glasses on 2px-tall round eyes place bottom rim at y=6 (NOT slicing eyes at y=5!).
+  const [hox, hoy] = rect(P.headO, "front");
+  const glassEyeRowPx = ((hoy + 5) * 64 + (hox + 2)) * 4;
+  assert.equal(lg.pixels[glassEyeRowPx + 3], 0, "glasses must not paint opaque bar across y=5 on 2px round eyes");
+  const glassBottomRimPx = ((hoy + 6) * 64 + (hox + 2)) * 4;
+  assert.equal(lg.pixels[glassBottomRimPx + 3], 255, "glasses bottom rim must sit cleanly at y=6 for 2px eyes");
+
+  // 2) Suit renders full cohesive 3D blazer panel at bodyO.front x=0 (not skinny 1px rails).
+  const suitSpec = sanitize({
+    slim: false,
+    top: { style: "suit", color: "#222632", accent: "#f2f4f8", extra: "#c82020" },
+    bottom: { style: "jeans", color: "#222632", accent: "#222632" },
+  });
+  const su = render(suitSpec, false);
+  const [box, boy] = rect(P.bodyO, "front");
+  assert.equal(su.pixels[((boy + 4) * 64 + (box + 0)) * 4 + 3], 255, "suit bodyO must cover outer x=0");
+
+  // 3) V-neck tshirt must NOT leave a bright contrasting accent bar on the back neck!
+  const vneckSpec = sanitize({
+    slim: false,
+    top: { style: "tshirt", color: "#1c2028", accent: "#f5f5f5", detail: "vneck" },
+    bottom: { style: "jeans", color: "#203050", accent: "#203050" },
+  });
+  const vn = render(vneckSpec, false);
+  const [bbx, bby] = rect(P.body, "back");
+  const backNeckPx = ((bby + 0) * 64 + (bbx + 3)) * 4;
+  assert.ok(vn.pixels[backNeckPx]! < 100, "vneck tshirt must not leave bright white accent bar on back neck");
+});
+
+test("Classic<->Slim arm UV converter eliminates stray blue palm overlays and keeps 0 holes/stray", async () => {
+  const { detectSkinArmModel, ensureSkinArmModelRgba, enforceSheet, mask } = await import("../shared/param-skin/index.ts");
+  // Classic blue long-sleeve shirt over yellow hands: classic rArmO.top has blue at x=47, y=32..35!
+  const classicSpec = sanitize({
+    slim: false,
+    skin: "#ffd000",
+    top: { style: "tshirt", color: "#0088ff", accent: "#0088ff" },
+    bottom: { style: "jeans", color: "#ffd000", accent: "#ffd000" },
+    photo: { waist: "plain", sleeves: "long" },
+  });
+  const classic = render(classicSpec, false);
+  assert.equal(detectSkinArmModel(classic.pixels), "classic");
+
+  // Converting Classic -> Slim must clear classic-only columns and leave Slim rArmO.bottom (47..49, 32..35) transparent!
+  const toSlim = ensureSkinArmModelRgba(classic.pixels, "slim");
+  assert.equal(toSlim.converted, true);
+  assert.equal(detectSkinArmModel(toSlim.data), "slim");
+  const slimP = parts(true);
+  const [sbx, sby, sbw, sbh] = rect(slimP.rArmO, "bottom");
+  for (let y = 0; y < sbh; y++) {
+    for (let x = 0; x < sbw; x++) {
+      assert.equal(toSlim.data[((sby + y) * 64 + (sbx + x)) * 4 + 3], 0, "slim rArmO.bottom must stay transparent (no leaked blue shoulder strip on palm!)");
+    }
+  }
+  const slimRep = enforceSheet(toSlim.data, slimP, mask(slimP), "#ffd000");
+  assert.equal(slimRep.baseHole, 0);
+  assert.equal(slimRep.stray, 0);
+
+  // Converting Slim -> Classic fills all 4px arm faces with zero holes and zero stray texels!
+  const toClassic = ensureSkinArmModelRgba(toSlim.data, "classic");
+  assert.equal(toClassic.converted, true);
+  assert.equal(detectSkinArmModel(toClassic.data), "classic");
+  const classicP = parts(false);
+  const classicRep = enforceSheet(toClassic.data, classicP, mask(classicP), "#ffd000");
+  assert.equal(classicRep.baseHole, 0);
+  assert.equal(classicRep.stray, 0);
+});
+
+test("subject routing isolates Roblox smiley face and prevents contaminating pale human/anime or yellow cartoon faces", () => {
+  const smiley = sanitize({
+    subject: "roblox",
+    slim: false,
+    skin: "#ffd000",
+    hair: { style: "none", color: "#ffd000" },
+    eyes: { style: "round", color: "#141418" },
+    mouth: "smile",
+    top: { style: "tshirt", color: "#0088ff", accent: "#0088ff" },
+    bottom: { style: "jeans", color: "#ffd000", accent: "#ffd000" },
+    shoes: { style: "barefoot", color: "#ffd000" },
+    photo: { waist: "plain", sleeves: "long" },
+  });
+  assert.equal(smiley.subject, "roblox");
+  const { pixels, rep } = render(smiley, false);
+  assert.equal(rep.baseHole, 0);
+  assert.equal(rep.stray, 0);
+  const P = parts(false);
+  const [hx, hy] = rect(P.head, "front");
+  // Roblox: crisp dot eyes at (2,3) without heavy brown brow at (1,3), plus wide upturned smile at (1,5)/(2..5,6)!
+  const eyeL = ((hy + 3) * 64 + (hx + 2)) * 4;
+  const noBrowL = ((hy + 3) * 64 + (hx + 1)) * 4;
+  assert.ok(pixels[eyeL]! < 60, "roblox dot eye at (2,3) must be crisp dark");
+  assert.ok(pixels[noBrowL]! > 190 && pixels[noBrowL + 1]! > 150, "roblox smiley head must NOT have brown brow at (1,3)");
+  const cornerL = ((hy + 5) * 64 + (hx + 1)) * 4;
+  const arcMid = ((hy + 6) * 64 + (hx + 3)) * 4;
+  assert.ok(pixels[cornerL]! < 90, "roblox upturned smile corner at (1,5) must be dark");
+  assert.ok(pixels[arcMid]! < 60, "roblox smile bottom curve at (3,6) must be dark");
+
+  // Non-Roblox pale white human/anime face MUST NOT get contaminated with a dark Roblox smiley curve!
+  const paleHuman = sanitize({
+    subject: "human",
+    slim: true,
+    skin: "#f3f4f7",
+    hair: { style: "long", color: "#222430" },
+    eyes: { style: "round", color: "#1c1d22" },
+    mouth: "smile",
+  });
+  const ph = render(paleHuman, false);
+  const phCornerL = ((hy + 5) * 64 + (hx + 1)) * 4;
+  const phMouth = ((hy + 6) * 64 + (hx + 3)) * 4;
+  assert.ok(ph.pixels[phCornerL]! > 180, "pale human cheek at (1,5) must NOT get a black Roblox smile corner");
+  assert.ok(ph.pixels[phMouth]! > 150, "pale human mouth must stay soft rosy/warm, NOT pitch-black Roblox line");
+
+  // Non-Roblox yellow cartoon character MUST NOT get contaminated with Roblox upturned smiley corners!
+  const yellowCartoon = sanitize({
+    subject: "cartoon",
+    slim: false,
+    skin: "#ffd000",
+    hair: { style: "none", color: "#ffd000" },
+    eyes: { style: "round", color: "#141418" },
+    mouth: "smile",
+  });
+  const yc = render(yellowCartoon, false);
+  const ycCornerL = ((hy + 5) * 64 + (hx + 1)) * 4;
+  assert.ok(yc.pixels[ycCornerL]! > 180, "yellow cartoon cheek at (1,5) must NOT get contaminated by Roblox smiley corners");
 });

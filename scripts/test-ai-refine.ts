@@ -118,10 +118,13 @@ test("applyRefineDelta updates whitelisted fields + layers patches without break
 test("refineParamSkin sends both reference image and Front+Back skin preview to vision model", async () => {
   const origFetch = globalThis.fetch;
   let capturedParts: unknown[] = [];
+  let capturedEffort: unknown;
   globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body ?? "{}")) as {
+      reasoning_effort?: unknown;
       messages?: Array<{ content?: unknown[] }>;
     };
+    capturedEffort = body.reasoning_effort;
     capturedParts = body.messages?.[0]?.content ?? [];
     return new Response(
       JSON.stringify({
@@ -164,6 +167,7 @@ test("refineParamSkin sends both reference image and Front+Back skin preview to 
     });
 
     assert.deepEqual(stages, ["comparing", "rendering"]);
+    assert.equal(capturedEffort, "medium", "AI Refine should use medium reasoning_effort");
 
     assert.equal(capturedParts.length, 3, "should send text prompt + reference image + current skin preview");
     const promptPart = capturedParts[0] as { type: string; text: string };
@@ -231,6 +235,7 @@ test("applyRefineDelta supports full coat silhouette redraw with design.clear + 
 
 test("applyRefineDelta blocks headO hair wipes, ASCII face corruption, and noisy base limb overwrites", () => {
   const base = sanitize({
+    subject: "roblox",
     slim: false,
     skin: "#d8dadf",
     hair: { style: "spiky", color: "#6e4024" },

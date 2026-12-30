@@ -79,10 +79,10 @@ export function tone(c: number[], lv: number, skin: boolean, coolSkin = false): 
     if (skin) {
       const targetH = coolSkin ? 228 : 352;
       const nh = s < 0.04 ? targetH : shiftHueTowards(h, targetH, (coolSkin ? 12 : 14) * a);
-      const ns = clamp(s + (coolSkin ? 0.05 : 0.08) * a, 0, 0.85);
-      const nl = clamp(l * (1 - (coolSkin ? 0.14 : 0.17) * a), 0.06, 0.98);
+      const ns = clamp(s + (coolSkin ? 0.04 : 0.06) * a, 0, 0.85);
+      const nl = clamp(l * (1 - (coolSkin ? 0.10 : 0.13) * a), 0.08, 0.98);
       const shifted = hslToRgb(nh, ns, nl);
-      return mixc(shifted, coolSkin ? COOL_SKIN_SHADOW : SKIN_SHADOW, (coolSkin ? 0.10 : 0.13) * a);
+      return mixc(shifted, coolSkin ? COOL_SKIN_SHADOW : SKIN_SHADOW, (coolSkin ? 0.07 : 0.09) * a);
     }
     // Clothing / hair: shift shadows toward cool indigo-violet (246 deg) with smooth, painterly chroma.
     // Use true RGB chroma (not HSL saturation, which reaches 1.0 on near-white tints like #eef4ff!)
@@ -102,11 +102,11 @@ export function tone(c: number[], lv: number, skin: boolean, coolSkin = false): 
       : isPale
         ? clamp(baseS + 0.04 * a, 0, 0.28)
         : isYellow
-          ? clamp(baseS * (1 - 0.10 * a), 0, 0.78)
+          ? clamp(baseS * (1 - 0.08 * a), 0, 0.78)
           : clamp(baseS + 0.04 * a, 0, 0.86);
-    const nl = clamp(l * (1 - (isPale ? 0.20 : 0.30) * a), Math.min(l, 0.06), 0.96);
+    const nl = clamp(l * (1 - (isPale ? 0.16 : 0.22) * a), Math.min(l, 0.08), 0.96);
     const shifted = hslToRgb(nh, ns, nl);
-    return mixc(shifted, SHADOW, (isPale ? 0.05 : isYellow ? 0.06 : 0.10) * a);
+    return mixc(shifted, SHADOW, (isPale ? 0.04 : isYellow ? 0.04 : 0.07) * a);
   }
 
   const a = clamp(lv / 3, 0, 1);
@@ -114,8 +114,8 @@ export function tone(c: number[], lv: number, skin: boolean, coolSkin = false): 
     const targetH = coolSkin ? 205 : 32;
     const nh = s < 0.04 ? h : shiftHueTowards(h, targetH, 8 * a);
     const ns = clamp(s * (1 - 0.10 * a), 0, 0.9);
-    const nl = clamp(l + (1 - l) * 0.22 * a, 0.04, 0.99);
-    return mixc(hslToRgb(nh, ns, nl), coolSkin ? COOL_LIGHT : WARM_LIGHT, 0.08 * a);
+    const nl = clamp(l + (1 - l) * 0.24 * a, 0.04, 0.99);
+    return mixc(hslToRgb(nh, ns, nl), coolSkin ? COOL_LIGHT : WARM_LIGHT, 0.09 * a);
   }
 
   // Highlights: cool hues lift toward crisp ice-white; warm & green hues lift toward sunlit cream.
@@ -123,9 +123,9 @@ export function tone(c: number[], lv: number, skin: boolean, coolSkin = false): 
   const targetH = isCool ? 214 : h >= 80 && h < 175 ? 74 : 46;
   const nh = s < 0.06 ? (isCool ? 215 : 46) : shiftHueTowards(h, targetH, 16 * a);
   const ns = s < 0.06 ? s * (1 - 0.3 * a) : clamp(s * (1 - 0.14 * a), 0, 0.92);
-  const nl = clamp(l + (1 - l) * 0.34 * a, 0.06, 0.98);
+  const nl = clamp(l + (1 - l) * 0.36 * a, 0.06, 0.98);
   const shifted = hslToRgb(nh, ns, nl);
-  return mixc(shifted, isCool ? COOL_LIGHT : WARM_LIGHT, 0.10 * a);
+  return mixc(shifted, isCool ? COOL_LIGHT : WARM_LIGHT, 0.11 * a);
 }
 
 /** Same colour shifted along the perceptual hue-shifted ramp (-3..+3). */
@@ -224,39 +224,39 @@ export function apply(p: LightingTarget, strength: number): void {
           if (!buf[o + 3] || lock[idx]) continue;
           let g = 0;
           let e = 0;
-          /* smooth part: top to bottom, and for limbs outer to inner */
-          if (f !== "top" && f !== "bottom") g = (0.5 - (h > 1 ? y / (h - 1) : 0)) * 2 * (AMP[bk] ?? 1);
+          /* smooth part: daylight-balanced top-to-bottom gradient, and for limbs outer to inner */
+          if (f !== "top" && f !== "bottom") g = (0.58 - (h > 1 ? y / (h - 1) : 0)) * 1.75 * (AMP[bk] ?? 1);
           if (limb && (f === "front" || f === "back")) {
             const innerRight = f === "front" ? isRight : !isRight;
             const t = w > 1 ? x / (w - 1) : 0;
             const d = innerRight ? t : 1 - t;
-            g += (0.5 - d) * 1.05;
+            g += (0.5 - d) * 0.85;
           }
-          /* hard part: face direction, bevelled edges, rims and anatomical contact shadows */
-          if (f === "top") e += 0.9;
-          else if (f === "bottom") e -= 2.0;
-          if (limb && ((isRight && f === "left") || (!isRight && f === "right"))) e -= 1.8;
+          /* hard part: face direction, balanced bevelled edges, rims and gentle contact shadows */
+          if (f === "top") e += 0.95;
+          else if (f === "bottom") e -= 1.45;
+          if (limb && ((isRight && f === "left") || (!isRight && f === "right"))) e -= 1.3;
           if (f === "front" || f === "back") {
-            if (x === 0) e += 0.8;
-            if (x === w - 1) e -= 1.3;
+            if (x === 0) e += 0.75;
+            if (x === w - 1) e -= 0.85;
           } else if (f === "right") {
-            if (x === w - 1) e += 0.8;
-            if (x === 0) e -= 1.3;
+            if (x === w - 1) e += 0.75;
+            if (x === 0) e -= 0.85;
           } else if (f === "left") {
-            if (x === 0) e += 0.8;
-            if (x === w - 1) e -= 1.3;
+            if (x === 0) e += 0.75;
+            if (x === w - 1) e -= 0.85;
           } else if (f === "top") {
-            if (y === 0) e -= 1.3;
-            if (y === h - 1) e += 0.9;
+            if (y === 0) e -= 0.85;
+            if (y === h - 1) e += 0.85;
           }
           // Subtle anatomical AO: neck shadow on upper chest, chin shadow, underarm & waist crease.
           if (!isO) {
-            if (bk === "head" && f === "front" && y === 7 && x >= 1 && x <= 6) e -= 0.45;
-            if (bk === "body" && f === "front" && y === 0 && x >= 2 && x <= 5) e -= 0.55;
+            if (bk === "head" && f === "front" && y === 7 && x >= 1 && x <= 6) e -= 0.3;
+            if (bk === "body" && f === "front" && y === 0 && x >= 2 && x <= 5) e -= 0.35;
             if (bk === "body" && (f === "front" || f === "back") && y >= 1 && y <= 5 && (x === 0 || x === w - 1)) {
-              e -= 0.35;
+              e -= 0.25;
             }
-            if (isLeg && (f === "front" || f === "back") && y === 0) e -= 0.55;
+            if (isLeg && (f === "front" || f === "back") && y === 0) e -= 0.35;
           }
           if (isO) {
             if (
@@ -265,13 +265,13 @@ export function apply(p: LightingTarget, strength: number): void {
               alpha(k, f, x, y - 1) === false ||
               alpha(k, f, x, y + 1) === false
             ) {
-              e -= 0.65;
+              e -= 0.32;
             }
           } else {
             const a = (xx: number, yy: number) => alpha(ok, f, xx, yy) === true;
             if (!a(x, y)) {
-              if (a(x, y - 1)) e -= 1.05;
-              if (a(x - 1, y) || a(x + 1, y)) e -= 0.42;
+              if (a(x, y - 1)) e -= 0.6;
+              if (a(x - 1, y) || a(x + 1, y)) e -= 0.24;
             }
           }
           const lv = clamp(Math.round((g + e) * strength * 10) / 10, -3, 3);

@@ -35,6 +35,9 @@ export const DEFAULT_DEEPSEEK_VISION_MODEL = "deepseek-flash";
 // the 75s in-request wait window to render, moderate, or fail/refund cleanly
 // without ever hanging until the 240s stale-job sweep.
 export const PARAM_REQUEST_TIMEOUT_MS = 65_000;
+// AI Refine uses reasoning_effort="medium" across two images (reference + 3-view sheet),
+// so allow up to 90s for thinking + response body reading without false timeouts.
+export const REFINE_REQUEST_TIMEOUT_MS = 90_000;
 export const PARAM_RAW_FORMAT = "skingen-param-v1";
 
 export const IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE =
@@ -845,8 +848,8 @@ export async function refineParamSkin(env: Env, input: RefineSkinInput): Promise
   input.onProgress?.("comparing");
   const ran = await postChatCompletions(env, partsContent, {
     model: visionModel,
-    timeoutMs: input.timeoutMs ?? PARAM_REQUEST_TIMEOUT_MS,
-    reasoningEffort: "low",
+    timeoutMs: input.timeoutMs ?? REFINE_REQUEST_TIMEOUT_MS,
+    reasoningEffort: "medium",
   });
 
   let rawDelta: unknown;

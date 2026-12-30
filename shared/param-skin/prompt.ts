@@ -3,9 +3,10 @@ import { getSkinStyle, type SkinStyleId } from "../skin-styles";
 
 /** Concise likeness rules for text param prompt (Chinese). */
 const LIKENESS_RULES_ZH = `像度规则（64×64 UV，不编造字段）：
+- 先判断 subject 图片/角色类型：roblox（Roblox 头像/乐高积木小人，用 eyes.style:"round" + mouth:"smile" 画经典圆点眼微笑）、anime（二次元/动漫/游戏立绘，用 eyes.style:"anime"）、cartoon（2D/3D 卡通吉祥物/动物拟人，大白眼用 "wide"）、armor（机甲/全套盔甲/蒙面英雄）、human（真人写实，默认）
 - 长发/双马尾/过肩 → hair.style 必须是 "long"；发色贴近原述；偏女性/二次元 → slim: true，二次元大眼用 eyes.style: "anime"，卡通大白眼用 "wide"
-- 长外套/巫师袍/斗篷/敞开夹克 → top.style: "jacket"（兜帽用 hoodie，西装用 suit）；短裙 "skirt"，长裙/连衣裙 "longskirt"，超短热裤（露出大腿）用 "hotpants"，齐膝短裤用 "shorts"；鞋：高筒/中筒靴才用 "boot"，皮鞋/高跟鞋/玛丽珍/低帮踝鞋用 "loafer"
-- 帽子：全包棒球帽才用 "cap"；斜戴迷你小礼帽/贝雷帽/头顶一侧装饰帽（露出刘海）必须用 hat.style: "minihat"（绝不要用 cap 盖死额头）
+- 长外套/巫师袍/斗篷/敞开夹克 → top.style: "jacket"（拉链合上的连帽衫/卫衣只露领口内搭用 hoodie + detail:"zipper"，不要画成大敞开夹克；西装用 suit）；短裙 "skirt"，长裙/连衣裙 "longskirt"，超短热裤（露出大腿）用 "hotpants"，齐膝短裤用 "shorts"；鞋：高筒/中筒靴才用 "boot"，皮鞋/高跟鞋/玛丽珍/低帮踝鞋用 "loafer"
+- 帽子：全包棒球帽才用 "cap"；露脸安全帽/工地帽/骑行头盔用 hat.style: "helmet"（color=帽壳、color2=帽檐，同时保持正常肤色/eyes/mouth）；斜戴迷你小礼帽/贝雷帽/头顶一侧装饰帽（露出刘海）必须用 hat.style: "minihat"（绝不要用 cap 盖死额头）
 - 斜刘海 hair.bangs 默认 "none"，仅一整只眼被完全遮住时才设 "left"/"right"
 - 叠穿外层填 top.overtop，独立手套填 gloves，头饰填 hairAcc（side="left" 为角色左侧=画面右）
 - 左胸四色小徽章填 top.emblem: "badge" + top.badgeColors；胸口标志仅在确有大号图形符号时选 ${ENUM.emblem.join("|")}，纽扣/领结/花边设 "none" 并用 design 细画
@@ -15,14 +16,14 @@ const LIKENESS_RULES_ZH = `像度规则（64×64 UV，不编造字段）：
 
 /** Concise likeness rules for vision image prompt (English). */
 const LIKENESS_RULES_EN = `Rules (64×64 UV, no invented fields):
-- Long/twin-tail/past-shoulder hair→hair.style MUST be "long". Match hex. Feminine/anime→slim:true, eyes "anime" (cartoon→"wide"; "slit"/"angled"/"visor" mask/helmet only).
-- Long coats/wizard robes/cloaks/open jackets→top.style "jacket" (top.accent=inner chest shirt; hooded:"hoodie", blazer+tie:"suit"). Mini skirt:"skirt"; long skirt/gown:"longskirt"; short shorts showing thigh→"hotpants" (knee-length→"shorts"). bottom.accent=belt/sash/trim. Shoes:"boot" for tall boots only; heels/pumps/low shoes→"loafer".
-- Hats: "cap" ONLY for full-forehead caps; tilted mini top-hats/berets/side hats showing bangs→"minihat".
-- hair.bangs defaults "none"; "left"/"right" ONLY if one eye is fully hidden.
-- Overtop→top.overtop; gloves→gloves; clip/bow/flower/headband/ears/star→hairAcc (side="left"=wearer left/viewer right); chest crest→emblem "badge"+badgeColors. top.emblem ONLY for graphic icons (NOT buttons/bows/cravats→"none", use "design").
-- Hero/ninja fabric suit→top.style "bodysuit"; cape ONLY in top.cape; bare hands→top.gloves=false; masked→hat.style "mask" (color2=dark rim), eyes "angled"|"slit"|"visor", hair "none", mouth "none".
-- Armor/mech→top.style "armor" (color=plate,accent=trim,extra=glow); helmet→hat.style "helmet" (color=shell,color2=faceplate), hair "none"; chest reactor→detail "emblem", emblem "reactor".
-- Never turn head into a solid hair-colored cube; keep unmasked face readable. Prefer shade: "rich". Never output legacy "art".`;
+- subject FIRST: "roblox" (Roblox/Lego toy->eyes "round"+mouth "smile"), "anime" (anime/VTuber->eyes "anime"), "cartoon" (mascot/chibi->eyes "wide"), "armor" (mech/armored/masked), or "human" (real photo).
+- Long/twin-tail hair→hair.style MUST be "long". Feminine/anime→slim:true; "slit"/"angled"/"visor" mask/helmet only.
+- Coats/wizard robes/cloaks/open jackets→top.style "jacket" (accent=inner chest shirt; zipped hoodie w/ collar V→"hoodie"+detail:"zipper"; blazer+tie→"suit"). Skirt:"skirt"|"longskirt"; thigh-baring shorts→"hotpants" (knee→"shorts"). bottom.accent=belt/sash/trim. Tall boots:"boot"; low/heels:"loafer".
+- Hats: "cap" full-forehead only; open-face hard hats/bike helmets→"helmet" (color=shell, color2=brim, visible face/mouth); side/beret hats showing bangs→"minihat".
+- hair.bangs="none" unless one eye fully hidden. Overtop→top.overtop; gloves→gloves; hairAcc (side="left"=wearer left); crest→emblem "badge"+badgeColors (NOT buttons/bows→"none", use "design").
+- Fabric hero/ninja→"bodysuit", cape in top.cape, bare hands→top.gloves=false, mask→hat "mask" (color2=dark rim), eyes "angled"|"slit"|"visor", hair/mouth "none".
+- Armor/mech→top "armor" (plate/trim/glow), helmet→hat "helmet" (shell/faceplate), hair "none", reactor→detail "emblem"+emblem "reactor".
+- No solid hair-colored cube; keep unmasked face readable. Prefer shade: "rich". Never output "art".`;
 
 /** Compact V2 pixel-design protocol: lightweight by default, compact slash-rows only when base fields miss key motifs. */
 function designRules(style?: SkinStyleId) {
@@ -41,7 +42,7 @@ export function buildPrompt(t: string, style?: SkinStyleId): string {
   const styleHint = style ? getSkinStyle(style).promptHintZh : "";
   return `你是 Minecraft 64×64 皮肤设计师。只输出一个 JSON 对象，无解释、无代码块。
 字段：
-slim: bool, skin: "#rrggbb", mouth: ${ENUM.mouth.join("|")}, blush: bool, glasses: bool, glassesColor: "#rrggbb"
+subject: ${ENUM.subject.join("|")}, slim: bool, skin: "#rrggbb", mouth: ${ENUM.mouth.join("|")}, blush: bool, glasses: bool, glassesColor: "#rrggbb"
 hair: {style: ${ENUM.hair.join("|")}, color: "#rrggbb", bangs?: "none"|"left"|"right"}
 eyes: {style: ${ENUM.eyes.join("|")}, color: "#rrggbb"}
 hat: {style: ${ENUM.hat.join("|")}, color: "#rrggbb", color2: "#rrggbb"}
@@ -66,7 +67,7 @@ export function buildImagePrompt(notes: string, style?: SkinStyleId): string {
   const styleHint = style ? getSkinStyle(style).promptHintEn : "";
   return `${IMAGE_PARAM_PROMPT}
 Schema:
-slim:bool, skin:hex, mouth:${ENUM.mouth.join("|")}, blush:bool, glasses:bool, glassesColor:hex
+subject:${ENUM.subject.join("|")}, slim:bool, skin:hex, mouth:${ENUM.mouth.join("|")}, blush:bool, glasses:bool, glassesColor:hex
 hair:{style:${ENUM.hair.join("|")},color:hex,bangs?:"none"|"left"|"right"}
 eyes:{style:${ENUM.eyes.join("|")},color:hex}
 hat:{style:${ENUM.hat.join("|")},color:hex,color2:hex}
@@ -79,7 +80,7 @@ shoes:{style:${ENUM.shoes.join("|")},color:hex}
 texture:${ENUM.texture.join("|")}, shade:${ENUM.shade.join("|")}
 photo:{sleeves?:"sleeveless"|"short"|"elbow"|"long",waist:"loose"|"belt"|"plain",fringe:bool,digits:str,ink:hex,backpack?:hex,strap?:"left"|"right"|"both",headphones?:hex,necklace?:hex,watch?:hex,wrist?:"left"|"right"}
 Photo cues (omit absent; ignore background; waist-cropped→dark jeans):
-- Tank/sleeveless→photo.sleeves="sleeveless", top.style="tshirt", detail="plain", accent=color, omit overtop. waist="belt" ONLY if visible. Never infer headband from hairline/shine.
+- Tank/sleeveless→sleeves="sleeveless", tshirt plain, accent=color, no overtop. Jackets/hoodies/coats→sleeves="long" unless short/rolled. waist="belt" ONLY if visible. No headband from hair shine.
 - Plaid overshirt→jacket+detail="plaid", color=ground, extra=check, accent=inner shirt (or ground if closed). Numeric shirt→detail="plain", emblem="none", photo.digits+ink.
 ${LIKENESS_RULES_EN}${styleHint ? `\n${styleHint}` : ""}
 ${designRules(style)}

@@ -27,7 +27,7 @@ type FaceFrame = {
 };
 
 const ALPHA_THRESHOLD = 20;
-const SIDE_AO = 0.78;
+const SIDE_AO = 0.88;
 const VOXEL_GROUP_NAME = "skingen_voxel_outer";
 
 function addV(a: Vec3, b: Vec3, s = 1): Vec3 {

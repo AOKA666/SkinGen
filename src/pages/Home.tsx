@@ -23,7 +23,7 @@ import {
   type Entitlement,
   type RefineProgressStage,
 } from "../lib/api";
-import { sanitize, render as renderParamSkin, type SkinSpec } from "@shared/param-skin/index.ts";
+import { ensureSkinArmModelRgba, sanitize, render as renderParamSkin, type SkinSpec } from "@shared/param-skin/index.ts";
 import { pixelsToPngBlob } from "../lib/param-skin-client";
 import {
   clearGlobalError,
@@ -729,10 +729,11 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
     }
   };
 
-  /** Last resort for export: read the current skin file itself (preset or imported skin with no editor cache yet). */
+  /** Convert any 64x64 skin image URL (data/blob/http) to PNG base64 matching the currently selected Classic/Slim arm UV layout. */
   const skinUrlPngBase64 = (url: string): Promise<string | undefined> =>
     new Promise((resolve) => {
       const img = new Image();
+      img.crossOrigin = "anonymous";
       img.onload = () => {
         const c = document.createElement("canvas");
         c.width = img.naturalWidth || 64;
@@ -743,6 +744,18 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
           return;
         }
         ctx.drawImage(img, 0, 0);
+        if (c.width === 64 && c.height === 64) {
+          try {
+            const imgData = ctx.getImageData(0, 0, 64, 64);
+            const normalized = ensureSkinArmModelRgba(imgData.data, model);
+            if (normalized.converted) {
+              imgData.data.set(normalized.data);
+              ctx.putImageData(imgData, 0, 0);
+            }
+          } catch {
+            // Keep original canvas if cross-origin pixel read is unavailable.
+          }
+        }
         const dataUrl = c.toDataURL("image/png");
         resolve(dataUrl.includes(",") ? dataUrl.slice(dataUrl.indexOf(",") + 1) : dataUrl);
       };
@@ -757,11 +770,13 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
       // Editor unmounted (user switched back to Generate): use the edited composite cached by the editor.
       url = getEditorPixelCache(skinUrl)?.fullDataUrl ?? null;
     }
-    if (!url && skinUrl) {
+    if (url) {
+      return skinUrlPngBase64(url);
+    }
+    if (skinUrl) {
       return skinUrlPngBase64(skinUrl);
     }
-    if (!url) return undefined;
-    return url.includes(",") ? url.slice(url.indexOf(",") + 1) : url;
+    return undefined;
   };
 
   const download = async (format: "png" | "mcpack") => {

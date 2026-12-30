@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { SkinViewer } from "skinview3d";
 import { DirectionalLight, Raycaster, Vector2, type Object3D } from "three";
 import type { PartKey } from "@shared/param-skin/uv";
+import { ensureSkinArmModelRgba } from "@shared/param-skin/model-convert";
 import { getEditorPixelCache, setEditorPixelCache } from "../lib/editor-pixel-cache";
 import { applyVoxelOuterLayers, clearVoxelOuterLayers } from "../lib/voxel-outer-layer";
 import { NaturalWalkAnimation, resetPlayerPose } from "../lib/walk-animation";
@@ -400,13 +401,13 @@ export function SkinEditor3D({
     viewer.controls.enablePan = false;
     viewer.playerWrapper.rotation.set(0.1, 0.45, 0);
 
-    // Match SkinPreview3D's balanced 360° camera-attached studio lighting without clipping pale skin/hair.
-    viewer.globalLight.intensity = 1.75;
-    viewer.cameraLight.intensity = 0.15;
-    const keyLight = new DirectionalLight(0xfffaf0, 0.95);
-    keyLight.position.set(16, 12, 14);
-    const fillLight = new DirectionalLight(0xdce8ff, 0.45);
-    fillLight.position.set(-16, 6, 8);
+    // Match SkinPreview3D's bright 360° camera-attached daylight studio lighting without clipping pale skin/hair.
+    viewer.globalLight.intensity = 2.35;
+    viewer.cameraLight.intensity = 0.2;
+    const keyLight = new DirectionalLight(0xfffcf5, 1.05);
+    keyLight.position.set(12, 14, 18);
+    const fillLight = new DirectionalLight(0xe4efff, 0.5);
+    fillLight.position.set(-16, 8, 12);
     viewer.camera.add(keyLight, keyLight.target, fillLight, fillLight.target);
 
     // Tag every mesh with its official Minecraft PartKey for exact raycast mapping.
@@ -501,8 +502,9 @@ export function SkinEditor3D({
             combined[i + 3] = cached.overlay[i + 3];
           }
         }
-        pixelsRef.current = combined;
-        initialRef.current = cloneBytes(combined);
+        const normalized = ensureSkinArmModelRgba(combined, modelRef.current).data;
+        pixelsRef.current = normalized;
+        initialRef.current = cloneBytes(normalized);
         undoRef.current = [];
         redoRef.current = [];
         setCanUndo(false);
@@ -522,8 +524,9 @@ export function SkinEditor3D({
         ctx.clearRect(0, 0, SIZE, SIZE);
         ctx.drawImage(img, 0, 0, SIZE, SIZE);
         const data = ctx.getImageData(0, 0, SIZE, SIZE).data;
-        pixelsRef.current = cloneBytes(data);
-        initialRef.current = cloneBytes(data);
+        const normalized = ensureSkinArmModelRgba(data, modelRef.current).data;
+        pixelsRef.current = normalized;
+        initialRef.current = cloneBytes(normalized);
         undoRef.current = [];
         redoRef.current = [];
         setCanUndo(false);
@@ -537,7 +540,7 @@ export function SkinEditor3D({
     return () => {
       cancelled = true;
     };
-  }, [skinUrl, restoreFromCache, commitSnapshot, uploadToViewer]);
+  }, [skinUrl, model, restoreFromCache, commitSnapshot, uploadToViewer]);
 
   // Keyboard shortcuts: Ctrl+Z / Ctrl+Y / B / E / G / I.
   useEffect(() => {

@@ -1,6 +1,6 @@
 ﻿import { FACES, parts, rect, type Face, type PartKey } from "./uv";
 import type { Painter } from "./painter";
-import type { SkinSpec } from "./types";
+import { isFullFaceHelmet, type SkinSpec } from "./types";
 
 type Patch = { part: PartKey; face: Face; x: number; y: number; rows: string[]; mirror?: boolean };
 export type PixelDesign = { palette: Record<string, string>; patches: Patch[]; clear?: PartKey[] };
@@ -63,7 +63,7 @@ export function paintDesign(p: Painter, s: SkinSpec) {
   const oldLock = p.lockOn;
   p.lockOn = true;
   try {
-    const unmasked = s.hat.style !== "mask" && s.hat.style !== "helmet";
+    const unmasked = s.hat.style !== "mask" && !isFullFaceHelmet(s);
     if (design.clear) {
       const headOInk = design.patches.reduce((sum, patch) => {
         if (patch.part !== "headO") return sum;

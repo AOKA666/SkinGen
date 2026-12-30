@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { SkinViewer } from "skinview3d";
 import { DirectionalLight } from "three";
 import { parts, rect, type PartKey } from "@shared/param-skin/uv";
+import { ensureSkinArmModelRgba } from "@shared/param-skin/model-convert";
 import { applyVoxelOuterLayers, clearVoxelOuterLayers } from "../lib/voxel-outer-layer";
 import { NaturalWalkAnimation, resetPlayerPose } from "../lib/walk-animation";
 
@@ -86,8 +87,28 @@ function drawStaticSkin(
   }
 }
 
+/**
+ * Remap a 64x64 skin canvas's arm UVs if its source layout (Classic 4px vs Slim 3px)
+ * differs from the target model, preventing classic shoulder texels from leaking onto slim palms.
+ */
+function ensureCanvasArmModel(canvas: HTMLCanvasElement, targetModel: "classic" | "slim"): boolean {
+  if (canvas.width !== 64 || canvas.height !== 64) return false;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return false;
+  try {
+    const imgData = ctx.getImageData(0, 0, 64, 64);
+    const res = ensureSkinArmModelRgba(imgData.data, targetModel);
+    if (!res.converted) return false;
+    imgData.data.set(res.data);
+    ctx.putImageData(imgData, 0, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Copy edited pixels into the viewer's skin canvas and flag the GPU texture for upload. */
-function paintTextureInPlace(viewer: SkinViewer, source: HTMLCanvasElement) {
+function paintTextureInPlace(viewer: SkinViewer, source: HTMLCanvasElement, targetModel: "classic" | "slim") {
   const target = viewer.skinCanvas;
   if (target.width !== source.width || target.height !== source.height) {
     target.width = source.width;
@@ -100,6 +121,7 @@ function paintTextureInPlace(viewer: SkinViewer, source: HTMLCanvasElement) {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(source, 0, 0);
   ctx.restore();
+  ensureCanvasArmModel(target, targetModel);
   const map = viewer.playerObject.skin.map;
   if (map) map.needsUpdate = true;
 }
@@ -213,14 +235,15 @@ export function SkinPreview3D({
     viewer.autoRotate = autoRotateRef.current;
     viewer.background = null;
 
-    // Camera-attached 3D studio rig: balanced 360° studio lighting so 3D voxel edges pop
-    // without blowing out pale skin or silver hair when limbs swing upward during walking.
-    viewer.globalLight.intensity = 1.75;
-    viewer.cameraLight.intensity = 0.15;
-    const keyLight = new DirectionalLight(0xfffaf0, 0.95);
-    keyLight.position.set(16, 12, 14);
-    const fillLight = new DirectionalLight(0xdce8ff, 0.45);
-    fillLight.position.set(-16, 6, 8);
+    // Camera-attached 3D daylight studio rig: Three.js r155+ divides diffuse radiance by PI (~3.14),
+    // so globalLight 2.35 + warm key 1.05 + cool fill 0.50 delivers ~1.07x crisp front exposure,
+    // ~0.88–0.90x sculpted side facets, and clean ~0.75x underside fill without clipping pale skins.
+    viewer.globalLight.intensity = 2.35;
+    viewer.cameraLight.intensity = 0.2;
+    const keyLight = new DirectionalLight(0xfffcf5, 1.05);
+    keyLight.position.set(12, 14, 18);
+    const fillLight = new DirectionalLight(0xe4efff, 0.5);
+    fillLight.position.set(-16, 8, 12);
     viewer.camera.add(keyLight, keyLight.target, fillLight, fillLight.target);
 
     viewerRef.current = viewer;
@@ -282,9 +305,13 @@ export function SkinPreview3D({
       if (viewer.disposed) return;
       const override = textureOverrideRef.current;
       if (override) {
-        paintTextureInPlace(viewer, override);
-        applyVoxelOuterLayers(viewer, model === "slim", override);
+        paintTextureInPlace(viewer, override, model);
+        applyVoxelOuterLayers(viewer, model === "slim", viewer.skinCanvas);
       } else {
+        if (ensureCanvasArmModel(viewer.skinCanvas, model)) {
+          const map = viewer.playerObject.skin.map;
+          if (map) map.needsUpdate = true;
+        }
         applyVoxelOuterLayers(viewer, model === "slim");
       }
     });
@@ -301,14 +328,19 @@ export function SkinPreview3D({
     const apply = () => {
       if (cancelled || viewer.disposed) return;
       if (textureOverride) {
-        paintTextureInPlace(viewer, textureOverride);
-        applyVoxelOuterLayers(viewer, model === "slim", textureOverride);
+        paintTextureInPlace(viewer, textureOverride, model);
+        applyVoxelOuterLayers(viewer, model === "slim", viewer.skinCanvas);
         overrideAppliedRef.current = true;
       } else if (hadOverride) {
         // Override cleared (e.g. a new skin): go back to the unmodified skinUrl.
         overrideAppliedRef.current = false;
         void Promise.resolve(viewer.loadSkin(skinUrl, { model: model === "slim" ? "slim" : "default" })).then(() => {
-          if (!viewer.disposed) applyVoxelOuterLayers(viewer, model === "slim");
+          if (viewer.disposed) return;
+          if (ensureCanvasArmModel(viewer.skinCanvas, model)) {
+            const map = viewer.playerObject.skin.map;
+            if (map) map.needsUpdate = true;
+          }
+          applyVoxelOuterLayers(viewer, model === "slim");
         });
       }
     };
