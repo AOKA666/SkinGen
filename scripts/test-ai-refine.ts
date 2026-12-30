@@ -14,7 +14,7 @@ import { refineParamSkin } from "../worker/generate-params.ts";
 import { decodePng, encodePng } from "../worker/image-codec.ts";
 import type { Env } from "../worker/types.ts";
 
-test("renderSkinPreviewSheet renders both Front (left) and Back (right) views cleanly", () => {
+test("renderSkinPreviewSheet renders Front (left), Side (middle), and Back (right) views cleanly", () => {
   const spec = sanitize({
     slim: true,
     skin: "#f4d8c8",
@@ -25,13 +25,17 @@ test("renderSkinPreviewSheet renders both Front (left) and Back (right) views cl
   });
   const { pixels } = render(spec, false);
   const sheet = renderSkinPreviewSheet(pixels, true);
-  assert.ok(sheet.width >= 140 && sheet.height >= 130);
+  assert.equal(sheet.width, 196);
+  assert.equal(sheet.height, 144);
   // Front jacket side (body x=1 -> 8 + 5*4 = 28) is dark navy; center (x=40) is ivory inner shirt!
   const frontJacket = (60 * sheet.width + 29) * 4;
   assert.ok(sheet.data[frontJacket]! < 100, "front jacket side should be dark navy");
   const frontInner = (60 * sheet.width + 41) * 4;
   assert.ok(sheet.data[frontInner]! > 180, "front jacket center should be ivory inner shirt");
-  // Back long hair (right half) should show purple hair (b > g + 25).
+  // Middle side view head (sx = 8+64+10 = 82, head 8x8 -> x=82..114, y=8..40) shows purple hair!
+  const sideHair = (16 * sheet.width + 96) * 4;
+  assert.ok(sheet.data[sideHair + 2]! > sheet.data[sideHair + 1]! + 25, "side head should show purple hair");
+  // Back long hair (right third) should show purple hair (b > g + 25).
   const backHair = (55 * sheet.width + (sheet.width - 40)) * 4;
   assert.ok(sheet.data[backHair + 2]! > sheet.data[backHair + 1]! + 25, "back upper torso should show purple long hair");
 });
@@ -172,8 +176,55 @@ test("refineParamSkin sends both reference image and Front+Back skin preview to 
     const decoded = decodePng(out.png);
     assert.equal(decoded.width, 64);
     assert.equal(decoded.height, 64);
-    assert.match(buildRefinePrompt(spec, { hasReferenceImage: true }), /Front & Back/);
+    const promptText = buildRefinePrompt(spec, { hasReferenceImage: true });
+    assert.match(promptText, /Front, Side, Back/);
+    assert.match(promptText, /rLegO/);
   } finally {
     globalThis.fetch = origFetch;
   }
+});
+
+test("applyRefineDelta supports full coat silhouette redraw with design.clear + rLegO mirror without base holes", () => {
+  const base = sanitize({
+    slim: false,
+    skin: "#f2ccb0",
+    hair: { style: "short", color: "#2a201c" },
+    top: { style: "jacket", color: "#3b2c22", accent: "#e8e2d8" },
+    bottom: { style: "jeans", color: "#1d2330", accent: "#1d2330" },
+    shoes: { style: "boot", color: "#161414" },
+  });
+
+  const refined = applyRefineDelta(base, {
+    summary: "Extended brown trench coat down to knees across front, sides, and back.",
+    replaceDesign: true,
+    specPatch: { photo: { sleeves: "long", waist: "plain" } },
+    design: {
+      clear: ["bodyO", "rLegO", "lLegO", "body"], // non-overlay 'body' must be ignored!
+      palette: { C: "#6e472b", D: "#4c2f1c", G: "#d8b460" },
+      patches: [
+        { part: "rLegO", face: "front", x: 0, y: 0, mirror: true, rows: "CD../CD../CD../CD../CD../CD../GG.." },
+        { part: "rLegO", face: "right", x: 0, y: 0, mirror: true, rows: "CCCD/CCCD/CCCD/CCCD/CCCD/CCCD/GGGG" },
+        { part: "rLegO", face: "back", x: 0, y: 0, mirror: true, rows: "CCCD/CCCD/CCCD/CCCD/CCCD/CCCD/GGGG" },
+      ],
+    },
+  });
+
+  assert.deepEqual(refined.spec.design?.clear, ["bodyO", "rLegO", "lLegO"]);
+  const { pixels, rep } = render(refined.spec, false);
+  assert.equal(rep.baseHole, 0);
+  assert.equal(rep.stray, 0);
+  assert.equal(rep.partial, 0);
+
+  // Verify coat hem extends down to y=6 on BOTH right and left leg overlays (front + back + side)
+  const P = parts(false);
+  const [rfx, rfy] = rect(P.rLegO, "front");
+  const [lfx, lfy] = rect(P.lLegO, "front");
+  const rCoat = ((rfy + 6) * 64 + (rfx + 0)) * 4;
+  const lCoat = ((lfy + 6) * 64 + (lfx + 3)) * 4;
+  assert.equal(pixels[rCoat + 3], 255, "right leg front coat hem at y=6 should be opaque");
+  assert.equal(pixels[lCoat + 3], 255, "mirrored left leg front coat hem at y=6 should be opaque");
+  assert.ok(pixels[rCoat]! > 190 && pixels[rCoat + 1]! > 150, "gold coat hem trim rendered on rLegO");
+  // Inner front leg column (x=3 on rLegO) stays transparent so pants show through open coat!
+  const rInnerOpen = ((rfy + 3) * 64 + (rfx + 3)) * 4;
+  assert.equal(pixels[rInnerOpen + 3], 0, "open-front center stays transparent on rLegO");
 });

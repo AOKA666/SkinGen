@@ -60,6 +60,8 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
   content_blocked: "This request cannot be processed. Please revise the description or image and try again.",
   content_review: "This request cannot be processed. Please revise the description or image and try again.",
   auth_required: "Please sign in to continue.",
+  already_refined: "This skin has already been refined once. Use Edit in 3D for further tweaks.",
+  refine_in_progress: "AI Refine is already running for this skin.",
   ip_quota_exceeded:
     "This network has used its free generation for this month. Your first Google sign-in includes 1 free Emerald. You can also buy more Emeralds.",
   payments_not_configured: "Checkout is currently unavailable.",
@@ -268,7 +270,6 @@ export type RefineSkinResponse = {
 export async function refineGeneratedSkin(opts: {
   jobId: string;
   instruction?: string;
-  base?: "latest" | "original";
 }): Promise<RefineSkinResponse> {
   try {
     const res = await fetch("/api/refine", {
@@ -278,7 +279,6 @@ export async function refineGeneratedSkin(opts: {
       body: JSON.stringify({
         jobId: opts.jobId,
         instruction: opts.instruction?.trim() || "",
-        base: opts.base ?? "latest",
       }),
     });
     return await parse<RefineSkinResponse>(res);

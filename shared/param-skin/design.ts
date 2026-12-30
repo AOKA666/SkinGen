@@ -3,7 +3,7 @@ import type { Painter } from "./painter";
 import type { SkinSpec } from "./types";
 
 type Patch = { part: PartKey; face: Face; x: number; y: number; rows: string[]; mirror?: boolean };
-export type PixelDesign = { palette: Record<string, string>; patches: Patch[] };
+export type PixelDesign = { palette: Record<string, string>; patches: Patch[]; clear?: PartKey[] };
 
 const classic = parts(false);
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -20,8 +20,17 @@ export function sanitizeDesign(raw: unknown): PixelDesign | undefined {
       palette[key] = ("#" + [...color.slice(1)].map((c) => c + c).join("")).toLowerCase();
     }
   }
+  const clear: PartKey[] = [];
+  if (Array.isArray(raw.clear)) {
+    for (const part of raw.clear.slice(0, 6)) {
+      if (typeof part === "string" && part.endsWith("O") && Object.hasOwn(classic, part)) {
+        const pk = part as PartKey;
+        if (!clear.includes(pk)) clear.push(pk);
+      }
+    }
+  }
   const patches: Patch[] = [];
-  for (const item of raw.patches.slice(0, 24)) {
+  for (const item of raw.patches.slice(0, 32)) {
     if (!object(item) || typeof item.part !== "string" || !Object.hasOwn(classic, item.part)) continue;
     const part = item.part as PartKey;
     const face = (item.face ?? "front") as Face;
@@ -44,7 +53,8 @@ export function sanitizeDesign(raw: unknown): PixelDesign | undefined {
     });
     if (ink) patches.push({ part, face, x, y, rows, ...(item.mirror === true ? { mirror: true } : {}) });
   }
-  return patches.length ? { palette, patches } : undefined;
+  if (!patches.length && !clear.length) return;
+  return { palette, patches, ...(clear.length ? { clear } : {}) };
 }
 
 export function paintDesign(p: Painter, s: SkinSpec) {
@@ -53,6 +63,15 @@ export function paintDesign(p: Painter, s: SkinSpec) {
   const oldLock = p.lockOn;
   p.lockOn = true;
   try {
+    if (design.clear) {
+      for (const part of design.clear) {
+        if (!part.endsWith("O")) continue;
+        for (const face of FACES) {
+          const [w, h] = p.dims(part, face);
+          p.clearRect(part, face, 0, 0, w, h);
+        }
+      }
+    }
     for (const patch of design.patches) {
       const { part, face, rows } = patch;
       const width = rect(classic[part], face)[2];

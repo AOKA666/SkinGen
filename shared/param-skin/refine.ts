@@ -18,21 +18,23 @@ export type RefineResult = {
 
 const PREVIEW_SCALE = 4;
 const PREVIEW_PAD = 8;
-const PREVIEW_GAP = 12;
+const PREVIEW_GAP = 10;
 
 /**
- * Render a crisp 4x upscaled Front + Back orthographic preview RGBA buffer of a 64x64 Minecraft skin.
- * Left = Front (base + overlay), Right = Back (base + overlay). Compact (156x144) for fast vision
- * inference while staying 100% pixel-sharp. Zero DOM/Node deps (runs in Workers).
+ * Render a crisp 4x upscaled Front | Side (right) | Back orthographic preview RGBA buffer of a 64x64 Minecraft skin.
+ * Left = Front, Middle = Right Side profile, Right = Back (all base + overlay). Compact (196x144) for fast
+ * vision inference while showing full 3D silhouette (coat length, sleeves, hair, hat, boots). Zero DOM/Node deps.
  */
 export function renderSkinPreviewSheet(
   pixels: Uint8ClampedArray,
   slim: boolean,
 ): { width: number; height: number; data: Uint8Array } {
   const scale = PREVIEW_SCALE;
-  const charW = 16 * scale;
+  const frontW = 16 * scale;
+  const sideW = 8 * scale;
+  const backW = 16 * scale;
   const charH = 32 * scale;
-  const width = PREVIEW_PAD * 2 + charW * 2 + PREVIEW_GAP;
+  const width = PREVIEW_PAD * 2 + frontW + PREVIEW_GAP + sideW + PREVIEW_GAP + backW;
   const height = PREVIEW_PAD * 2 + charH;
   const out = new Uint8Array(width * height * 4);
 
@@ -48,20 +50,25 @@ export function renderSkinPreviewSheet(
     }
   }
 
-  // Subtle vertical divider between Front (left) and Back (right).
-  const midX = Math.floor(width / 2);
-  for (let y = 8; y < height - 8; y++) {
-    const o = (y * width + midX) * 4;
-    out[o] = 200;
-    out[o + 1] = 196;
-    out[o + 2] = 186;
-    out[o + 3] = 255;
+  const fx = PREVIEW_PAD;
+  const sx = fx + frontW + PREVIEW_GAP;
+  const bx = sx + sideW + PREVIEW_GAP;
+
+  // Subtle vertical dividers between Front | Side | Back.
+  for (const divX of [fx + frontW + Math.floor(PREVIEW_GAP / 2), sx + sideW + Math.floor(PREVIEW_GAP / 2)]) {
+    for (let y = 8; y < height - 8; y++) {
+      const o = (y * width + divX) * 4;
+      out[o] = 200;
+      out[o + 1] = 196;
+      out[o + 2] = 186;
+      out[o + 3] = 255;
+    }
   }
 
   const P = parts(slim);
   const armW = slim ? 3 : 4;
 
-  const blit = (ox: number, oy: number, part: PartKey, face: "front" | "back", dx: number, dy: number) => {
+  const blit = (ox: number, oy: number, part: PartKey, face: "front" | "back" | "right", dx: number, dy: number) => {
     const [rx, ry, w, h] = rect(P[part], face);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
@@ -72,8 +79,8 @@ export function renderSkinPreviewSheet(
         const g = pixels[so + 1]!;
         const b = pixels[so + 2]!;
         for (let sy = 0; sy < scale; sy++) {
-          for (let sx = 0; sx < scale; sx++) {
-            const tx = ox + (dx + x) * scale + sx;
+          for (let sxOff = 0; sxOff < scale; sxOff++) {
+            const tx = ox + (dx + x) * scale + sxOff;
             const ty = oy + (dy + y) * scale + sy;
             if (tx < 0 || ty < 0 || tx >= width || ty >= height) continue;
             const to = (ty * width + tx) * 4;
@@ -97,7 +104,6 @@ export function renderSkinPreviewSheet(
   };
 
   // Front view (left): viewer sees rArm on left, lArm on right, rLeg on left, lLeg on right.
-  const fx = PREVIEW_PAD;
   const fy = PREVIEW_PAD;
   const frontParts: Array<[PartKey, number, number]> = [
     ["head", 4, 0],
@@ -115,8 +121,21 @@ export function renderSkinPreviewSheet(
   ];
   for (const [part, dx, dy] of frontParts) blit(fx, fy, part, "front", dx, dy);
 
+  // Right-side profile view (middle): head right (8x8), torso/arm right (4x12), leg right (4x12).
+  const sy = PREVIEW_PAD;
+  const sideParts: Array<[PartKey, number, number]> = [
+    ["head", 0, 0],
+    ["headO", 0, 0],
+    ["body", 2, 8],
+    ["bodyO", 2, 8],
+    ["rArm", 2, 8],
+    ["rArmO", 2, 8],
+    ["rLeg", 2, 20],
+    ["rLegO", 2, 20],
+  ];
+  for (const [part, dx, dy] of sideParts) blit(sx, sy, part, "right", dx, dy);
+
   // Back view (right): viewer sees lArm on left, rArm on right, lLeg on left, rLeg on right.
-  const bx = PREVIEW_PAD + charW + PREVIEW_GAP;
   const by = PREVIEW_PAD;
   const backParts: Array<[PartKey, number, number]> = [
     ["head", 4, 0],
@@ -191,8 +210,10 @@ export function mergePixelDesigns(
     ),
   }));
 
-  const combined = [...base.patches, ...remappedPatches].slice(-24);
-  return combined.length ? { palette, patches: combined } : undefined;
+  const combined = [...base.patches, ...remappedPatches].slice(-32);
+  const mergedClear = [...new Set([...(base.clear ?? []), ...(incoming.clear ?? [])])];
+  if (!combined.length && !mergedClear.length) return undefined;
+  return { palette, patches: combined, ...(mergedClear.length ? { clear: mergedClear } : {}) };
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -243,6 +264,7 @@ export function applyRefineDelta(baseSpec: SkinSpec, rawDelta: unknown): RefineR
     "socks",
     "shoes",
     "gloves",
+    "photo",
   ] as const;
 
   for (const key of allowedKeys) {
@@ -272,7 +294,7 @@ export function applyRefineDelta(baseSpec: SkinSpec, rawDelta: unknown): RefineR
   return { spec: nextSpec, summary, changed };
 }
 
-/** Build a compact visual-critique prompt comparing the reference against the current rendered Front+Back skin. */
+/** Build a visual-critique prompt that can boldly fix garment silhouettes, length, 360° shapes, and details. */
 export function buildRefinePrompt(
   currentSpec: SkinSpec,
   opts: { instruction?: string; hasReferenceImage: boolean; originalPrompt?: string },
@@ -287,25 +309,31 @@ export function buildRefinePrompt(
     socks: currentSpec.socks,
     shoes: currentSpec.shoes,
     ...(currentSpec.gloves ? { gloves: currentSpec.gloves } : {}),
+    ...(currentSpec.photo ? { photo: currentSpec.photo } : {}),
     ...(currentSpec.design ? { design: currentSpec.design } : {}),
   };
   const instruction = String(opts.instruction || "").trim();
   const originalPrompt = String(opts.originalPrompt || "").trim();
   const imageDesc = opts.hasReferenceImage
-    ? "Image 1 = original reference. Image 2 = CURRENT 64x64 Minecraft skin (left=Front, right=Back)."
-    : `Current 64x64 Minecraft skin (left=Front, right=Back). Original description: ${originalPrompt || "(none)"}`;
+    ? "Image 1 = original reference. Image 2 = CURRENT 64x64 Minecraft skin (Left=Front, Middle=Right Side, Right=Back)."
+    : `Current 64x64 Minecraft skin (Left=Front, Middle=Right Side, Right=Back). Original description: ${originalPrompt || "(none)"}`;
 
-  return `You are a Minecraft 64x64 pixel-art skin refiner. Output ONE compact JSON object (no prose/fence).
+  return `You are a senior Minecraft 64x64 pixel-art skin artist doing a ONE-SHOT visual redesign & refinement. Output ONE compact JSON object (no prose/fence).
 ${imageDesc}
 Current spec: ${JSON.stringify(compactSpec)}
-${instruction ? `USER REQUEST (top priority): ${instruction}` : "Task: Visually compare Reference vs Current skin (Front & Back) and fix the top 2-4 biggest visual differences (missing neck bow/cravat, back hair color gradient/tips, sleeve cuffs/armbands, coat hem/belt/buttons, misplaced overlay, wrong skirt/shorts/shoe cut)."}
+${instruction ? `USER REQUEST (top priority): ${instruction}` : "Task: Visually compare Image 1 (Reference) vs Image 2 (Front, Side, Back). Prioritize OVERALL SILHOUETTE & GARMENT SHAPE first (coat/robe/dress/cloak length, skirt/shorts cut, sleeve length, cape, collar/lapels, hair volume, hat shape), then signature 360° details and shading."}
 Return JSON:
-{"summary":"short English summary <=18 words","specPatch":{...only changed fields, or {}},"replaceDesign":false,"design":{"palette":{"A":"#rrggbb"},"patches":[{"part":"bodyO","face":"front","x":2,"y":0,"rows":".AA./AAAA"}]}}
-Rules:
-- Incremental fix ONLY: keep good face/eyes/skin untouched unless asked. Omit unchanged fields from specPatch.
-- New design patches layer ON TOP of existing design. Use "-" in overlay (+O) rows to erase misplaced overlay pixels, or set "replaceDesign":true to redraw all patches cleanly.
-- Compact "/"-joined rows. 1-6 patches, <=120 painted cells, <=10 single-char palette keys. "." skips.
-- part: head(8x8), body(8x12), rArm/lArm/rLeg/lLeg(4x12), +O=overlay (r=wearer right). face: front|back|left|right|top|bottom. mirror:true mirrors opposite side.
-- Zones: body y=0-5 collar/chest, 7-9 waist; bodyO.back y=3-8 lower long hair; leg y=0 hotpants / 0-1 skirt, 1-4 thigh (garters y=2-4), 6-9 sock, 10-11 low shoe.
-- Allowed enum upgrades if visibly wrong: hat.style (none|cap|beanie|minihat|helmet|mask|hood|crown), bottom.style (jeans|shorts|hotpants|skirt|longskirt), shoes.style (sneaker|boot|loafer|barefoot), socks.style (none|knee|ankle), top.style (tshirt|hoodie|sailor|jacket|armor|bodysuit|suit).`.trim();
+{"summary":"short English summary <=18 words","specPatch":{...changed structural fields},"replaceDesign":true,"design":{"clear":["bodyO","rLegO","lLegO"],"palette":{"A":"#rrggbb","B":"#rrggbb"},"patches":[{"part":"rLegO","face":"front","x":0,"y":0,"mirror":true,"rows":"AB../AB../AB.."}]}}
+CRITICAL SILHOUETTE & STRUCTURE RULES:
+1. Do NOT just tweak tiny color spots when the garment shape or length is wrong! Boldly redraw the whole garment structure across specPatch + design so the silhouette truly matches Image 1 from Front, Side, AND Back.
+2. HOW TO EXTEND LONG COATS / TRENCHCOATS / TAILCOATS / ROBES / CLOAKS / DRESSES BELOW THE WAIST:
+   - body(8x12) stops at the waist (y=11). ANY garment extending below the waist MUST continue seamlessly onto rLegO(4x12, mirror:true) across front, right (side), AND back!
+   - Leg length guide (y=0..11): y=0..3 mid-thigh coat/tunic, y=0..6 knee-length coat/dress, y=0..8 calf/long coat, y=0..10 floor-length robe/trenchcoat.
+   - Open-front coat / tailcoat: keep inner pants/thighs visible on rLeg base; paint outer coat lapels/flaps on rLegO.front outer columns (x=0..1, mirror:true), PLUS full coat side on rLegO.right (x=0..3) and full coat back on rLegO.back (x=0..3, mirror:true), matching bodyO seamlessly!
+   - Closed coat / robe / dress: paint full width (x=0..3) across rLegO.front, rLegO.right, and rLegO.back (mirror:true) down to hem y, with hem trim/folds.
+3. CLEAN REDRAW: Whenever reshaping an outfit, hair, or sleeves, set "replaceDesign":true and list conflicting overlay parts in design.clear (only *O parts: headO|bodyO|rArmO|lArmO|rLegO|lLegO) so old template overlay is wiped cleanly before your new silhouette paints!
+4. 360° CONSISTENCY & SHADING: Paint front, back, AND side faces (e.g. bodyO front+back+left+right, rArmO front+back+right with mirror:true, rLegO front+back+right with mirror:true). Use 2-3 shaded tones per main fabric (light/mid/shadow) for folds, lapels, cuffs, and hems — never flat single-color blocks.
+5. Keep good face/eyes/skin untouched unless clearly wrong or requested.
+6. Format & budget: compact "/"-joined rows, up to 24 patches, <=450 painted cells, <=16 single-char palette keys. "." skips, "-" clears single overlay pixel. part: head(8x8), body(8x12), rArm/lArm/rLeg/lLeg(4x12), +O=overlay (r=wearer right). face: front|back|left|right|top|bottom. mirror:true mirrors r<->l parts automatically.
+7. Structural specPatch enums: hair.style(none|short|long|bob|spiky), hat.style(none|cap|beanie|minihat|helmet|mask|hood|crown), top.style(tshirt|hoodie|sailor|jacket|armor|bodysuit|suit), top.cape("#hex"|null), bottom.style(jeans|shorts|hotpants|skirt|longskirt), socks.style(none|knee|ankle), shoes.style(sneaker|boot|loafer|barefoot), gloves({style:"fingerless"|"full",color:"#hex"}|null), photo.sleeves(sleeveless|short|elbow|long|none), photo.waist(loose|belt|plain).`.trim();
 }

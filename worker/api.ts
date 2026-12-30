@@ -1015,9 +1015,17 @@ async function refineSkin(request: Request, env: Env): Promise<Response> {
 
   const jobId = typeof body.jobId === "string" ? body.jobId.trim() : "";
   const instruction = typeof body.instruction === "string" ? body.instruction.trim().slice(0, 240) : "";
-  const baseMode = body.base === "original" ? "original" : "latest";
   if (!jobId) {
     return withCookies(apiError(400, "invalid_input", "Generate a skin before refining."), guest.setCookie);
+  }
+
+  // Prevent concurrent double-submit on the same job.
+  const inflight = liveRefineProgress.get(`${guest.subjectId}:${jobId}`);
+  if (inflight && Date.now() - inflight.updatedAt < 120_000) {
+    return withCookies(
+      apiError(409, "refine_in_progress", "AI Refine is already running for this skin."),
+      guest.setCookie,
+    );
   }
 
   // AI Refine: Google sign-in unlocks 1 free try per account, then 1 Emerald per successful refine.
@@ -1097,12 +1105,21 @@ async function refineSkin(request: Request, env: Env): Promise<Response> {
       return withCookies(apiError(404, "not_found", "This generated skin is no longer available to refine."), guest.setCookie);
     }
 
-    const refinedSpecBytes =
-      baseMode === "latest" ? await getObject(env, generatedParamRefinedKey(jobId)) : null;
+    // Limit each generated skin to 1 AI Refine pass (no infinite refine loops).
+    const existingRefined = await getObject(env, generatedParamRefinedKey(jobId));
+    if (existingRefined) {
+      return withCookies(
+        apiError(
+          409,
+          "already_refined",
+          "This skin has already been refined once. Use Edit in 3D for further tweaks.",
+        ),
+        guest.setCookie,
+      );
+    }
+
     const origSpecBytes = await getObject(env, generatedParamRawKey(jobId));
-    const currentSpec =
-      (refinedSpecBytes ? parseParamRaw(refinedSpecBytes) : null) ??
-      (origSpecBytes ? parseParamRaw(origSpecBytes) : null);
+    const currentSpec = origSpecBytes ? parseParamRaw(origSpecBytes) : null;
 
     if (!currentSpec) {
       return withCookies(
@@ -1115,8 +1132,7 @@ async function refineSkin(request: Request, env: Env): Promise<Response> {
     }
 
     const referenceImage = row.upload_asset_key ? await getObject(env, row.upload_asset_key) : null;
-    const currentPng =
-      baseMode === "original" && row.output_asset_key ? await getObject(env, row.output_asset_key) : null;
+    const currentPng = row.output_asset_key ? await getObject(env, row.output_asset_key) : null;
 
     await recordRate(env, ip, guest.subjectId, "refine", now);
 
