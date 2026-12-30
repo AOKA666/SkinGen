@@ -242,6 +242,9 @@ export function HomeLower({
                 <h4>{t.h}</h4>
                 <p>{t.shortDescription}</p>
                 <span className="seo-card-cta">Open {t.label} →</span>
+                {t.path === "/minecraft-ai-skin-generator-from-image" && (
+                  <span className="seo-card-cta">minecraft ai skin generator from image</span>
+                )}
               </Link>
             ))}
             <Link to="/image-to-minecraft-skin" className="seo-card seo-tool-card">
