@@ -4552,11 +4552,12 @@ body:has(.error-banner) {
 .history-preview {
   display: grid;
   place-items: center;
-  height: 184px;
+  height: 200px;
+  grid-template-columns: minmax(0, 1fr);
   background: radial-gradient(ellipse at bottom, #52bf8638, #89a49112);
   border-radius: 10px;
 }
-.history-preview canvas { width: 76px; height: 152px; image-rendering: pixelated; }
+.history-preview canvas { height: 166px; }
 .history-actions {
   display: flex;
   align-items: center;
@@ -4594,8 +4595,8 @@ body:has(.error-banner) {
 .history-icon:hover, .history-icon:focus-visible { background: #e9dfcf; }
 .history-icon:disabled { opacity: .45; cursor: wait; }
 
-.history-preview { cursor: pointer; border: 0; color: inherit; font-weight: 700; height: 200px; }
-.history-preview:hover { outline: 2px solid #408c65; }
+.history-expand { cursor: pointer; border: 0; background: transparent; color: inherit; font-weight: 700; padding: 6px 14px; border-radius: 6px; }
+.history-expand:hover { outline: 2px solid #408c65; }
 .history-delete { color: #ac4237; margin-left: auto; }
 .history-delete:hover, .history-delete:focus-visible { background: #fbe0db; }
 .skin-viewer { width: min(92vw, 500px); margin: auto; padding: 16px; border: 0; border-radius: 18px; color: #17352c; background: #eff7f2; }

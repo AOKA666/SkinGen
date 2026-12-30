@@ -2,7 +2,7 @@ import { useCallback, useRef, useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { InnerChrome } from "../components/Layout";
 import { SkinPreview3D } from "../components/SkinPreview3D";
-import { SkinCardPreview2D } from "../components/SkinCardPreview2D";
+import { GallerySkin } from "../components/GallerySkin";
 import { ShareSkinModal } from "../components/ShareSkinModal";
 
 type Skin = {
@@ -45,15 +45,17 @@ function SkinCard({ skin, remove }: { skin: Skin; remove: () => void }) {
         </div>
         {viewing && <SkinPreview3D variant="stage" model={skin.model} skinUrl={url} autoRotate={false} ariaLabel="Rotatable skin" />}
       </dialog>
-      <button className="history-preview" disabled={missing || busy} onClick={() => {
-        viewer.current?.showModal();
-        setViewing(true);
-      }}>
+      <div className="history-preview">
         {missing ? "File unavailable" : (
-          <SkinCardPreview2D skinUrl={url} model={skin.model} ariaLabel={label + " skin"} onUnavailable={unavailable} />
+          <>
+            <GallerySkin url={url} model={skin.model} label={label + " skin"} onUnavailable={unavailable} />
+            <button className="history-expand" disabled={busy} onClick={() => {
+              viewer.current?.showModal();
+              setViewing(true);
+            }}>View larger</button>
+          </>
         )}
-        {!missing && <span>View in 3D</span>}
-      </button>
+      </div>
       <strong>{label}</strong>
       <time dateTime={skin.created_at}>{new Date(skin.created_at).toLocaleString()}</time>
       <small>Expires {new Date(skin.expires_at).toLocaleString()}</small>

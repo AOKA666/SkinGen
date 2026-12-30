@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { SkinViewer } from "skinview3d";
 import { parts, rect, type PartKey } from "@shared/param-skin/uv";
 
@@ -46,14 +46,14 @@ function detectModel2D(image: HTMLImageElement): "classic" | "slim" {
   }
 }
 
-function draw2D(canvas: HTMLCanvasElement, image: HTMLImageElement, w: number, h: number, back: boolean) {
+function draw2D(canvas: HTMLCanvasElement, image: HTMLImageElement, w: number, h: number, back: boolean, model?: "classic" | "slim") {
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w;
     canvas.height = h;
   }
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  const slim = detectModel2D(image) === "slim";
+  const slim = (model ?? detectModel2D(image)) === "slim";
   const sprite = document.createElement("canvas");
   sprite.width = 16;
   sprite.height = 32;
@@ -127,6 +127,7 @@ function draw(
   pitch: number,
   walkPhase = 0,
   walking = false,
+  model?: "classic" | "slim",
 ) {
   const scale = Math.min(2, window.devicePixelRatio || 1);
   const w = Math.round(canvas.clientWidth * scale);
@@ -134,7 +135,7 @@ function draw(
   if (!w || !h) return;
   const showBack = Math.cos(yaw) < 0;
   if (webglUnavailable) {
-    draw2D(canvas, image, w, h, showBack);
+    draw2D(canvas, image, w, h, showBack, model);
     return;
   }
   try {
@@ -151,7 +152,7 @@ function draw(
     }
     if (scene.width !== w || scene.height !== h) scene.setSize(w, h);
     if (texture !== image) {
-      scene.loadSkin(image, { model: "auto-detect" });
+      scene.loadSkin(image, { model: model === "classic" ? "default" : model ?? "auto-detect" });
       texture = image;
       models.set(new URL(image.src).pathname, scene.playerObject.skin.modelType === "slim" ? "slim" : "classic");
     }
@@ -172,11 +173,12 @@ function draw(
     webglUnavailable = true;
     viewer?.dispose();
     viewer = texture = undefined;
-    draw2D(canvas, image, w, h, showBack);
+    draw2D(canvas, image, w, h, showBack, model);
   }
 }
 
-export function GallerySkin({ url, label, spin = false, walking = false, pose, pause }: {
+export function GallerySkin({ url, label, spin = false, walking = false, pose, pause, model, onUnavailable }: {
+  model?: "classic" | "slim"; onUnavailable?: () => void;
   url: string; label: string; spin?: boolean; walking?: boolean; pose?: { back: boolean }; pause?: () => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -209,12 +211,13 @@ export function GallerySkin({ url, label, spin = false, walking = false, pose, p
         if (s.spin && dt) s.yaw += dt * (2 * Math.PI / 5000);
         if (s.walking && dt) s.walkPhase += dt * 0.0052;
         last = time;
-        draw(canvas, image, s.yaw, s.pitch, s.walkPhase, s.walking);
+        draw(canvas, image, s.yaw, s.pitch, s.walkPhase, s.walking, model);
         if (s.spin || s.walking) refresh();
       });
     }
     s.refresh = refresh;
     image.onload = () => { ready = true; refresh(); };
+    image.onerror = onUnavailable ?? null;
     image.src = url;
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
@@ -227,14 +230,14 @@ export function GallerySkin({ url, label, spin = false, walking = false, pose, p
     return () => {
       observer.disconnect();
       resize.disconnect();
-      image.onload = null;
+      image.onload = image.onerror = null;
       cancelAnimationFrame(frame);
       if (--users === 0) {
         viewer?.dispose();
         viewer = texture = undefined;
       }
     };
-  }, [url]);
+  }, [url, model, onUnavailable]);
   const drag = useRef([0, 0]);
   function rotate(dx: number, dy: number) {
     const s = state.current;
