@@ -418,5 +418,132 @@
         "a": "No. Mojang's console editions do not currently support importing custom PNG skins; custom PNGs work on Java Edition and Bedrock on PC and mobile."
       }
     ]
+  },
+  {
+    "path": "/minecraft-ai-skin-generator-from-image",
+    "h": "AI Minecraft Skin Generator from Image",
+    "label": "Photo to skin",
+    "shortDescription": "Convert a photo or drawing into a skin with editable pixels.",
+    "description": "Turn a photo or drawing into a 64×64 Minecraft skin. Rotate the 3D preview, touch up individual pixels and download your PNG.",
+    "question": "How to turn a picture into a Minecraft skin",
+    "tip": "Start with a clear view of the outfit. A waist-up picture gives the generator more clues than a close-up selfie.",
+    "title": "AI Minecraft Skin Generator from Image | SkinGen",
+    "free": false,
+    "highlights": [
+      {
+        "title": "Photos and drawings",
+        "body": "Use a picture you own or have permission to use. Crop out other people and keep the edges of the outfit visible."
+      },
+      {
+        "title": "Check hidden details",
+        "body": "Rotate the model to inspect the back of the hair, collar and sleeves. The generator estimates details outside the frame."
+      },
+      {
+        "title": "Edit without another generation",
+        "body": "Open Edit skin to fix a cuff or add a bright accent by hand before exporting."
+      }
+    ],
+    "steps": [
+      {
+        "name": "Choose a reference",
+        "text": "Upload one front-facing image with even lighting."
+      },
+      {
+        "name": "Match the arms",
+        "text": "Pick Classic for four-pixel arms or Slim for three-pixel arms. Select Generate skin."
+      },
+      {
+        "name": "Save the texture",
+        "text": "Download the original PNG and select the same arm model when importing it into Minecraft."
+      }
+    ],
+    "sections": [
+      {
+        "heading": "How much detail fits on the face?",
+        "paragraphs": [
+          "The front of the head is eight pixels across. A bold fringe or contrasting glasses will usually read more clearly than a subtle change in eye color."
+        ]
+      }
+    ],
+    "faqs": [
+      {
+        "q": "Can I use a drawing?",
+        "a": "Yes. Use clear outlines and distinct colors for the top, trousers and shoes."
+      },
+      {
+        "q": "Can I try it for free?",
+        "a": "Guests get one successful generation per calendar month across the AI tools. Editing and downloading are free."
+      },
+      {
+        "q": "Why does the PNG look flat?",
+        "a": "Minecraft wraps the separate patches around the model. Keep the file at its original size."
+      }
+    ]
+  },
+  {
+    "path": "/roblox-to-minecraft-skin",
+    "h": "Roblox to Minecraft Skin Converter",
+    "label": "Roblox to Minecraft",
+    "shortDescription": "Recreate your Roblox outfit from a screenshot and edit it in 3D.",
+    "description": "Upload a Roblox avatar screenshot to make a 64×64 Minecraft skin. Preview the outfit in 3D, edit the pixels and download a PNG.",
+    "question": "How to turn a Roblox avatar into a Minecraft skin",
+    "tip": "Open your avatar preview and face the camera. Keep the entire character visible, including the hair and shoes.",
+    "title": "Roblox to Minecraft Skin Converter | SkinGen",
+    "free": false,
+    "highlights": [
+      {
+        "title": "Screenshot input",
+        "body": "Use your own avatar screenshot. Crop away menus, chat and other players before uploading. No Roblox login is required."
+      },
+      {
+        "title": "Check the silhouette",
+        "body": "Compare the front and back in 3D. Look closely at the hairline and how the sleeves meet the torso."
+      },
+      {
+        "title": "Keep the signature colors",
+        "body": "Use Edit skin to paint missing stripes or adjust a hood. Export the updated texture without spending another generation."
+      }
+    ],
+    "steps": [
+      {
+        "name": "Frame one avatar",
+        "text": "Choose a plain background that contrasts with your outfit. Leave a little space above hats and below shoes."
+      },
+      {
+        "name": "Generate from the screenshot",
+        "text": "Upload the image and choose Classic or Slim arms. Select Generate skin to reinterpret the outfit on a Minecraft model."
+      },
+      {
+        "name": "Import your skin",
+        "text": "Download the PNG for Java or a supported Bedrock device. Match your arm choice during import."
+      }
+    ],
+    "sections": [
+      {
+        "heading": "What happens to wings, hats and layered clothing?",
+        "paragraphs": [
+          "The converter uses the same image AI as SkinGen's photo tool. It approximates visible details on a fixed Minecraft body. Large wings, floating pets and custom meshes cannot be carried over as separate objects.",
+          "For example, if a backpack hides a striped jacket, use a front view of the jacket and paint the straps on the back in the editor."
+        ]
+      }
+    ],
+    "faqs": [
+      {
+        "q": "Can I enter a Roblox username?",
+        "a": "This tool takes a screenshot only. It does not look up an account or request a password."
+      },
+      {
+        "q": "Does it work with R6 and R15 avatars?",
+        "a": "You can use a screenshot of either. The output uses Minecraft proportions and does not include Roblox animations."
+      },
+      {
+        "q": "Is conversion free?",
+        "a": "Guests can try one successful AI generation per calendar month across SkinGen. Preview, manual editing and downloads stay free."
+      },
+      {
+        "q": "Can I convert a Minecraft skin back into Roblox clothing?",
+        "a": "This tool exports a Minecraft texture only. It does not create Roblox shirt or pants templates."
+      }
+    ]
   }
 ]

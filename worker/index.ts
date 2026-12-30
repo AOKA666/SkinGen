@@ -258,7 +258,8 @@ export default {
       /\.(js|css|map|png|jpg|jpeg|webp|svg|ttf|woff2?|ico|txt|json)$/i.test(path)
     ) {
       const res = await env.ASSETS.fetch(request);
-      return applyCommonHeaders(res, env, true);
+      const publicExample = res.ok && (path === "/assets/illustrations/teen.png" || path === "/assets/skins/teen.png");
+      return applyCommonHeaders(res, env, !publicExample);
     }
 
     if (request.method !== "GET" && request.method !== "HEAD") {

@@ -20,7 +20,6 @@ import refund from "./content/refund.html?raw";
 import faq from "./content/faq.html?raw";
 import howToApply from "./content/how-to-apply.html?raw";
 import imageToMinecraftSkin from "./content/image-to-minecraft-skin.html?raw";
-import minecraftAiSkinGeneratorFromImage from "./content/minecraft-ai-skin-generator-from-image.html?raw";
 import about from "./content/about.html?raw";
 import notFound from "./content/not-found.html?raw";
 
@@ -41,7 +40,7 @@ export default function App() {
     const path = location.pathname.replace(/\/+$/, "") || "/";
     const meta = Object.prototype.hasOwnProperty.call(routes, path) ? routes[path] : routes["/404"];
     const controller = new AbortController();
-    document.title = meta?.title ?? tool?.title ?? "AI Minecraft Skin Generator from Image | SkinGen";
+    document.title = meta?.title ?? tool?.title ?? "AI Minecraft Skin Generator from Image and Text | SkinGen";
     if (meta) {
       for (const tag of document.querySelectorAll<HTMLMetaElement>(
         'meta[property="og:title"], meta[name="twitter:title"]'
@@ -97,7 +96,8 @@ export default function App() {
         <Route path="/minecraft-skin-viewer" element={<Showcase />} />
         <Route path="/how-to-apply" element={<StaticPage body={howToApply} />} />
         <Route path="/image-to-minecraft-skin" element={<StaticPage body={imageToMinecraftSkin} />} />
-        <Route path="/minecraft-ai-skin-generator-from-image" element={<StaticPage body={minecraftAiSkinGeneratorFromImage} />} />
+        <Route path="/minecraft-ai-skin-generator-from-image" element={<Home key="photo" />} />
+        <Route path="/roblox-to-minecraft-skin" element={<Home key="roblox" />} />
         <Route path="/faq" element={<StaticPage body={faq} />} />
         <Route path="/about" element={<StaticPage body={about} />} />
         <Route path="/contact" element={<ContactPage />} />

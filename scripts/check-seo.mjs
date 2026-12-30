@@ -29,4 +29,17 @@ for (const [path, meta] of Object.entries(routes)) {
     descriptions.add(meta.description);
   }
 }
+const photoTool = "/minecraft-ai-skin-generator-from-image";
+for (const path of [photoTool, "/roblox-to-minecraft-skin"]) {
+  assert.ok(read("index.html").includes('href="' + path + '"'), path);
+  const html = read(path.slice(1) + "/index.html");
+  assert.ok(!html.includes('href="/editor"'), path);
+  assert.ok(!html.includes("64?64"), path);
+  if (production) assert.equal(read("sitemap.xml").split(path + "</loc>").length, 2, path);
+}
+const photoHtml = read(photoTool.slice(1) + "/index.html");
+assert.doesNotMatch(photoHtml, /skin-0[1-4]\.png/);
+for (const asset of ["assets/illustrations/teen.png", "assets/skins/teen.png"]) {
+  assert.ok(photoHtml.includes("/" + asset) && read(asset).length > 0, asset);
+}
 console.log(Object.keys(routes).length, "pages checked,", indexed, "indexable");

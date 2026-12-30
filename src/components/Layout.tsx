@@ -41,7 +41,7 @@ export function Nav({ current }: { current?: string }) {
           <details className="tool-menu" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
             <summary>Tools ▾</summary>
             <div onClick={e => { e.currentTarget.closest("details")!.open = false; }}>
-              <NavLink to="/">From image</NavLink>
+              <NavLink to="/">AI generator</NavLink>
               {tools.map(t => <NavLink key={t.path} to={t.path}>{t.label}</NavLink>)}
               <NavLink to="/how-to-apply">How to apply</NavLink>
               <NavLink to="/contact">Contact</NavLink>

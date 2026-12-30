@@ -76,7 +76,8 @@ function isStandardSkinPng(file: File): Promise<boolean> {
 }
 
 export default function Home({ initial = "image" }: { initial?: "image" | "free" | "text" }) {
-  const tool = tools.find(t => t.path === window.location.pathname);
+  const tool = tools.find(t => t.path === window.location.pathname.replace(/\/+$/, ""));
+  const roblox = tool?.path === "/roblox-to-minecraft-skin";
   const {
     session,
     checkingInput,
@@ -196,7 +197,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
   // Tab title notification: when a generation finishes while the user is in
   // another tab, update the title so they notice and come back to download.
   const prevPhaseRef = useRef<Phase>(phase);
-  const baseTitleRef = useRef(tool?.title ?? "AI Minecraft Skin Generator from Image | SkinGen");
+  const baseTitleRef = useRef(tool?.title ?? "AI Minecraft Skin Generator from Image and Text | SkinGen");
   const pendingTitleAlertRef = useRef(false);
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -989,8 +990,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
             <div className="bench-header">
               <div className="bench-header-main">
                 {tool ? <><h1>{tool.h}</h1><p className="subhead">{tool.description}</p></> : <><h1>
-                  <span className="h1-brand">SkinGen</span> — Minecraft AI <span className="h1-accent">skin generator</span> from
-                  image
+                  <span className="h1-brand">SkinGen</span> — Minecraft AI <span className="h1-accent">skin generator</span> from image and text
                 </h1>
                 <p className="subhead">
                   Upload a photo or drawing, or switch to describe a character.
@@ -1142,7 +1142,8 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                   <>
                   {genMode === "image" ? (
                     <div className="gen-field">
-                      <div className="gen-field-label">Photo or drawing</div>
+                      <div className="gen-field-label">{roblox ? "Roblox avatar screenshot" : "Photo or drawing"}</div>
+                      {roblox && <small>Use a full-body front view. Crop out chat and menus. No username needed.</small>}
                       {preparingFile ? (
                         <div className="drop-zone is-selected" aria-live="polite">
                           <div className="drop-zone-title">Preparing photo…</div>
@@ -1204,7 +1205,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                             <path d="M7 9l5-5 5 5" />
                             <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
                           </svg>
-                          <div className="drop-zone-title">{uploadError ? "Image not accepted" : "Drop an image here"}</div>
+                          <div className="drop-zone-title">{uploadError ? "Image not accepted" : roblox ? "Drop your avatar screenshot here" : "Drop an image here"}</div>
                           <button
                             type="button"
                             className="btn btn-upload"

@@ -4,6 +4,9 @@
 
 ## Core Tools
 
+- [Roblox to Minecraft Skin Converter](https://skingenerator.site/roblox-to-minecraft-skin): Upload an avatar screenshot to create an editable Minecraft skin.
+- [Photo to Minecraft Skin](https://skingenerator.site/minecraft-ai-skin-generator-from-image): Generate from a picture or drawing and inspect a sample skin.
+
 - [AI Minecraft Skin Generator from Image](https://skingenerator.site/): Upload a photo or drawing (PNG, JPEG, or WebP up to 8 MB) to generate a wearable 64x64 Minecraft skin, inspect it in 3D, edit pixels, and download.
 - [Free Minecraft Skin Maker](https://skingenerator.site/minecraft-skin-maker): Build custom Minecraft skins from starter presets, outfits, hair, and color palettes completely free without AI credits or an account.
 - [Minecraft Skin Editor](https://skingenerator.site/minecraft-skin-editor): Direct 3D Minecraft skin editor in the browser. Import any 64x64 PNG or template, paint across base and outer 3D overlay layers, switch Classic (4px) and Slim (3px) arms, and export PNG or .mcpack.

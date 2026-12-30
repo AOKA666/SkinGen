@@ -15,6 +15,17 @@ export function selectedSkin() {
 
 export function Tips({tool}: {tool: typeof tools[number]}) {
   return <section className="wrap tool-tips">
+    {tool.path === "/minecraft-ai-skin-generator-from-image" && (
+      <div className="seo-block">
+        <h2>Example: a plaid shirt in pixels</h2>
+        <ol className="skin-steps">
+          <li><div><img src="/assets/illustrations/teen.png" alt="Reference portrait with a plaid shirt" loading="lazy" /></div><h3>Reference photo</h3></li>
+          <li><div><GallerySkin url="/assets/skins/teen.png" label="Rotate the sample to check the plaid sleeves" /></div><h3>Drag to rotate</h3></li>
+          <li><div><img src="/assets/skins/teen.png" alt="Unfolded sample skin texture" loading="lazy" /></div><h3><a href="/assets/skins/teen.png" download="plaid.png">Download sample PNG</a></h3></li>
+        </ol>
+        <Link to="/image-to-minecraft-skin">See photo tips and troubleshooting →</Link>
+      </div>
+    )}
     <div className="seo-block">
       <p className="kicker">Key features</p>
       <h2>Why use the {tool.h}</h2>
@@ -83,6 +94,15 @@ export function Tips({tool}: {tool: typeof tools[number]}) {
     <div className="seo-block">
       <p className="kicker">Explore more</p>
       <h2>More Minecraft skin tools &amp; guides</h2>
+      {tool.path === "/text-to-minecraft-skin" && (
+        <p>Have a reference instead of a prompt? Start with a <Link to="/minecraft-ai-skin-generator-from-image">photo or drawing</Link> or a <Link to="/roblox-to-minecraft-skin">Roblox avatar screenshot</Link>.</p>
+      )}
+      {tool.path === "/minecraft-skin-maker" && (
+        <p>Paint individual pixels in the <Link to="/minecraft-skin-editor">3D skin editor</Link> or describe a new outfit with <Link to="/text-to-minecraft-skin">text to skin</Link>.</p>
+      )}
+      {tool.path === "/minecraft-skin-editor" && (
+        <p>Import an existing skin PNG here. For a regular photo, <Link to="/minecraft-ai-skin-generator-from-image">convert it to a skin</Link> before painting.</p>
+      )}
       {tool.path === "/minecraft-skins" ? (
         <p>
           Downloaded a skin? See <Link to="/how-to-apply">how to apply a minecraft skin</Link> to
@@ -96,7 +116,7 @@ export function Tips({tool}: {tool: typeof tools[number]}) {
         </p>
       ) : null}
       <nav className="tool-links" aria-label="Related skin tools">
-        <Link to="/">Image to Skin AI</Link>
+        <Link to="/">AI skin generator</Link>
         {tools.filter(t => t.path !== tool.path).map(t => <Link key={t.path} to={t.path}>{t.h}</Link>)}
         <Link to="/image-to-minecraft-skin">Image conversion guide</Link>
         <Link to="/how-to-apply">How to apply a skin</Link>

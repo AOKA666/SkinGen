@@ -104,6 +104,12 @@ function renderToolPrerenderBody(t) {
   <h1>${esc(t.h)}</h1>
   <p>${esc(t.description)}</p>
   ${gallerySection}
+  ${t.path === "/minecraft-ai-skin-generator-from-image" ? `<section>
+    <h2>Example: a plaid shirt in pixels</h2>
+    <img src="/assets/illustrations/teen.png" width="160" alt="Reference portrait with a plaid shirt">
+    <a href="/assets/skins/teen.png" download="plaid.png">Download sample PNG</a>
+    <a href="/image-to-minecraft-skin">See photo tips and troubleshooting</a>
+  </section>` : ""}
   <section class="tool-tips">
     <div class="seo-block">
       <p class="kicker">Key features</p>
@@ -132,7 +138,7 @@ const homeBody = `
     <div class="wrap workbench is-generate">
       <div class="bench-header">
         <div class="bench-header-main">
-          <h1><span class="h1-brand">SkinGen</span> — Minecraft AI <span class="h1-accent">skin generator</span> from image</h1>
+          <h1><span class="h1-brand">SkinGen</span> — Minecraft AI <span class="h1-accent">skin generator</span> from image and text</h1>
           <p class="subhead">Upload a photo or drawing, or switch to describe a character.</p>
         </div>
       </div>
@@ -275,7 +281,7 @@ const homeBody = `
 </div>
 `.trim();
 
-const links = '<nav class="wrap tool-links" aria-label="Skin tools"><a href="/">From image</a>' +
+const links = '<nav class="wrap tool-links" aria-label="Skin tools"><a href="/">AI generator</a>' +
   tools.map((t) => `<a href="${t.path}">${esc(t.h)}</a>`).join("") +
   '<a href="/image-to-minecraft-skin">Image guide</a><a href="/how-to-apply">How to apply</a><a href="/faq">FAQ</a></nav>';
 
@@ -290,9 +296,9 @@ const pages = [
   {
     path: "/",
     file: "index.html",
-    title: "AI Minecraft Skin Generator from Image | SkinGen",
+    title: "AI Minecraft Skin Generator from Image and Text | SkinGen",
     description:
-      "Turn a photo or drawing into a 64×64 Minecraft skin. Preview it in 3D, edit individual pixels and download the PNG. Try one free generation per month as a guest.",
+      "Create a Minecraft skin from a photo, drawing or text prompt. Preview it in 3D, edit pixels and download a 64×64 PNG. Try one free guest generation per month.",
     indexableLater: true,
     body: homeBody,
   },
@@ -317,16 +323,6 @@ const pages = [
     breadcrumb: "Image to Minecraft skin guide",
     isArticle: true,
     body: loadBody("image-to-minecraft-skin.html"),
-  },
-  {
-    path: "/minecraft-ai-skin-generator-from-image",
-    file: "minecraft-ai-skin-generator-from-image/index.html",
-    title: "Minecraft AI Skin Generator from Image — Turn a Photo into a Skin | SkinGen",
-    description:
-      "A minecraft ai skin generator from image: upload a photo or drawing and the generator redraws it onto a wearable 64×64 skin you can preview, edit and download.",
-    indexableLater: true,
-    breadcrumb: "Minecraft AI Skin Generator from Image",
-    body: loadBody("minecraft-ai-skin-generator-from-image.html"),
   },
   {
     path: "/faq",
