@@ -123,6 +123,7 @@ function renderToolPrerenderBody(t) {
       <ol class="seo-steps">${stepsHtml}</ol>
     </div>
     ${sectionsHtml}
+    ${["/minecraft-skins", "/text-to-minecraft-skin", "/minecraft-skin-editor"].includes(t.path) ? `<div class="seo-block seo-prose"><p>Related tool: <a href="/minecraft-ai-skin-generator-from-image">ai minecraft skin generator from image</a></p></div>` : ""}
     <div class="seo-block">
       <p class="kicker">Answers</p>
       <h2>${esc(t.h)} FAQ</h2>
