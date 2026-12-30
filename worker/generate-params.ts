@@ -10,7 +10,7 @@ import {
   type LiveGenerateResult,
 } from "./generate-live";
 import type { SkinStyleId } from "../shared/skin-styles";
-import { hasDeepSeek, type Env } from "./types";
+import { hasOpenAiImage, type Env } from "./types";
 import {
   applyRefineDelta,
   buildImagePrompt,
@@ -26,18 +26,15 @@ import {
   type SkinSpec,
 } from "../shared/param-skin/index.ts";
 
-export const DEFAULT_PARAM_MODEL = "gpt-6.1-sol";
-export const DEFAULT_DEEPSEEK_BASE_URL = "https://api.deepseek.com";
-export const DEFAULT_DEEPSEEK_MODEL = "deepseek-chat";
-export const DEFAULT_DEEPSEEK_VISION_MODEL = "deepseek-flash";
-// Succeeded image-to-params jobs target 15-35s with a tail up to ~60s.
+export const DEFAULT_PARAM_MODEL = "gpt-6.2-sol";
+export const DEFAULT_REFINE_VISION_MODEL = "gpt-6.2-sol";
+// Succeeded image-to-params jobs target ~3-12s on GPT with headroom for tail latency.
 // 65s covers BOTH fetch() AND full response body reading, leaving 10s inside
 // the 75s in-request wait window to render, moderate, or fail/refund cleanly
 // without ever hanging until the 240s stale-job sweep.
 export const PARAM_REQUEST_TIMEOUT_MS = 65_000;
-// AI Refine uses reasoning_effort="medium" across two images (reference + 3-view sheet),
-// so allow up to 90s for thinking + response body reading without false timeouts.
-export const REFINE_REQUEST_TIMEOUT_MS = 90_000;
+// AI Refine compares two images (reference + 3-view sheet) via GPT vision.
+export const REFINE_REQUEST_TIMEOUT_MS = 65_000;
 export const PARAM_RAW_FORMAT = "skingen-param-v1";
 
 export const IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE =
@@ -54,19 +51,13 @@ export function paramModel(env?: Pick<Env, "IMAGE_PARAM_MODEL"> | Env): string {
   return raw || DEFAULT_PARAM_MODEL;
 }
 
-export function deepseekModel(env?: Pick<Env, "DEEPSEEK_MODEL"> | Env): string {
-  const raw = env && typeof env.DEEPSEEK_MODEL === "string" ? env.DEEPSEEK_MODEL.trim() : "";
-  return raw || DEFAULT_DEEPSEEK_MODEL;
+export function refineVisionModel(env?: Pick<Env, "REFINE_VISION_MODEL" | "IMAGE_PARAM_MODEL"> | Env): string {
+  const raw = env && typeof env.REFINE_VISION_MODEL === "string" ? env.REFINE_VISION_MODEL.trim() : "";
+  return raw || paramModel(env);
 }
 
-export function deepseekBaseUrl(env?: Pick<Env, "DEEPSEEK_BASE_URL"> | Env): string {
-  const raw = env && typeof env.DEEPSEEK_BASE_URL === "string" ? env.DEEPSEEK_BASE_URL.trim().replace(/\/+$/, "") : "";
-  return raw || DEFAULT_DEEPSEEK_BASE_URL;
-}
-
-export function deepseekVisionModel(env?: Pick<Env, "DEEPSEEK_VISION_MODEL"> | Env): string {
-  const raw = env && typeof env.DEEPSEEK_VISION_MODEL === "string" ? env.DEEPSEEK_VISION_MODEL.trim() : "";
-  return raw || DEFAULT_DEEPSEEK_VISION_MODEL;
+export function hasRefineProvider(env: Env): boolean {
+  return Boolean(relayKey(env));
 }
 
 export function responsesUrl(baseUrl?: string): string {
@@ -75,7 +66,7 @@ export function responsesUrl(baseUrl?: string): string {
 }
 
 export function chatCompletionsUrl(baseUrl?: string): string {
-  const base = (baseUrl || DEFAULT_DEEPSEEK_BASE_URL).trim().replace(/\/+$/, "") || DEFAULT_DEEPSEEK_BASE_URL;
+  const base = (baseUrl || DEFAULT_IMAGE_BASE_URL).trim().replace(/\/+$/, "") || DEFAULT_IMAGE_BASE_URL;
   return `${base}/chat/completions`;
 }
 
@@ -131,11 +122,6 @@ function relayKey(env: Env): string {
   const primary = typeof env.OPENAI_API_KEY === "string" ? env.OPENAI_API_KEY : "";
   const alias = typeof env.IMAGE_GEN_API_KEY === "string" ? env.IMAGE_GEN_API_KEY : "";
   return normalizeCompatibleApiKey(primary || alias || "");
-}
-
-function deepseekKey(env: Env): string {
-  const primary = typeof env.DEEPSEEK_API_KEY === "string" ? env.DEEPSEEK_API_KEY : "";
-  return normalizeCompatibleApiKey(primary || "");
 }
 
 function extractUsage(body: unknown): ImageUsage | undefined {
@@ -457,10 +443,10 @@ async function postChatCompletions(
   content: ChatUserContent,
   opts?: { model?: string; timeoutMs?: number; reasoningEffort?: "none" | "low" | "medium" | "high" },
 ): Promise<{ text: string; model_id: string; usage?: ImageUsage }> {
-  const key = deepseekKey(env);
+  const key = relayKey(env);
   if (!key) throw new Error("model_unavailable");
-  const model = (opts?.model || deepseekModel(env)).trim() || deepseekModel(env);
-  const endpoint = chatCompletionsUrl(deepseekBaseUrl(env));
+  const model = (opts?.model || paramModel(env)).trim() || paramModel(env);
+  const endpoint = chatCompletionsUrl(imageBaseUrl(env));
   const timeoutMs = opts?.timeoutMs ?? PARAM_REQUEST_TIMEOUT_MS;
   const deadline = Date.now() + timeoutMs;
 
@@ -521,8 +507,8 @@ async function postChatCompletions(
   };
 
   let { parsedBody: body, okParse: parsed } = parseBody(rawText);
-  // Fail-safe 2: deepseek-flash occasionally returns a fast HTTP 200 with empty content (transient hiccup
-  // or premature low-effort stop). Retry once within the remaining deadline budget before failing the user.
+  // Fail-safe 2: if upstream occasionally returns a fast HTTP 200 with empty content (transient hiccup
+  // or premature low-effort stop), retry once without reasoning_effort within the remaining deadline budget.
   if (res.ok && !textOf(body).trim() && deadline - Date.now() >= 15_000) {
     ({ res, rawText } = await sendOnce(false));
     ({ parsedBody: body, okParse: parsed } = parseBody(rawText));
@@ -582,7 +568,11 @@ export async function designSpecFromPrompt(
   style?: SkinStyleId,
   opts?: { timeoutMs?: number },
 ): Promise<{ spec: SkinSpec; model_id: string; usage?: ImageUsage }> {
-  const ran = await postChatCompletions(env, buildPrompt(prompt, style), { timeoutMs: opts?.timeoutMs });
+  const ran = await postChatCompletions(env, buildPrompt(prompt, style), {
+    model: paramModel(env),
+    timeoutMs: opts?.timeoutMs,
+    reasoningEffort: "low",
+  });
   try {
     const spec = sanitize(readDesign(ran.text));
     return { spec, model_id: ran.model_id, usage: ran.usage };
@@ -613,7 +603,7 @@ export async function designSpecFromImage(
     { type: "text", text: buildImagePrompt(prompt || "", style) },
     { type: "image_url", image_url: { url: dataUrl } },
   ];
-  const visionModel = deepseekVisionModel(env);
+  const visionModel = paramModel(env);
   try {
     const ran = await postChatCompletions(env, content, {
       model: visionModel,
@@ -678,8 +668,8 @@ export async function persistGeneratedParamSpec(
 
 export async function generateParamSkin(env: Env, input: LiveGenerateInput): Promise<LiveGenerateResult> {
   if (input.spec == null) {
-    // Text and image param paths both use DEEPSEEK_API_KEY + /chat/completions.
-    if (!hasDeepSeek(env)) throw new Error("model_unavailable");
+    // Text and image param paths both use OPENAI_API_KEY + IMAGE_BASE_URL /chat/completions.
+    if (!hasOpenAiImage(env)) throw new Error("model_unavailable");
   }
   let spec: SkinSpec;
   let modelId = "param-assembler";
@@ -784,14 +774,142 @@ export type RefineSkinResult = {
   usage?: ImageUsage;
 };
 
+async function postCompatibleRefineVision(
+  env: Env,
+  content: ChatContentPart[],
+  model: string,
+  timeoutMs: number,
+): Promise<{ text: string; model_id: string; usage?: ImageUsage }> {
+  const key = relayKey(env);
+  if (!key) throw new Error("model_unavailable");
+  const base = imageBaseUrl(env);
+  const deadline = Date.now() + timeoutMs;
+
+  const sendChat = async (includeEffort: boolean) => {
+    const remainingMs = Math.max(1, deadline - Date.now());
+    const payload: Record<string, unknown> = {
+      model,
+      temperature: 0,
+      messages: [{ role: "user", content }],
+    };
+    if (includeEffort) payload.reasoning_effort = "low";
+    try {
+      return await fetchTextWithDeadline(
+        chatCompletionsUrl(base),
+        {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${key}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(payload),
+        },
+        remainingMs,
+      );
+    } catch (err) {
+      const aborted =
+        (err instanceof Error && (err.name === "AbortError" || /aborted|timed out|timeout/i.test(err.message))) ||
+        (typeof err === "object" && err !== null && (err as { name?: string }).name === "AbortError");
+      throw new ParamRelayError(PARAM_MODEL_UNAVAILABLE, {
+        model,
+        endpoint: RELAY_ENDPOINT_FORM,
+        outcome: aborted ? "timeout" : "network",
+      });
+    }
+  };
+
+  let { res, rawText } = await sendChat(true);
+  if (!res.ok && res.status === 400 && /reasoning_effort|unknown|unrecognized|extra_forbidden/i.test(rawText)) {
+    ({ res, rawText } = await sendChat(false));
+  }
+
+  // Some compatible gateways serve newer gpt-* vision models via /responses instead of /chat/completions.
+  if (
+    !res.ok &&
+    (res.status === 404 || res.status === 405 || (res.status === 400 && /\/responses|responses api|not supported/i.test(rawText)))
+  ) {
+    const remainingMs = Math.max(1, deadline - Date.now());
+    const responseInput = [
+      {
+        role: "user",
+        content: content.map((part) =>
+          part.type === "text"
+            ? { type: "input_text", text: part.text }
+            : { type: "input_image", image_url: part.image_url.url },
+        ),
+      },
+    ];
+    let rRes: Response;
+    let rText: string;
+    try {
+      ({ res: rRes, rawText: rText } = await fetchTextWithDeadline(
+        responsesUrl(base),
+        {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${key}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ model, input: responseInput, reasoning: { effort: "low" }, store: false }),
+        },
+        remainingMs,
+      ));
+    } catch (err) {
+      const aborted =
+        (err instanceof Error && (err.name === "AbortError" || /aborted|timed out|timeout/i.test(err.message))) ||
+        (typeof err === "object" && err !== null && (err as { name?: string }).name === "AbortError");
+      throw new ParamRelayError(PARAM_MODEL_UNAVAILABLE, {
+        model,
+        endpoint: RELAY_RESPONSES_ENDPOINT_FORM,
+        outcome: aborted ? "timeout" : "network",
+      });
+    }
+    res = rRes;
+    rawText = rText;
+  }
+
+  let body: unknown = {};
+  let parsed = false;
+  try {
+    body = rawText ? JSON.parse(rawText) : {};
+    parsed = Boolean(rawText);
+  } catch {
+    body = {};
+  }
+  if (!res.ok) {
+    const classified = classifyRelayErrorBody(rawText, res.status);
+    throw new ParamRelayError(PARAM_MODEL_UNAVAILABLE, {
+      status: res.status,
+      model,
+      endpoint: RELAY_ENDPOINT_FORM,
+      outcome: "http_error",
+      error_type: classified.error_type,
+      error_code: classified.error_code,
+      error_summary: classified.error_summary,
+    });
+  }
+  const text = textOf(body);
+  if (!text.trim()) {
+    throw new ParamRelayError(PARAM_MODEL_UNAVAILABLE, {
+      status: res.status,
+      model,
+      endpoint: RELAY_ENDPOINT_FORM,
+      outcome: parsed || !rawText.trim() ? "empty" : "unparseable",
+    });
+  }
+  const usedModel = typeof (body as { model?: unknown }).model === "string" ? String((body as { model: string }).model) : model;
+  return { text, model_id: usedModel, usage: extractUsage(body) };
+}
+
 /**
  * Second-pass visual-critique refine: renders the current 64x64 skin as a crisp
- * Front+Back preview sheet, sends it alongside the original reference image (if any)
- * and optional user tweak instruction to the vision model, and applies an incremental
- * spec + V2 design delta without clobbering untouched details.
+ * Front+Side+Back preview sheet, sends it alongside the original reference image (if any)
+ * and optional user tweak instruction to the GPT vision model (REFINE_VISION_MODEL / IMAGE_PARAM_MODEL
+ * on IMAGE_BASE_URL), and applies an incremental spec + V2 design delta without clobbering
+ * untouched details.
  */
 export async function refineParamSkin(env: Env, input: RefineSkinInput): Promise<RefineSkinResult> {
-  if (!hasDeepSeek(env)) throw new Error("model_unavailable");
+  if (!hasRefineProvider(env)) throw new Error("model_unavailable");
   const baseSpec = sanitize(input.currentSpec);
   baseSpec.slim = input.currentSpec.slim;
 
@@ -844,14 +962,11 @@ export async function refineParamSkin(env: Env, input: RefineSkinInput): Promise
   }
   partsContent.push({ type: "image_url", image_url: { url: previewDataUrl } });
 
-  const visionModel = deepseekVisionModel(env);
+  const model = refineVisionModel(env);
+  const totalTimeout = input.timeoutMs ?? REFINE_REQUEST_TIMEOUT_MS;
   input.onProgress?.("comparing");
-  const ran = await postChatCompletions(env, partsContent, {
-    model: visionModel,
-    timeoutMs: input.timeoutMs ?? REFINE_REQUEST_TIMEOUT_MS,
-    reasoningEffort: "medium",
-  });
 
+  const ran = await postCompatibleRefineVision(env, partsContent, model, totalTimeout);
   let rawDelta: unknown;
   try {
     rawDelta = extractJsonObject(ran.text);

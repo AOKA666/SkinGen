@@ -1,6 +1,6 @@
 import { recordCheck } from "./content-safety/metrics";
 import { moderateSkinOutput, moderateUpload } from "./content-safety/output-moderation";
-import { hasDeepSeek } from "./types";
+import { hasOpenAiImage } from "./types";
 import { INSUFFICIENT_GEMS, PRESET_LOOK_IDS, STUB_LABEL, type GenerateSource, type Job, type SkinModel } from "../contracts/types";
 import { parseSkinStyle, type SkinStyleId } from "../shared/skin-styles";
 import { buildMcpack } from "./mcpack";
@@ -48,6 +48,7 @@ import {
   encodeParamRaw,
   generatedParamRawKey,
   generatedParamRefinedKey,
+  hasRefineProvider,
   ParamRelayError,
   parseParamRaw,
   refineParamSkin,
@@ -686,7 +687,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
   }
   if (guest.subjectType === "guest") await recordRate(env, ip, guest.subjectId, "generate", now);
 
-  if (!hasDeepSeek(env)) {
+  if (!hasOpenAiImage(env)) {
     await recordCheck(env, "configuration", "failed", "vision_unavailable");
     return withCookies(apiError(503, "safety_unavailable", "Safety checks are temporarily unavailable. Please try again shortly."), guest.setCookie);
   }
@@ -1057,7 +1058,7 @@ async function refineSkin(request: Request, env: Env): Promise<Response> {
     }
   }
 
-  if (!hasDeepSeek(env)) {
+  if (!hasRefineProvider(env)) {
     return withCookies(
       apiError(503, "model_unavailable", "AI Refine is temporarily unavailable. Please try again shortly."),
       guest.setCookie,
@@ -1065,7 +1066,7 @@ async function refineSkin(request: Request, env: Env): Promise<Response> {
   }
 
   const recentRefines = await countRecent(env, ip, "refine", hoursAgoIso(1));
-  if (!unlimitedGen && recentRefines >= 20) {
+  if (!unlimitedGen && recentRefines >= 60) {
     return withCookies(
       apiError(429, "rate_limited", "Too many refine attempts this hour. Please try again later."),
       guest.setCookie,
@@ -1105,21 +1106,12 @@ async function refineSkin(request: Request, env: Env): Promise<Response> {
       return withCookies(apiError(404, "not_found", "This generated skin is no longer available to refine."), guest.setCookie);
     }
 
-    // Limit each generated skin to 1 AI Refine pass (no infinite refine loops).
+    // Allow unlimited iterative AI Refine passes on the same skin:
+    // each subsequent pass builds on top of the latest refined spec (falling back to the initial spec).
     const existingRefined = await getObject(env, generatedParamRefinedKey(jobId));
-    if (existingRefined) {
-      return withCookies(
-        apiError(
-          409,
-          "already_refined",
-          "This skin has already been refined once. Use Edit in 3D for further tweaks.",
-        ),
-        guest.setCookie,
-      );
-    }
-
-    const origSpecBytes = await getObject(env, generatedParamRawKey(jobId));
-    const currentSpec = origSpecBytes ? parseParamRaw(origSpecBytes) : null;
+    const parsedRefined = existingRefined ? parseParamRaw(existingRefined) : null;
+    const origSpecBytes = parsedRefined ? null : await getObject(env, generatedParamRawKey(jobId));
+    const currentSpec = parsedRefined ?? (origSpecBytes ? parseParamRaw(origSpecBytes) : null);
 
     if (!currentSpec) {
       return withCookies(
@@ -1132,7 +1124,13 @@ async function refineSkin(request: Request, env: Env): Promise<Response> {
     }
 
     const referenceImage = row.upload_asset_key ? await getObject(env, row.upload_asset_key) : null;
-    const currentPng = row.output_asset_key ? await getObject(env, row.output_asset_key) : null;
+    // On pass #1, reuse the stored original PNG; on pass #2+, pass null so refineParamSkin
+    // renders the latest refined spec into the 3-view comparison sheet instead of inspecting the stale original PNG.
+    const currentPng = parsedRefined
+      ? null
+      : row.output_asset_key
+        ? await getObject(env, row.output_asset_key)
+        : null;
 
     await recordRate(env, ip, guest.subjectId, "refine", now);
 
@@ -1204,6 +1202,7 @@ async function refineSkin(request: Request, env: Env): Promise<Response> {
         skin_data_url: `data:image/png;base64,${toBase64(refined.png)}`,
         summary: refined.summary,
         changed: refined.changed,
+        model_id: refined.model_id,
         used_free_trial: usedFreeTrial,
         entitlement,
       }),

@@ -115,11 +115,13 @@ test("applyRefineDelta updates whitelisted fields + layers patches without break
   assert.ok(pixels[redHairPx]! > 170 && pixels[redHairPx]! > pixels[redHairPx + 2]! + 80, "red lower back hair should be painted");
 });
 
-test("refineParamSkin sends both reference image and Front+Back skin preview to vision model", async () => {
+test("refineParamSkin sends both reference image and Front+Back skin preview to GPT vision model", async () => {
   const origFetch = globalThis.fetch;
   let capturedParts: unknown[] = [];
   let capturedEffort: unknown;
-  globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+  let capturedUrl = "";
+  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+    capturedUrl = String(input);
     const body = JSON.parse(String(init?.body ?? "{}")) as {
       reasoning_effort?: unknown;
       messages?: Array<{ content?: unknown[] }>;
@@ -128,7 +130,7 @@ test("refineParamSkin sends both reference image and Front+Back skin preview to 
     capturedParts = body.messages?.[0]?.content ?? [];
     return new Response(
       JSON.stringify({
-        model: "deepseek-flash",
+        model: "gpt-6.2-sol",
         choices: [
           {
             message: {
@@ -156,7 +158,7 @@ test("refineParamSkin sends both reference image and Front+Back skin preview to 
       bottom: { style: "jeans", color: "#20283d", accent: "#b8963e" },
     });
     const refPng = encodePng({ width: 2, height: 2, data: new Uint8Array(16).fill(200) });
-    const env = { DEEPSEEK_API_KEY: "test-key" } as Env;
+    const env = { OPENAI_API_KEY: "test-key", IMAGE_BASE_URL: "https://zapi.deuo.top/v1" } as Env;
 
     const stages: string[] = [];
     const out = await refineParamSkin(env, {
@@ -167,7 +169,8 @@ test("refineParamSkin sends both reference image and Front+Back skin preview to 
     });
 
     assert.deepEqual(stages, ["comparing", "rendering"]);
-    assert.equal(capturedEffort, "medium", "AI Refine should use medium reasoning_effort");
+    assert.equal(capturedUrl, "https://zapi.deuo.top/v1/chat/completions");
+    assert.equal(capturedEffort, "low", "GPT Vision refine should use fast low reasoning_effort");
 
     assert.equal(capturedParts.length, 3, "should send text prompt + reference image + current skin preview");
     const promptPart = capturedParts[0] as { type: string; text: string };
@@ -312,4 +315,144 @@ test("applyRefineDelta blocks headO hair wipes, ASCII face corruption, and noisy
   assert.match(promptText, /"mouth":"flat"/);
   assert.match(promptText, /NEVER paint face\/eyes\/mouth/);
   assert.match(promptText, /NEVER put "headO" in design\.clear/);
+});
+
+test("refineParamSkin uses REFINE_VISION_MODEL (gpt-6.2-sol) on IMAGE_BASE_URL without ever calling DeepSeek", async () => {
+  const origFetch = globalThis.fetch;
+  const calls: Array<{ url: string; model: unknown; effort: unknown }> = [];
+  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+    const url = String(input);
+    const body = JSON.parse(String(init?.body ?? "{}")) as { model?: unknown; reasoning_effort?: unknown };
+    calls.push({ url, model: body.model, effort: body.reasoning_effort });
+    if (calls.length === 1) {
+      return new Response(
+        JSON.stringify({
+          model: "gpt-6.2-sol",
+          choices: [{ message: { content: JSON.stringify({ summary: "Sharpened sleeves.", specPatch: { photo: { sleeves: "long" } } }) } }],
+        }),
+        { status: 200 },
+      );
+    }
+    return new Response(JSON.stringify({ error: { message: "upstream busy" } }), { status: 502 });
+  }) as typeof fetch;
+
+  try {
+    const spec = sanitize({
+      slim: false,
+      top: { style: "jacket", color: "#30343c", accent: "#c82020" },
+      bottom: { style: "jeans", color: "#204080", accent: "#204080" },
+      photo: { sleeves: "elbow", waist: "plain" },
+    });
+    const env = {
+      IMAGE_BASE_URL: "https://zapi.deuo.top/v1",
+      OPENAI_API_KEY: "test-openai-key",
+      REFINE_VISION_MODEL: "gpt-6.2-sol",
+    } as Env;
+
+    const okPrimary = await refineParamSkin(env, { currentSpec: spec });
+    assert.equal(okPrimary.model_id, "gpt-6.2-sol");
+    assert.equal(okPrimary.spec.photo?.sleeves, "long");
+    assert.equal(calls[0]?.url, "https://zapi.deuo.top/v1/chat/completions");
+    assert.equal(calls[0]?.model, "gpt-6.2-sol");
+    assert.equal(calls[0]?.effort, "low");
+
+    await assert.rejects(refineParamSkin(env, { currentSpec: spec }));
+    assert.equal(calls.length, 2, "must not fall back to DeepSeek when GPT returns 502");
+    assert.equal(calls[1]?.model, "gpt-6.2-sol");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("multi-pass iterative refineParamSkin builds pass #2 on top of pass #1 without losing earlier edits", async () => {
+  const origFetch = globalThis.fetch;
+  let pass = 0;
+  let secondPromptText = "";
+  globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+    pass += 1;
+    const body = JSON.parse(String(init?.body ?? "{}")) as {
+      messages?: Array<{ content?: Array<{ type: string; text?: string }> }>;
+    };
+    const textPart = body.messages?.[0]?.content?.find((p) => p.type === "text")?.text ?? "";
+    if (pass === 1) {
+      return new Response(
+        JSON.stringify({
+          model: "gpt-6.2-sol",
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  summary: "Pass 1: added gold chest badge.",
+                  specPatch: { shoes: { style: "boot" } },
+                  design: {
+                    palette: { G: "#e0b840" },
+                    patches: [{ part: "bodyO", face: "front", x: 5, y: 2, rows: "GG/GG" }],
+                  },
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    }
+    secondPromptText = textPart;
+    return new Response(
+      JSON.stringify({
+        model: "gpt-6.2-sol",
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                summary: "Pass 2: added white leg bandage.",
+                specPatch: { mouth: "open" },
+                design: {
+                  palette: { W: "#f4f6fa" },
+                  patches: [{ part: "lLegO", face: "front", x: 0, y: 3, rows: "WWWW/WWWW" }],
+                },
+              }),
+            },
+          },
+        ],
+      }),
+      { status: 200 },
+    );
+  }) as typeof fetch;
+
+  try {
+    const initial = sanitize({
+      subject: "roblox",
+      slim: false,
+      skin: "#f8d43c",
+      mouth: "flat",
+      top: { style: "jacket", color: "#d63038", accent: "#1c1e24" },
+      bottom: { style: "jeans", color: "#1c202a", accent: "#1c202a" },
+      shoes: { style: "sneaker", color: "#14161c" },
+    });
+    const env = {
+      IMAGE_BASE_URL: "https://zapi.deuo.top/v1",
+      OPENAI_API_KEY: "test-openai-key",
+      REFINE_VISION_MODEL: "gpt-6.2-sol",
+    } as Env;
+
+    const pass1 = await refineParamSkin(env, { currentSpec: initial, instruction: "add gold badge" });
+    assert.equal(pass1.spec.shoes.style, "boot");
+    assert.equal(pass1.spec.design?.patches.length, 1);
+
+    // Pass #2 starts from pass1.spec with currentPng: null (re-renders latest refined spec for preview sheet)
+    const pass2 = await refineParamSkin(env, {
+      currentSpec: pass1.spec,
+      currentPng: null,
+      instruction: "open laughing mouth and white leg bandage",
+    });
+    assert.match(secondPromptText, /"style":"boot"/, "pass #2 prompt must see pass #1 spec updates");
+    assert.equal(pass2.spec.shoes.style, "boot", "pass #1 shoe change preserved");
+    assert.equal(pass2.spec.mouth, "open", "pass #2 mouth change applied");
+    assert.equal(pass2.spec.design?.patches.length, 2, "both pass #1 and pass #2 patches accumulated");
+    const { rep } = render(pass2.spec, false);
+    assert.equal(rep.baseHole, 0);
+    assert.equal(rep.stray, 0);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });

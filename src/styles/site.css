@@ -4521,6 +4521,8 @@ body:has(.error-banner) {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--line-strong);
 }
 .ai-refine-toggle {
   display: flex;

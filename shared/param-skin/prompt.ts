@@ -3,7 +3,7 @@ import { getSkinStyle, type SkinStyleId } from "../skin-styles";
 
 /** Concise likeness rules for text param prompt (Chinese). */
 const LIKENESS_RULES_ZH = `像度规则（64×64 UV，不编造字段）：
-- 先判断 subject 图片/角色类型：roblox（Roblox 头像/乐高积木小人，用 eyes.style:"round" + mouth:"smile" 画经典圆点眼微笑）、anime（二次元/动漫/游戏立绘，用 eyes.style:"anime"）、cartoon（2D/3D 卡通吉祥物/动物拟人，大白眼用 "wide"）、armor（机甲/全套盔甲/蒙面英雄）、human（真人写实，默认）
+- 先判断 subject 图片/角色类型：roblox（Roblox 头像/乐高积木小人，按实际表情选 mouth：张嘴大笑用 "open"、微笑用 "smile"、严肃/平嘴用 "flat"；简单圆点眼用 eyes.style:"round"）、anime（二次元/动漫/游戏立绘，用 eyes.style:"anime"）、cartoon（2D/3D 卡通吉祥物/动物拟人，大白眼用 "wide"）、armor（机甲/全套盔甲/蒙面英雄）、human（真人写实，默认）
 - 长发/双马尾/过肩 → hair.style 必须是 "long"；发色贴近原述；偏女性/二次元 → slim: true，二次元大眼用 eyes.style: "anime"，卡通大白眼用 "wide"
 - 长外套/巫师袍/斗篷/敞开夹克 → top.style: "jacket"（拉链合上的连帽衫/卫衣只露领口内搭用 hoodie + detail:"zipper"，不要画成大敞开夹克；西装用 suit）；短裙 "skirt"，长裙/连衣裙 "longskirt"，超短热裤（露出大腿）用 "hotpants"，齐膝短裤用 "shorts"；鞋：高筒/中筒靴才用 "boot"，皮鞋/高跟鞋/玛丽珍/低帮踝鞋用 "loafer"
 - 帽子：全包棒球帽才用 "cap"；露脸安全帽/工地帽/骑行头盔用 hat.style: "helmet"（color=帽壳、color2=帽檐，同时保持正常肤色/eyes/mouth）；斜戴迷你小礼帽/贝雷帽/头顶一侧装饰帽（露出刘海）必须用 hat.style: "minihat"（绝不要用 cap 盖死额头）
@@ -16,7 +16,7 @@ const LIKENESS_RULES_ZH = `像度规则（64×64 UV，不编造字段）：
 
 /** Concise likeness rules for vision image prompt (English). */
 const LIKENESS_RULES_EN = `Rules (64×64 UV, no invented fields):
-- subject FIRST: "roblox" (Roblox/Lego toy->eyes "round"+mouth "smile"), "anime" (anime/VTuber->eyes "anime"), "cartoon" (mascot/chibi->eyes "wide"), "armor" (mech/armored/masked), or "human" (real photo).
+- subject FIRST: "roblox" (Roblox/Lego toy; match actual mouth: "open" if open laughing mouth, "smile" if curved smile, "flat" if neutral/serious; eyes "round" for simple dot eyes), "anime" (anime/VTuber->eyes "anime"), "cartoon" (mascot/chibi->eyes "wide"), "armor" (mech/armored/masked), or "human" (real photo).
 - Long/twin-tail hair→hair.style MUST be "long". Feminine/anime→slim:true; "slit"/"angled"/"visor" mask/helmet only.
 - Coats/wizard robes/cloaks/open jackets→top.style "jacket" (accent=inner chest shirt; zipped hoodie w/ collar V→"hoodie"+detail:"zipper"; blazer+tie→"suit"). Skirt:"skirt"|"longskirt"; thigh-baring shorts→"hotpants" (knee→"shorts"). bottom.accent=belt/sash/trim. Tall boots:"boot"; low/heels:"loafer".
 - Hats: "cap" full-forehead only; open-face hard hats/bike helmets→"helmet" (color=shell, color2=brim, visible face/mouth); side/beret hats showing bangs→"minihat".

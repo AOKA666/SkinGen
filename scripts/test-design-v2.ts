@@ -48,7 +48,7 @@ test("V2 rejects malformed patches, ignores unknown ink, clears only outer pixel
 test("V2 single model call per image or text, including truncated detail recovery",async()=>{
   for(const prompt of [buildImagePrompt(""),buildPrompt("test")])assert.match(prompt,/V2 pixel design/);
   const original=globalThis.fetch;
-  const env={DEEPSEEK_API_KEY:"test"} as Env;
+  const env={OPENAI_API_KEY:"test"} as Env;
   const upload=encodePng({width:64,height:64,data:new Uint8Array(render(sanitize(base)).pixels)});
   let calls=0;
   try{

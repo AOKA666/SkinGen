@@ -76,11 +76,8 @@ function makeEnv() {
   const env = {
     OPENAI_API_KEY: "test-openai-key",
     IMAGE_BASE_URL: "https://zapi.deuo.top/v1",
-    IMAGE_PARAM_MODEL: "gpt-6.1-sol",
-    DEEPSEEK_API_KEY: "test-deepseek-key",
-    DEEPSEEK_BASE_URL: "https://api.deepseek.com",
-    DEEPSEEK_MODEL: "deepseek-chat",
-    DEEPSEEK_VISION_MODEL: "deepseek-flash",
+    IMAGE_PARAM_MODEL: "gpt-6.2-sol",
+    REFINE_VISION_MODEL: "gpt-6.2-sol",
     BUCKET: bucket as unknown as Env["BUCKET"],
     DB: {
       prepare(sql: string) {
@@ -114,18 +111,17 @@ test("persistRelayDiagnostics writes status, model, and endpoint form only", asy
   jobs.set(JOB, runningJob());
   await persistRelayDiagnostics(env, JOB, {
     http_status: 404,
-    model: "deepseek-chat",
+    model: "gpt-6.2-sol",
     endpoint: RELAY_ENDPOINT_FORM,
     outcome: "http_error",
   });
   const row = jobs.get(JOB)!;
   assert.equal(row.relay_http_status, 404);
-  assert.equal(row.relay_model, "deepseek-chat");
+  assert.equal(row.relay_model, "gpt-6.2-sol");
   assert.equal(row.relay_endpoint, "POST /chat/completions");
   assert.equal(row.relay_outcome, "http_error");
   assert.equal("authorization" in row, false);
   assert.equal(JSON.stringify(row).includes("test-openai-key"), false);
-  assert.equal(JSON.stringify(row).includes("test-deepseek-key"), false);
 });
 
 test("public error message stays guest-safe when a relay error is classified", () => {
@@ -133,7 +129,7 @@ test("public error message stays guest-safe when a relay error is classified", (
     Object.assign(new Error(PARAM_MODEL_UNAVAILABLE), {
       name: "ParamRelayError",
       status: 401,
-      model: "deepseek-chat",
+      model: "gpt-6.2-sol",
       endpoint: "POST /chat/completions",
       outcome: "http_error",
     }),
@@ -179,7 +175,7 @@ async function withFetch(fn: typeof fetch, run: () => Promise<void>) {
   }
 }
 
-test("text-gen posts Chat Completions to DeepSeek without an actor header or zapi", async () => {
+test("text-gen posts Chat Completions to GPT gateway without an actor header or DeepSeek", async () => {
   assert.equal(RELAY_ENDPOINT_FORM, "POST /chat/completions");
   const { env, jobs } = makeEnv();
   jobs.set(JOB, runningJob());
@@ -188,16 +184,16 @@ test("text-gen posts Chat Completions to DeepSeek without an actor header or zap
     const headers = new Headers((init as RequestInit).headers);
     const body = JSON.parse(String((init as RequestInit).body));
     seen = true;
-    assert.equal(String(input), "https://api.deepseek.com/chat/completions");
+    assert.equal(String(input), "https://zapi.deuo.top/v1/chat/completions");
     assert.equal(headers.get("x-openai-actor-authorization"), null);
-    assert.equal(headers.get("authorization"), "Bearer test-deepseek-key");
-    assert.equal(body.model, "deepseek-chat");
+    assert.equal(headers.get("authorization"), "Bearer test-openai-key");
+    assert.equal(body.model, "gpt-6.2-sol");
     assert.equal(Array.isArray(body.messages), true);
     assert.equal(body.messages[0].role, "user");
     assert.equal(typeof body.messages[0].content, "string");
     assert.equal("input" in body, false);
     assert.equal("store" in body, false);
-    assert.doesNotMatch(String(input), /zapi\.deuo\.top|\/responses|api\.openai\.com/);
+    assert.doesNotMatch(String(input), /api\.deepseek\.com|\/responses|api\.openai\.com/);
     const headerNames = [...headers.keys()].map((k) => k.toLowerCase()).sort();
     assert.deepEqual(headerNames, ["authorization", "content-type"]);
     return new Response(JSON.stringify({ error: { type: "invalid_request_error", message: "请求被拒绝" } }), { status: 400 });
@@ -231,7 +227,7 @@ test("follow-through persists HTTP 502 on the job row without changing the publi
   assert.equal(row.job_status, "failed");
   assert.equal(row.error_message, PARAM_MODEL_UNAVAILABLE);
   assert.equal(row.relay_http_status, 502);
-  assert.equal(row.relay_model, "deepseek-chat");
+  assert.equal(row.relay_model, "gpt-6.2-sol");
   assert.equal(row.relay_endpoint, "POST /chat/completions");
   assert.equal(row.relay_outcome, "http_error");
   assert.equal(row.relay_error_summary, "Bad gateway");
@@ -257,7 +253,7 @@ test("follow-through persists HTTP 401 and 404 as http_error with the same publi
     const row = jobs.get(JOB)!;
     assert.equal(row.relay_http_status, status, String(status));
     assert.equal(row.relay_outcome, "http_error");
-    assert.equal(row.relay_model, "deepseek-chat");
+    assert.equal(row.relay_model, "gpt-6.2-sol");
     assert.equal(row.relay_endpoint, "POST /chat/completions");
     assert.equal(row.error_message, PARAM_MODEL_UNAVAILABLE);
   }
@@ -349,7 +345,7 @@ test("an aborted Chat Completions call is stored as timeout with a null HTTP sta
   const row = jobs.get(JOB)!;
   assert.equal(row.relay_http_status, null);
   assert.equal(row.relay_outcome, "timeout");
-  assert.equal(row.relay_model, "deepseek-chat");
+  assert.equal(row.relay_model, "gpt-6.2-sol");
   assert.equal(row.relay_endpoint, "POST /chat/completions");
   assert.equal(row.error_message, PARAM_MODEL_UNAVAILABLE);
 });
@@ -364,7 +360,7 @@ test("a successful Chat Completions JSON persists outcome ok and status 200", as
   await withFetch(async () => {
     return new Response(
       JSON.stringify({
-        model: "deepseek-chat",
+        model: "gpt-6.2-sol",
         choices: [{
           message: {
             content: JSON.stringify({
@@ -404,7 +400,7 @@ test("a successful Chat Completions JSON persists outcome ok and status 200", as
   assert.equal(row.job_status, "succeeded");
   assert.equal(row.relay_http_status, 200);
   assert.equal(row.relay_outcome, "ok");
-  assert.equal(row.relay_model, "deepseek-chat");
+  assert.equal(row.relay_model, "gpt-6.2-sol");
   assert.equal(row.relay_endpoint, "POST /chat/completions");
   assert.equal(row.error_message, undefined);
 });
@@ -412,7 +408,7 @@ test("a successful Chat Completions JSON persists outcome ok and status 200", as
 test("generateParamSkin 404 throws a classified error without leaking the key", async () => {
   const { env } = makeEnv();
   await withFetch(async (input) => {
-    assert.equal(String(input), "https://api.deepseek.com/chat/completions");
+    assert.equal(String(input), "https://zapi.deuo.top/v1/chat/completions");
     return new Response("{}", { status: 404 });
   }, async () => {
     await assert.rejects(
@@ -423,7 +419,6 @@ test("generateParamSkin 404 throws a classified error without leaking the key", 
         assert.equal(diag?.http_status, 404);
         assert.equal(diag?.outcome, "http_error");
         assert.equal(diag?.endpoint, "POST /chat/completions");
-        assert.equal(JSON.stringify(err).includes("test-deepseek-key"), false);
         assert.equal(JSON.stringify(err).includes("test-openai-key"), false);
         return true;
       },
@@ -438,7 +433,7 @@ function tinyPng(): Uint8Array {
 }
 
 
-test("image-to-params posts DeepSeek vision Chat Completions without zapi or /responses", async () => {
+test("image-to-params posts GPT vision Chat Completions on IMAGE_BASE_URL without DeepSeek or /responses", async () => {
   const { env, jobs } = makeEnv();
   jobs.set(JOB, { ...runningJob(), source: "image" });
   let seen = false;
@@ -446,10 +441,10 @@ test("image-to-params posts DeepSeek vision Chat Completions without zapi or /re
     const headers = new Headers((init as RequestInit).headers);
     const body = JSON.parse(String((init as RequestInit).body));
     seen = true;
-    assert.equal(String(input), "https://api.deepseek.com/chat/completions");
+    assert.equal(String(input), "https://zapi.deuo.top/v1/chat/completions");
     assert.equal(headers.get("x-openai-actor-authorization"), null);
-    assert.equal(headers.get("authorization"), "Bearer test-deepseek-key");
-    assert.equal(body.model, "deepseek-flash");
+    assert.equal(headers.get("authorization"), "Bearer test-openai-key");
+    assert.equal(body.model, "gpt-6.2-sol");
     assert.equal(Array.isArray(body.messages), true);
     assert.equal(body.messages[0].role, "user");
     assert.equal(Array.isArray(body.messages[0].content), true);
@@ -460,12 +455,12 @@ test("image-to-params posts DeepSeek vision Chat Completions without zapi or /re
     assert.match(parts[1].image_url.url, /^data:image\/png;base64,/);
     assert.equal("input" in body, false);
     assert.equal("store" in body, false);
-    assert.doesNotMatch(String(input), /zapi\.deuo\.top|\/responses|api\.openai\.com/);
+    assert.doesNotMatch(String(input), /api\.deepseek\.com|\/responses|api\.openai\.com/);
     const headerNames = [...headers.keys()].map((k) => k.toLowerCase()).sort();
     assert.deepEqual(headerNames, ["authorization", "content-type"]);
     return new Response(
       JSON.stringify({
-        model: "deepseek-flash",
+        model: "gpt-6.2-sol",
         choices: [{
           message: {
             content: JSON.stringify({
@@ -490,7 +485,7 @@ test("image-to-params posts DeepSeek vision Chat Completions without zapi or /re
       upload: tinyPng(),
     });
     assert.equal(live.method, "param");
-    assert.equal(live.model_id, "deepseek-flash");
+    assert.equal(live.model_id, "gpt-6.2-sol");
     assert.equal(live.relay?.endpoint, RELAY_ENDPOINT_FORM);
     assert.equal(live.skin_model, "slim");
     assert.equal(live.png.byteLength > 100, true);
@@ -501,7 +496,7 @@ test("image-to-params posts DeepSeek vision Chat Completions without zapi or /re
 test("image-to-params 400 surfaces IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE without leaking keys", async () => {
   const { env } = makeEnv();
   await withFetch(async (input) => {
-    assert.equal(String(input), "https://api.deepseek.com/chat/completions");
+    assert.equal(String(input), "https://zapi.deuo.top/v1/chat/completions");
     return new Response(JSON.stringify({ error: { message: "nope", type: "invalid_request_error" } }), { status: 400 });
   }, async () => {
     await assert.rejects(
@@ -512,8 +507,7 @@ test("image-to-params 400 surfaces IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE without le
         assert.equal(diag?.http_status, 400);
         assert.equal(diag?.outcome, "http_error");
         assert.equal(diag?.endpoint, "POST /chat/completions");
-        assert.equal(diag?.model, "deepseek-flash");
-        assert.equal(JSON.stringify(err).includes("test-deepseek-key"), false);
+        assert.equal(diag?.model, "gpt-6.2-sol");
         assert.equal(JSON.stringify(err).includes("test-openai-key"), false);
         return true;
       },
@@ -521,9 +515,10 @@ test("image-to-params 400 surfaces IMAGE_PARAM_FROM_IMAGE_UNAVAILABLE without le
   });
 });
 
-test("image-to-params without DEEPSEEK_API_KEY is model_unavailable even if OPENAI_API_KEY is set", async () => {
+test("image-to-params without OPENAI_API_KEY is model_unavailable even if DEEPSEEK_API_KEY is set", async () => {
   const { env } = makeEnv();
-  (env as { DEEPSEEK_API_KEY?: string }).DEEPSEEK_API_KEY = "";
+  (env as { OPENAI_API_KEY?: string }).OPENAI_API_KEY = "";
+  (env as { DEEPSEEK_API_KEY?: string }).DEEPSEEK_API_KEY = "unused-deepseek-key";
   await assert.rejects(
     generateParamSkin(env, { source: "image", prompt: "", model: "classic", upload: tinyPng() }),
     (err: unknown) => {
@@ -571,7 +566,7 @@ test("follow-through reports ordered real server progress stages", async () => {
   await withFetch(async () => {
     return new Response(
       JSON.stringify({
-        model: "deepseek-chat",
+        model: "gpt-6.2-sol",
         choices: [{
           message: {
             content: JSON.stringify({
@@ -631,7 +626,7 @@ test("image-to-params sends reasoning_effort low and retries once if rejected wi
     }
     return new Response(
       JSON.stringify({
-        model: "deepseek-flash",
+        model: "gpt-6.2-sol",
         choices: [{
           message: {
             content: JSON.stringify({
@@ -659,7 +654,7 @@ test("image-to-params sends reasoning_effort low and retries once if rejected wi
   assert.deepEqual(seenEfforts, ["low", undefined]);
 });
 
-test("image-to-params retries once without reasoning_effort when deepseek-flash returns fast HTTP 200 empty", async () => {
+test("image-to-params retries once without reasoning_effort when GPT returns fast HTTP 200 empty", async () => {
   const { env } = makeEnv();
   const seenEfforts: Array<unknown> = [];
   await withFetch(async (_input, init) => {
@@ -667,13 +662,13 @@ test("image-to-params retries once without reasoning_effort when deepseek-flash 
     seenEfforts.push(body.reasoning_effort);
     if (seenEfforts.length === 1) {
       return new Response(
-        JSON.stringify({ model: "deepseek-flash", choices: [{ message: { content: "" } }] }),
+        JSON.stringify({ model: "gpt-6.2-sol", choices: [{ message: { content: "" } }] }),
         { status: 200 },
       );
     }
     return new Response(
       JSON.stringify({
-        model: "deepseek-flash",
+        model: "gpt-6.2-sol",
         choices: [{
           message: {
             content: JSON.stringify({

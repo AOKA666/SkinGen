@@ -19,15 +19,14 @@ export interface Env {
   IMAGE_BASE_URL?: string;
   /** Compatible image model id, default gpt-image-2. Plain var, not a secret. Legacy image path only. */
   IMAGE_MODEL?: string;
-  /** Responses API model for the unused image-to-params / rollback path, default gpt-6.1-sol. Plain var, not a secret. */
+  /** GPT Chat Completions model for text-to-params, image-to-params, and safety moderation, default gpt-6.2-sol. Plain var, not a secret. */
   IMAGE_PARAM_MODEL?: string;
-  /** Official DeepSeek API secret for the live text-to-parameter path. Never log or commit the value. */
+  /** GPT vision model id for AI Refine on IMAGE_BASE_URL (default gpt-6.2-sol / IMAGE_PARAM_MODEL). Plain var, not a secret. */
+  REFINE_VISION_MODEL?: string;
+  /** Legacy unused DeepSeek fields retained only for backwards-compatible type definitions. */
   DEEPSEEK_API_KEY?: string;
-  /** Official DeepSeek API base, default https://api.deepseek.com. Plain var, not a secret. */
   DEEPSEEK_BASE_URL?: string;
-  /** DeepSeek Chat Completions model, default deepseek-chat. Plain var, not a secret. */
   DEEPSEEK_MODEL?: string;
-  /** DeepSeek vision model for image-to-params, default deepseek-flash. Plain var, not a secret. */
   DEEPSEEK_VISION_MODEL?: string;
   GA4_MEASUREMENT_ID?: string;
   TURNSTILE_SITE_KEY?: string;

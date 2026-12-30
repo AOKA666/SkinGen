@@ -178,7 +178,7 @@ test("Waffo sift copyright-only verdicts never block generation", async () => {
   assert.equal(pre.reject, undefined);
 });
 
-test("output gate fail-closed without DeepSeek key", async () => {
+test("output gate fail-closed without GPT API key", async () => {
   const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
   const out = await gateSkinBeforeDisplay({} as Env, png);
   assert.equal(out.verdict, "failed");
@@ -186,7 +186,7 @@ test("output gate fail-closed without DeepSeek key", async () => {
 });
 
 test("output gate downgrades copyright/character block reasons to allow (reason kept for audit)", async () => {
-  const env = { DEEPSEEK_API_KEY: "sk-test", DEEPSEEK_BASE_URL: "https://api.deepseek.com" } as Env;
+  const env = { OPENAI_API_KEY: "sk-test", IMAGE_BASE_URL: "https://zapi.deuo.top/v1" } as Env;
   const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
   const out = await gateSkinBeforeDisplay(env, png, {
     fetch: async () =>
@@ -202,7 +202,7 @@ test("output gate downgrades copyright/character block reasons to allow (reason 
 });
 
 test("output gate still blocks real violations (violence/gore)", async () => {
-  const env = { DEEPSEEK_API_KEY: "sk-test", DEEPSEEK_BASE_URL: "https://api.deepseek.com" } as Env;
+  const env = { OPENAI_API_KEY: "sk-test", IMAGE_BASE_URL: "https://zapi.deuo.top/v1" } as Env;
   const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
   const out = await gateSkinBeforeDisplay(env, png, {
     fetch: async () =>
@@ -372,7 +372,7 @@ test("parseVerdictJson handles thinking blocks, markdown fences, preamble braces
 });
 
 test("output gate parses content arrays, retries once on unparseable output, and stays fail-closed when both fail", async () => {
-  const env = { DEEPSEEK_API_KEY: "sk-test", DEEPSEEK_BASE_URL: "https://api.deepseek.com" } as Env;
+  const env = { OPENAI_API_KEY: "sk-test", IMAGE_BASE_URL: "https://zapi.deuo.top/v1" } as Env;
   const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 
   let calls = 0;
@@ -408,7 +408,7 @@ test("output gate parses content arrays, retries once on unparseable output, and
 import { moderateUpload } from "../worker/content-safety/output-moderation.ts";
 for (const verdict of ["allow", "block", "timeout"]) {
   test("upload preflight: " + verdict, async () => {
-    const result = await moderateUpload({ DEEPSEEK_API_KEY: "test" } as Parameters<typeof moderateUpload>[0], new Uint8Array([1]), "jpeg", {
+    const result = await moderateUpload({ OPENAI_API_KEY: "test" } as Parameters<typeof moderateUpload>[0], new Uint8Array([1]), "jpeg", {
       fetch: async (_, init) => {
         assert.match(String(init?.body), /data:image\/jpeg;base64,AQ==/);
         if (verdict === "timeout") throw new DOMException("timeout", "AbortError");

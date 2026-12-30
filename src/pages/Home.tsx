@@ -134,6 +134,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
   const [originalSkinUrl, setOriginalSkinUrl] = useState<string | null>(null);
   const [refinedSkinUrl, setRefinedSkinUrl] = useState<string | null>(null);
   const [viewingRefined, setViewingRefined] = useState(false);
+  const [refineCount, setRefineCount] = useState(0);
   const [pendingAutoRefine, setPendingAutoRefine] = useState<{ jobId: string; instruction: string } | null>(null);
   const pendingRefineAfterAuthRef = useRef<{ jobId: string; instruction: string } | null>(null);
   const [examplePose, setExamplePose] = useState<{ back: boolean }>();
@@ -388,6 +389,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
     setOriginalSkinUrl(null);
     setRefinedSkinUrl(null);
     setViewingRefined(false);
+    setRefineCount(0);
   }, [job?.job_id]);
 
   // Live elapsed timer + real server stage polling while AI Refine is running.
@@ -432,6 +434,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
       if (savedOriginalUrl && !originalSkinUrl) setOriginalSkinUrl(savedOriginalUrl);
       setRefinedSkinUrl(res.skin_data_url);
       setViewingRefined(true);
+      setRefineCount((n) => n + 1);
       setRefineSummary(res.summary);
       setRefineInstruction("");
       clearEditorPixelCache();
@@ -465,7 +468,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
   }, [pendingAutoRefine, job?.job_id, skinUrl]);
 
   const onRefineSkin = async () => {
-    if (!job?.job_id || refineBusy || phase === "generating" || refinedSkinUrl) return;
+    if (!job?.job_id || refineBusy || phase === "generating") return;
     const isSignedIn = session?.subject.subject_type === "user";
     if (!isSignedIn && !entitlement?.gen_unlimited) {
       redirectToGoogleForRefine(job.job_id, refineInstruction);
@@ -1441,131 +1444,133 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                   )}
                   {showViewer && job?.job_status === "succeeded" && (
                     <div className="ai-refine-card" aria-label="AI Refine">
-                      {refinedSkinUrl && originalSkinUrl ? (
+                      {refinedSkinUrl && originalSkinUrl && (
                         <div className="ai-refine-compare">
                           <div className="ai-refine-toggle" role="group" aria-label="Compare original and refined skin">
                             <button
                               type="button"
                               className={`chip${viewingRefined ? " is-on" : ""}`}
                               aria-pressed={viewingRefined}
+                              disabled={refineBusy}
                               onClick={() => switchRefineView(true)}
                             >
-                              ✨ Refined
+                              {refineCount > 1 ? `✨ Refined #${refineCount}` : "✨ Refined"}
                             </button>
                             <button
                               type="button"
                               className={`chip${!viewingRefined ? " is-on" : ""}`}
                               aria-pressed={!viewingRefined}
+                              disabled={refineBusy}
                               onClick={() => switchRefineView(false)}
                             >
                               Original
                             </button>
                           </div>
                           {refineSummary && <span className="ai-refine-summary">{refineSummary}</span>}
+                        </div>
+                      )}
+                      <div className="ai-refine-row">
+                        <input
+                          type="text"
+                          className="ai-refine-input"
+                          value={refineInstruction}
+                          maxLength={240}
+                          disabled={refineBusy}
+                          placeholder={
+                            refinedSkinUrl
+                              ? "Refine again (optional focus — blank = auto-match)"
+                              : "Optional focus (e.g. longer coat — blank = auto-match)"
+                          }
+                          onChange={(e) => setRefineInstruction(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              void onRefineSkin();
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-mini ai-refine-btn"
+                          disabled={refineBusy}
+                          onClick={() => void onRefineSkin()}
+                        >
+                          {refineBusy ? (
+                            <>Refining · {formatElapsed(refineElapsedSec)}</>
+                          ) : entitlement?.gen_unlimited ? (
+                            <span>{refinedSkinUrl ? "✨ Refine again" : "✨ AI Refine"}</span>
+                          ) : session?.subject.subject_type === "user" && entitlement?.refine_free_available ? (
+                            <>
+                              <span>{refinedSkinUrl ? "✨ Refine again" : "✨ AI Refine"}</span>
+                              <span className="ai-refine-cost">Free 1st try</span>
+                            </>
+                          ) : session?.subject.subject_type === "user" ? (
+                            <>
+                              <span>{refinedSkinUrl ? "✨ Refine again" : "✨ AI Refine"}</span>
+                              <span className="ai-refine-cost">
+                                <EmeraldIcon size={13} />1
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span>✨ AI Refine</span>
+                              <span className="ai-refine-cost">1 free try</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                      {refineBusy ? (
+                        <div className="ai-refine-progress" role="status" aria-live="polite">
+                          <div className="ai-refine-progress-head">
+                            <span>
+                              {refineStage === "reviewing"
+                                ? "4/4 Final safety check"
+                                : refineStage === "rendering"
+                                  ? "3/4 Redrawing outfit & details"
+                                  : refineStage === "comparing"
+                                    ? "2/4 Comparing Front, Side & Back"
+                                    : "1/4 Checking request"}
+                            </span>
+                            <span className="ai-refine-timer">{formatElapsed(refineElapsedSec)}</span>
+                          </div>
+                          <div className="ai-refine-progress-track" aria-hidden="true">
+                            <div
+                              className="ai-refine-progress-bar"
+                              style={{
+                                width:
+                                  refineStage === "reviewing"
+                                    ? "92%"
+                                    : refineStage === "rendering"
+                                      ? "78%"
+                                      : refineStage === "comparing"
+                                        ? "52%"
+                                        : "22%",
+                              }}
+                            />
+                          </div>
                           <span className="ai-refine-note">
-                            AI Refine complete (1 per skin) · Use Edit in 3D for further tweaks.
+                            {entitlement?.gen_unlimited
+                              ? "Unlimited preview account · Comparing against latest version."
+                              : entitlement?.refine_free_available
+                                ? "Using your 1 free try · Failed refines are never charged."
+                                : "1 Emerald only on success · Failed refines are never charged."}
                           </span>
                         </div>
                       ) : (
-                        <>
-                          <div className="ai-refine-row">
-                            <input
-                              type="text"
-                              className="ai-refine-input"
-                              value={refineInstruction}
-                              maxLength={240}
-                              disabled={refineBusy}
-                              placeholder="Optional focus (e.g. longer coat — blank = auto-match)"
-                              onChange={(e) => setRefineInstruction(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                  e.preventDefault();
-                                  void onRefineSkin();
-                                }
-                              }}
-                            />
-                            <button
-                              type="button"
-                              className="btn btn-mini ai-refine-btn"
-                              disabled={refineBusy}
-                              onClick={() => void onRefineSkin()}
-                            >
-                              {refineBusy ? (
-                                <>Refining · {formatElapsed(refineElapsedSec)}</>
-                              ) : entitlement?.gen_unlimited ? (
-                                <span>✨ AI Refine</span>
-                              ) : session?.subject.subject_type === "user" && entitlement?.refine_free_available ? (
-                                <>
-                                  <span>✨ AI Refine</span>
-                                  <span className="ai-refine-cost">Free 1st try</span>
-                                </>
-                              ) : session?.subject.subject_type === "user" ? (
-                                <>
-                                  <span>✨ AI Refine</span>
-                                  <span className="ai-refine-cost">
-                                    <EmeraldIcon size={13} />1
-                                  </span>
-                                </>
-                              ) : (
-                                <>
-                                  <span>✨ AI Refine</span>
-                                  <span className="ai-refine-cost">1 free try</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                          {refineBusy ? (
-                            <div className="ai-refine-progress" role="status" aria-live="polite">
-                              <div className="ai-refine-progress-head">
-                                <span>
-                                  {refineStage === "reviewing"
-                                    ? "4/4 Final safety check"
-                                    : refineStage === "rendering"
-                                      ? "3/4 Redrawing outfit & details"
-                                      : refineStage === "comparing"
-                                        ? "2/4 Comparing Front, Side & Back"
-                                        : "1/4 Checking request"}
-                                </span>
-                                <span className="ai-refine-timer">{formatElapsed(refineElapsedSec)}</span>
-                              </div>
-                              <div className="ai-refine-progress-track" aria-hidden="true">
-                                <div
-                                  className="ai-refine-progress-bar"
-                                  style={{
-                                    width:
-                                      refineStage === "reviewing"
-                                        ? "92%"
-                                        : refineStage === "rendering"
-                                          ? "78%"
-                                          : refineStage === "comparing"
-                                            ? "52%"
-                                            : "22%",
-                                  }}
-                                />
-                              </div>
-                              <span className="ai-refine-note">
-                                {entitlement?.refine_free_available
-                                  ? "Using your 1 free try · Failed refines are never charged."
-                                  : "1 Emerald only on success · Failed refines are never charged."}
-                              </span>
-                            </div>
-                          ) : (
-                            <span className="ai-refine-note">
-                              {entitlement?.gen_unlimited
-                                ? "Unlimited preview account · 1 AI Refine per skin."
-                                : session?.subject.subject_type === "user" && entitlement?.refine_free_available
-                                  ? "1 free AI Refine included · Then 1 Emerald (max 1 per skin)."
-                                  : session?.subject.subject_type === "user"
-                                    ? "1 Emerald (max 1 per skin) · Failed refines are never charged."
-                                    : "Continues with Google · 1 free try, then 1 Emerald (max 1 per skin)."}
-                            </span>
-                          )}
-                          {refineError && (
-                            <div className="ai-refine-error-box" role="alert">
-                              <p className="ai-refine-error">{refineError}</p>
-                            </div>
-                          )}
-                        </>
+                        <span className="ai-refine-note">
+                          {entitlement?.gen_unlimited
+                            ? "Unlimited preview account · Refine as many times as you like."
+                            : session?.subject.subject_type === "user" && entitlement?.refine_free_available
+                              ? "1 free AI Refine included · Then 1 Emerald per refine."
+                              : session?.subject.subject_type === "user"
+                                ? "1 Emerald per refine · Failed refines are never charged."
+                                : "Continues with Google · 1 free try, then 1 Emerald per refine."}
+                        </span>
+                      )}
+                      {refineError && (
+                        <div className="ai-refine-error-box" role="alert">
+                          <p className="ai-refine-error">{refineError}</p>
+                        </div>
                       )}
                     </div>
                   )}

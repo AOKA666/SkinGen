@@ -277,7 +277,7 @@ function toBase64(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("base64");
 }
 
-test("source=image posts DeepSeek vision Chat Completions for the same parameter schema, not zapi /responses or /images/edits", async () => {
+test("source=image posts GPT vision Chat Completions on IMAGE_BASE_URL for the parameter schema", async () => {
   const { generateLiveSkin } = await import("../worker/generate-live.ts");
   const upload = solidPng(32, 48, 200, 160, 120);
   const seen: Array<{ url: string; contentType: string; body: string; headerNames: string[] }> = [];
@@ -294,7 +294,7 @@ test("source=image posts DeepSeek vision Chat Completions for the same parameter
     });
     return new Response(
       JSON.stringify({
-        model: "deepseek-flash",
+        model: "gpt-6.2-sol",
         choices: [{
           message: {
             content: JSON.stringify({
@@ -312,14 +312,14 @@ test("source=image posts DeepSeek vision Chat Completions for the same parameter
   try {
     const env = envOf({
       OPENAI_API_KEY: "test-openai-key",
-      DEEPSEEK_API_KEY: "test-deepseek-key",
-      DEEPSEEK_VISION_MODEL: "deepseek-flash",
+      IMAGE_BASE_URL: "https://zapi.deuo.top/v1",
+      IMAGE_PARAM_MODEL: "gpt-6.2-sol",
     });
     const result = await generateLiveSkin(env, { source: "image", prompt: "sailor look", model: "classic", upload });
     assert.equal(seen.length, 1);
-    assert.equal(seen[0].url, "https://api.deepseek.com/chat/completions");
+    assert.equal(seen[0].url, "https://zapi.deuo.top/v1/chat/completions");
     assert.match(seen[0].contentType, /application\/json/);
-    assert.doesNotMatch(seen[0].url, /zapi\.deuo\.top|\/responses|images\/edits|images\/generations|api\.openai\.com/);
+    assert.doesNotMatch(seen[0].url, /api\.deepseek\.com|\/responses|images\/edits|images\/generations|api\.openai\.com/);
     assert.deepEqual(seen[0].headerNames, ["authorization", "content-type"]);
     const payload = JSON.parse(seen[0].body) as {
       model: string;
@@ -327,7 +327,7 @@ test("source=image posts DeepSeek vision Chat Completions for the same parameter
       store?: unknown;
       input?: unknown;
     };
-    assert.equal(payload.model, "deepseek-flash");
+    assert.equal(payload.model, "gpt-6.2-sol");
     assert.equal(payload.messages[0].role, "user");
     assert.equal(Array.isArray(payload.messages[0].content), true);
     const parts = payload.messages[0].content as Array<{ type: string; text?: string; image_url?: { url: string } }>;
@@ -350,11 +350,12 @@ test("source=image posts DeepSeek vision Chat Completions for the same parameter
 });
 
 
-test("compatible remix stays unavailable; text uses DeepSeek POST /chat/completions", async () => {
+test("compatible remix stays unavailable; text uses GPT POST /chat/completions on IMAGE_BASE_URL", async () => {
   const { generateLiveSkin } = await import("../worker/generate-live.ts");
   const env = envOf({
     OPENAI_API_KEY: "test-openai-key",
-    DEEPSEEK_API_KEY: "test-deepseek-key",
+    IMAGE_BASE_URL: "https://zapi.deuo.top/v1",
+    IMAGE_PARAM_MODEL: "gpt-6.2-sol",
     AI: { run: async () => ({}) },
   });
   await assert.rejects(
@@ -368,15 +369,15 @@ test("compatible remix stays unavailable; text uses DeepSeek POST /chat/completi
     const headers = new Headers(init?.headers);
     seen.push({ url: String(input), body, headerNames: [...headers.keys()].map((k) => k.toLowerCase()).sort() });
     return new Response(JSON.stringify({
-      model: "deepseek-chat",
+      model: "gpt-6.2-sol",
       choices: [{ message: { content: JSON.stringify({ slim: false, skin: "#c98f66", top: { style: "jacket", color: "#7a4a2a", accent: "#e8dcc0" }, bottom: { style: "jeans", color: "#3a4a63" }, shoes: { style: "boot", color: "#3a2a1e" } }) } }],
     }), { status: 200 });
   }) as typeof fetch;
   try {
     const result = await generateLiveSkin(env, { source: "text", prompt: "a red apple", model: "classic" });
-    assert.deepEqual(seen.map((s) => s.url), ["https://api.deepseek.com/chat/completions"]);
+    assert.deepEqual(seen.map((s) => s.url), ["https://zapi.deuo.top/v1/chat/completions"]);
     const payload = JSON.parse(seen[0]!.body) as { model: string; messages: Array<{ role: string; content: string }>; store?: unknown; input?: unknown };
-    assert.equal(payload.model, "deepseek-chat");
+    assert.equal(payload.model, "gpt-6.2-sol");
     assert.equal(payload.messages[0].role, "user");
     assert.match(payload.messages[0].content, /只输出一个 JSON 对象/);
     assert.doesNotMatch(payload.messages[0].content, /unfolded game texture map/i);
@@ -641,10 +642,10 @@ test("success-path raw parameter JSON is persisted under generated/<job_id>.json
   const jobId = "12345678-aaaa-bbbb-cccc-ddddeeeeffff";
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (async () => {
-    return new Response(JSON.stringify({ model: "deepseek-chat", choices: [{ message: { content: JSON.stringify({ slim: false, skin: "#c98f66", top: { style: "jacket", color: "#7a4a2a", accent: "#e8dcc0" }, bottom: { style: "jeans", color: "#3a4a63" }, shoes: { style: "boot", color: "#3a2a1e" } }) } }] }), { status: 200 });
+    return new Response(JSON.stringify({ model: "gpt-6.2-sol", choices: [{ message: { content: JSON.stringify({ slim: false, skin: "#c98f66", top: { style: "jacket", color: "#7a4a2a", accent: "#e8dcc0" }, bottom: { style: "jeans", color: "#3a4a63" }, shoes: { style: "boot", color: "#3a2a1e" } }) } }] }), { status: 200 });
   }) as typeof fetch;
   try {
-    const env = envOf({ OPENAI_API_KEY: "test-openai-key", DEEPSEEK_API_KEY: "test-deepseek-key", BUCKET: bucket });
+    const env = envOf({ OPENAI_API_KEY: "test-openai-key", BUCKET: bucket });
     const result = await generateLiveSkin(env, { source: "text", prompt: "a red apple", model: "classic", jobId });
     assert.equal(result.method, "param");
     assert.equal(stored.has(`${GENERATED_PREFIX}${jobId}.json`), true);
@@ -690,13 +691,12 @@ test("live text and image atlas builders require hat-crown and full garment cove
   assert.match(fluxImagePrompt, /Slim 3-pixel-wide sleeves/);
 });
 
-test("transient DeepSeek Chat Completions failure does not fall back to Flux or the retired atlas path", async () => {
+test("transient GPT Chat Completions failure does not fall back to Flux or the retired atlas path", async () => {
   const { generateLiveSkin } = await import("../worker/generate-live.ts");
   const { PARAM_MODEL_UNAVAILABLE } = await import("../worker/generate-params.ts");
   const captured: string[] = [];
   const env = envOf({
     OPENAI_API_KEY: "test-openai-key",
-    DEEPSEEK_API_KEY: "test-deepseek-key",
     AI: {
       run: async (_model: string, input: { multipart: { body: ReadableStream; contentType: string } }) => {
         const buf = new Uint8Array(await new Response(input.multipart.body).arrayBuffer());

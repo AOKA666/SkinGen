@@ -206,13 +206,17 @@ function mouth(p: Painter, S: SkinSpec) {
   const m = ({
     smile: isRoblox ? "#1e2028" : mix(S.skin, "#be555c", isAnime ? 0.48 : 0.72),
     flat: isRoblox ? "#383b44" : mix(S.skin, "#7a4442", isAnime ? 0.42 : 0.65),
-    open: "#62222c",
+    open: isRoblox ? "#b8283e" : "#62222c",
   } as Record<string, string>)[S.mouth];
   if (m) {
     if (isRoblox && S.mouth === "smile" && S.eyes.style === "round" && !S.glasses) {
-      // Iconic wide upturned Roblox/Lego smiley curve: corners at (1,5)/(6,5) + arc across (2..5,6)!
+      // Iconic wide upturned Roblox/Lego smiley curve ONLY when mouth === "smile" (never for open/flat!).
       [2, 3, 4, 5].forEach((x) => p.px("head", "front", x, 6, m, 0));
       [1, 6].forEach((x) => p.px("head", "front", x, 5, mix(S.skin, m, 0.85), 0));
+    } else if (isRoblox && S.mouth === "open") {
+      // Cheerful open laughing mouth (e.g. Roblox Elliot) without black wide-smile corners!
+      [3, 4].forEach((x) => p.px("head", "front", x, 5, "#781828", 0));
+      [3, 4].forEach((x) => p.px("head", "front", x, 6, m, 0));
     } else {
       const lipCol = isRoblox
         ? m
