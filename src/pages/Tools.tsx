@@ -103,6 +103,12 @@ export function Tips({tool}: {tool: typeof tools[number]}) {
       {tool.path === "/minecraft-skin-editor" && (
         <p>Import an existing skin PNG here. For a regular photo, <Link to="/minecraft-ai-skin-generator-from-image">convert it to a skin</Link> before painting.</p>
       )}
+      {tool.path === "/minecraft-skins" && (
+        <p>Have a picture instead? The <Link to="/minecraft-ai-skin-generator-from-image">ai minecraft skin generator from image</Link> turns it into a wearable 64×64 skin.</p>
+      )}
+      {tool.path === "/text-to-minecraft-skin" && (
+        <p>Prefer starting from a photo? The <Link to="/minecraft-ai-skin-generator-from-image">ai minecraft skin generator from image</Link> converts pictures directly.</p>
+      )}
       {tool.path === "/minecraft-skins" ? (
         <p>
           Downloaded a skin? See <Link to="/how-to-apply">how to apply a minecraft skin</Link> to
