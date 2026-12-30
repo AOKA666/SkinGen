@@ -541,7 +541,7 @@ function hat(p: Painter, S: SkinSpec) {
       p.rect("headO", "front", 7, 2, 1, 5, mul(shell, 0.85), 0);
       // Narrow glowing eye slits on the gold faceplate.
       [[1, 3], [2, 3], [5, 3], [6, 3]].forEach(([x, y]) => p.px("headO", "front", x, y, glow, 0));
-      [[1, 4], [2, 4], [5, 4], [6, 4]].forEach(([x, y]) => p.px("headO", "front", x, y, mix(glow, "#ffffff", 0.5), 0));
+      if (!S.armor || S.armor.luminousEyes) [[1, 4], [2, 4], [5, 4], [6, 4]].forEach(([x, y]) => p.px("headO", "front", x, y, mix(glow, "#ffffff", 0.5), 0));
       p.rect("headO", "front", 2, 6, 4, 1, mul(plate, 0.75), 0);
       (["right", "left", "back"] as const).forEach((f) => {
         p.rect("headO", f, 0, 0, 8, 3, shell, 1);
@@ -1454,7 +1454,7 @@ function top(p: Painter, S: SkinSpec) {
     // Center sternum highlight.
     p.rect("body", "front", 3, 1, 2, 7, lt, 0);
     // Chest emblem / arc-reactor style glow when detail asks for it.
-    if (T.detail === "emblem") {
+    if (T.emblem === "reactor" && !S.armor?.panel) {
       // Ring reactor: rim + bright core (keep (3,3)/(4,3) bluish for likeness checks).
       const rim = mix(glow, m, 0.4);
       const core = mix(glow, "#ffffff", 0.35);
@@ -1481,20 +1481,29 @@ function top(p: Painter, S: SkinSpec) {
     p.rect("bodyO", "front", 0, 0, 8, 1, trim, 0.8);
     p.rect("bodyO", "back", 0, 0, 8, 1, mul(trim, 0.9), 0.6);
     (["right", "left"] as const).forEach((f) => p.rect("bodyO", f, 0, 0, 4, 1, mul(trim, 0.9), 0.6));
+    if (S.armor?.panel) {
+      p.rect("bodyO", "front", 2, 1, 4, 6, S.armor.panel, 0.3);
+      p.rect("bodyO", "front", 3, 2, 2, 2, e, 0);
+      p.rect("bodyO", "front", 3, 5, 2, 1, mul(e, 0.72), 0);
+    } else if (T.emblem && T.emblem !== "none" && T.emblem !== "reactor") {
+      paintEmblemOnBody(p, T.emblem, e, a, T.badgeColors);
+    }
     // Full armored arms (no bare skin forearms/hands) + gauntlet trim + palm glow.
-    sleeve(p, 12, m, dk);
+    const upper = S.armor?.arms ?? m;
+    const lower = S.armor?.forearms ?? m;
+    sleeve(p, 12, upper, mul(upper, 0.72));
     arms((k, F) => {
       AF.forEach((r) => {
-        p.rect(k + "O", F(r), 0, 0, 9, 4, lt, 1);
-        p.rect(k + "O", F(r), 0, 0, 9, 1, trim, 0.5);
-        p.rect(k + "O", F(r), 0, 7, 9, 3, mul(m, 0.88), 0.8);
-        p.rect(k + "O", F(r), 0, 7, 9, 1, trim, 0.5);
+        p.rect(k + "O", F(r), 0, 0, 9, 4, mul(upper, 1.14), 1);
+        p.rect(k + "O", F(r), 0, 0, 9, 1, S.armor ? mul(upper, 0.8) : trim, 0.5);
+        p.rect(k, F(r), 0, 5, 9, 1, mul(upper, 0.55), 0);
+        p.rect(k, F(r), 0, 6, 9, 6, lower, 0.6);
+        p.rect(k + "O", F(r), 0, 7, 9, 3, mul(lower, 0.88), 0.8);
+        p.rect(k + "O", F(r), 0, 7, 9, 1, S.armor ? mul(lower, 1.16) : trim, 0.5);
       });
-      // Hand / palm stays armor plate (sleeve already filled 12 rows).
-      p.rect(k, F("front"), 0, 9, 9, 3, mul(m, 0.95), 0.5);
-      p.rect(k, F("bottom"), 0, 0, 9, 9, mul(m, 0.85), 0.4);
-      // Palm glow / repulsor when emblem or distinct glow color is set.
-      if (T.detail === "emblem" || glow !== m) {
+      p.rect(k, F("bottom"), 0, 0, 9, 9, mul(lower, 0.85), 0.4);
+      if (S.armor?.palms) {
+        const glow = S.armor.palms;
         p.rect(k, F("front"), 1, 10, 2, 2, glow, 0);
         p.px(k, F("front"), 1, 10, mix(glow, "#ffffff", 0.45), 0);
         p.px(k, F("front"), 2, 10, mix(glow, "#ffffff", 0.35), 0);
@@ -1911,20 +1920,23 @@ function bottom(p: Painter, S: SkinSpec) {
   }
   // Full-body armor: plate the legs with knee/shin accent + top cap instead of denim rivets.
   if (S.top.style === "armor" && !isSkirtStyle(B.style)) {
-    const plate = S.top.color;
-    const trim = S.top.accent;
+    const plate = S.armor ? B.color : S.top.color;
+    const trim = S.armor ? B.accent : S.top.accent;
+    const thigh = S.armor?.thighs ?? plate;
     const dk = mul(plate, 0.75);
     legs((k) => {
-      p.fill(k, "top", plate, 0.5);
+      p.fill(k, "top", thigh, 0.5);
       SIDES.forEach((f) => {
         p.rect(k, f, 0, 0, 4, 12, plate, 1);
-        p.rect(k, f, 0, 0, 4, 1, mul(plate, 1.12), 0);
+        p.rect(k, f, 0, 0, 4, 5, thigh, 0.6);
+        p.rect(k, f, 0, 0, 4, 1, mul(thigh, 1.12), 0);
         p.rect(k, f, 0, 5, 4, 1, trim, 0);
         p.rect(k, f, 0, 6, 4, 2, dk, 0.6);
         p.rect(k + "O", f, 0, 4, 4, 2, trim, 0.8);
       });
     });
     p.rect("body", "front", 0, 9, 8, 1, trim, 0);
+    if (S.armor) return;
     p.px("body", "front", 3, 10, mix(S.top.extra, "#ffffff", 0.25), 0);
     p.px("body", "front", 4, 10, mix(S.top.extra, "#ffffff", 0.25), 0);
     return;
@@ -2000,24 +2012,21 @@ function shoes(p: Painter, S: SkinSpec) {
       p.fill(k, "bottom", S.skin, 0.6);
       return;
     }
-    const y0 = H.style === "boot" ? 8 : 10;
+    const y0 = H.style === "boot" && !S.armor?.lowFeet ? 8 : 10;
     const sole = H.style === "sneaker" ? "#ecedf2" : mul(c, 0.5);
     SIDES.forEach((f) => {
       p.rect(k, f, 0, y0, 4, 12 - y0, c, 1);
       p.rect(k, f, 0, 11, 4, 1, sole, 0);
-      if (H.style === "boot") p.rect(k, f, 0, 8, 4, 1, mul(c, 1.3), 0);
+      if (H.style === "boot") p.rect(k, f, 0, y0, 4, 1, mul(c, 1.3), 0);
       // Lift shoe upper / boot cuff onto legO for grounded 3D footwear silhouette.
       if (B_style !== "longskirt") {
         p.rect(k + "O", f, 0, y0, 4, 12 - y0, c, 0.65);
         p.rect(k + "O", f, 0, 11, 4, 1, sole, 0.35);
-        if (H.style === "boot") p.rect(k + "O", f, 0, 8, 4, 1, mul(c, 1.25), 0.35);
+        if (H.style === "boot") p.rect(k + "O", f, 0, y0, 4, 1, mul(c, 1.25), 0.35);
       }
     });
     p.fill(k, "bottom", sole, 0);
-    if (S.top.style === "armor" && H.style === "boot") {
-      // Palm/boot glow accent on toe row.
-      SIDES.forEach((f) => p.rect(k, f, 0, 11, 4, 1, mix(S.top.extra, sole, 0.35), 0));
-    }
+
   });
 }
 

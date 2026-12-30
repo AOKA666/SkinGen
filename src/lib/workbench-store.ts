@@ -55,6 +55,7 @@ export type WorkbenchState = {
   spinning: boolean;
   dirty: boolean;
   selectedFile: File | null;
+  resultPhoto?: { jobId: string; file: File };
   startedAt: number | null;
   session: SessionResponse | null;
   gate: WorkbenchGate | null;
@@ -741,6 +742,7 @@ export function startGenerate(opts: GenerateRequest): Promise<void> {
       // Copyright notices never block: keep them as a grey light hint only,
       // and clear any stale global error now that a generate succeeded.
       patchWorkbench({ checkingInput: false, softNotice: res.soft_notice ?? null, globalError: null });
+      patchWorkbench({ resultPhoto: file ? { jobId: res.job.job_id, file } : undefined });
       if (res.job.job_id) rememberCurrentGenerateJobId(res.job.job_id);
       if (isActiveGenerateStatus(res.job.job_status)) {
         patchWorkbench({

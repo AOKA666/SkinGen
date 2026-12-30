@@ -28,7 +28,7 @@ const LIKENESS_RULES_EN = `Rules (64×64 UV, no invented fields):
 /** Compact V2 pixel-design protocol: lightweight by default, compact slash-rows only when base fields miss key motifs. */
 function designRules(style?: SkinStyleId) {
   return `V2 pixel design (optional, last key):
-Renderer adds hue-shifted hair strands, shine, blush & cloth folds.
+Renderer adds shading.
 - Lightweight mode: simple photos matched above→OMIT "design".
 - Detailed anime/fantasy/costume: 2-4 patches on bodyO.front / rLegO.front / headO.front for focal details (cravat/buttons, waist bow/gem, thigh garter, prints). Don't duplicate base clothes.
 - Compact "/"-joined rows: "design":{"palette":{"A":"#247788","B":"#71ddee"},"patches":[{"part":"bodyO","face":"front","x":2,"y":3,"rows":".AA./ABBA/.AA."}]}
@@ -59,7 +59,7 @@ ${designRules(style)}
 }
 
 export const IMAGE_PARAM_PROMPT =
-  "Inspect the image and output ONE compact JSON object (no prose/fence) for a 64x64 Minecraft skin. Match true colors, face/mask, eye style, hair (long/twin-tails stay hair.style long), outfit cut (robes/coats->jacket, fabric hero suits->bodysuit+mask, metal armor->armor+helmet+emblem glow), gloves, footwear.";
+  "Image to 64x64 Minecraft skin. Compact JSON object only. Match colors, face, hair (twin tails: hair.style long), armor, helmet and footwear. No invented emblem or glow.";
 
 /** Concise vision prompt matching the SkinSpec + compact V2 design contract. */
 export function buildImagePrompt(notes: string, style?: SkinStyleId): string {
@@ -79,6 +79,8 @@ socks:{style:${ENUM.socks.join("|")},color:hex,stripe:hex}
 shoes:{style:${ENUM.shoes.join("|")},color:hex}
 texture:${ENUM.texture.join("|")}, shade:${ENUM.shade.join("|")}
 photo:{sleeves?:"sleeveless"|"short"|"elbow"|"long",waist:"loose"|"belt"|"plain",fringe:bool,digits:str,ink:hex,backpack?:hex,strap?:"left"|"right"|"both",headphones?:hex,necklace?:hex,watch?:hex,wrist?:"left"|"right"}
+armor?:{arms:hex,forearms:hex,thighs:hex,panel?:hex,palms?:hex,luminousEyes:bool,lowFeet:bool}
+- Mechs require armor. Separate torso(top), arms, forearms, fists(gloves), thighs, shins(bottom), feet(shoes, lowFeet for short). Console: panel=frame, top.extra=inset. Only visible lights justify reactor, palms or luminousEyes.
 Photo cues (omit absent; ignore background; waist-cropped→dark jeans):
 - Tank/sleeveless→sleeves="sleeveless", tshirt plain, accent=color, no overtop. Jackets/hoodies/coats→sleeves="long" unless short/rolled. waist="belt" ONLY if visible. No headband from hair shine.
 - Plaid overshirt→jacket+detail="plaid", color=ground, extra=check, accent=inner shirt (or ground if closed). Numeric shirt→detail="plain", emblem="none", photo.digits+ink.

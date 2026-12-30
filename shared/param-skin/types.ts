@@ -60,6 +60,7 @@ export type SkinPixelArt = {
 };
 
 export type SkinSpec = {
+  armor?: { arms: string; forearms: string; thighs: string; panel?: string; palms?: string; luminousEyes: boolean; lowFeet: boolean };
   /** Classified image/character type so Roblox, anime, cartoon, armor, and human photo render pipelines never contaminate each other. */
   subject?: SubjectType;
   slim: boolean;

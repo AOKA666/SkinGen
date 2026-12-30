@@ -145,6 +145,7 @@ export function sanitize(r: unknown): SkinSpec {
   const ht = obj(raw.hat);
   const ha = obj(raw.hairAcc);
   const tp = obj(raw.top);
+  const armor = obj(raw.armor);
   const bt = obj(raw.bottom);
   const sk = obj(raw.socks);
   const sh = obj(raw.shoes);
@@ -153,6 +154,17 @@ export function sanitize(r: unknown): SkinSpec {
   const art = sanitizeArt(raw.art);
   const photo = obj(raw.photo);
   const out: SkinSpec = {
+    ...(tp.style === "armor" && (raw.armor || raw.photo) ? {
+      armor: {
+        arms: col(armor.arms, col(tp.color, d.top.color)),
+        forearms: col(armor.forearms, col(armor.arms, col(tp.color, d.top.color))),
+        thighs: col(armor.thighs, col(bt.color, d.bottom.color)),
+        panel: col(armor.panel, "") || undefined,
+        palms: col(armor.palms, "") || undefined,
+        luminousEyes: armor.luminousEyes === true,
+        lowFeet: armor.lowFeet === true,
+      },
+    } : {}),
     ...(typeof raw.subject === "string" && (ENUM.subject as readonly string[]).includes(raw.subject)
       ? { subject: raw.subject as SkinSpec["subject"] }
       : {}),

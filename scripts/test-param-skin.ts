@@ -322,7 +322,7 @@ test("helmet enum sanitizes and armor paint uses chest glow + overlay", () => {
     eyes: { style: "normal", color: "#7ec8ff" },
     mouth: "none",
     hat: { style: "helmet", color: "#c62d2d", color2: "#e8c547" },
-    top: { style: "armor", color: "#c62d2d", accent: "#e8c547", detail: "emblem", extra: "#7ec8ff" },
+    top: { style: "armor", color: "#c62d2d", accent: "#e8c547", detail: "emblem", emblem: "reactor", extra: "#7ec8ff" },
     bottom: { style: "jeans", color: "#c62d2d", accent: "#e8c547" },
     shoes: { style: "boot", color: "#e8c547" },
     shade: "rich",
@@ -1508,4 +1508,29 @@ test("subject routing isolates Roblox smiley face and prevents contaminating pal
   const yc = render(yellowCartoon, false);
   const ycCornerL = ((hy + 5) * 64 + (hx + 1)) * 4;
   assert.ok(yc.pixels[ycCornerL]! > 180, "yellow cartoon cheek at (1,5) must NOT get contaminated by Roblox smiley corners");
+});
+
+test("photo mech keeps independent plates, short feet and an unlit console", () => {
+  for (const slim of [false, true]) {
+    const spec = sanitize({
+      slim, photo: {}, shade: "none", texture: "none",
+      top: { style: "armor", color: "#cc1122", accent: "#333333", detail: "emblem", extra: "#999999" },
+      armor: { arms: "#aaaaaa", forearms: "#888888", thighs: "#111111", panel: "#222222", lowFeet: true },
+      bottom: { style: "jeans", color: "#777777", accent: "#555555" },
+      shoes: { style: "boot", color: "#dd9922" },
+    });
+    const { pixels } = render(sanitize(spec));
+    const P = parts(slim);
+    function front(part: keyof typeof P, x: number, y: number) {
+      const [u,v] = rect(P[part], "front");
+      const i = ((v+y)*64+u+x)*4;
+      return Buffer.from(pixels.slice(i,i+3)).toString("hex");
+    }
+    assert.equal(front("body",3,3), "e91327");
+    assert.equal(front("bodyO",2,2), "222222");
+    assert.equal(front("rArm",1,10), "888888");
+    assert.equal(front("lLeg",1,2), "111111");
+    assert.equal(front("rLeg",1,9), "777777");
+    assert.equal(front("rLeg",1,11), "6f4d11");
+  }
 });

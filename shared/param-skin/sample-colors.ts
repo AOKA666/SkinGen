@@ -738,6 +738,8 @@ export function refineSpecColorsFromImage(spec: SkinSpec, img: RgbaBuffer): Skin
   if (spec.art && Object.keys(spec.art).length > 1) {
     return out;
   }
+  // Photo armor already has per-part colors. Global sampling loses contrasting limbs.
+  if (out.armor) return out;
   const hasExplicitRichStyle =
     out.hat.style === "mask" ||
     out.hat.style === "hood" ||

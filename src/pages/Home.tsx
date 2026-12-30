@@ -94,6 +94,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
     dirty,
     startedAt,
     selectedFile,
+    resultPhoto,
     remaining,
     progressStage,
     globalError,
@@ -551,6 +552,20 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
   const showViewer = hasSkin && phase !== "generating";
   const showResultFeedback = Boolean(showViewer && job?.job_id && job.job_status === "succeeded");
   const generatedId = showResultFeedback && job?.source !== "remix" ? job?.job_id : undefined;
+  const [skinOnlyId, setSkinOnlyId] = useState<string>();
+  const [original, setOriginal] = useState<{ file: File; url: string }>();
+  const sourceFile = resultPhoto && resultPhoto.jobId === generatedId ? resultPhoto.file : null;
+  useEffect(() => {
+    if (!sourceFile) {
+      setOriginal(undefined);
+      return;
+    }
+    const url = URL.createObjectURL(sourceFile);
+    setOriginal({ file: sourceFile, url });
+    return () => URL.revokeObjectURL(url);
+  }, [sourceFile]);
+  const compareUrl = original && original.file === sourceFile && leftStep === "generate" ? original.url : null;
+  const comparing = !!compareUrl && skinOnlyId !== generatedId;
   const guestResult = Boolean(generatedId && remaining?.kind === "guest" && quotaExhausted);
   const reset = guestResult ? resetLabel(entitlement?.period_end) : null;
   const flow = useRef<{ id: string; events: ReturnType<typeof resultFlow> } | null>(null);
@@ -1339,17 +1354,36 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
               <div className={stageClass}>
                 <div className="stage-space">
                   {showViewer && skinUrl ? (
-                    <SkinPreview3D
-                      skinUrl={skinUrl}
-                      textureOverride={liveTextureActive ? liveTextureRef.current : null}
-                      textureOverrideVersion={liveTextureVersion}
-                      model={model}
-                      variant="stage"
-                      angle={previewAngle}
-                      autoRotate={spinning}
-                      walking
-                      onUserPause={() => setSpinning(false)}
-                    />
+                    <>
+                      {compareUrl && (
+                        <div className="result-switch" role="group" aria-label="Preview mode">
+                          <button type="button" aria-pressed={comparing} onClick={() => setSkinOnlyId(undefined)}>Compare</button>
+                          <button type="button" aria-pressed={!comparing} onClick={() => setSkinOnlyId(generatedId)}>Skin only</button>
+                        </div>
+                      )}
+                      <div className={comparing ? "stage-example-wrap result-pair" : compareUrl ? "result-solo" : undefined}>
+                        <div className={comparing ? "stage-example" : undefined}>
+                          {comparing && <figure><img src={compareUrl!} alt="Original upload" /><figcaption>Original</figcaption></figure>}
+                          {comparing && <span className="stage-example-arrow" aria-hidden="true">&rarr;</span>}
+                          <div className={comparing ? "result-model" : undefined}>
+                            <div className={comparing ? "result-canvas" : undefined}>
+                              <SkinPreview3D
+                                skinUrl={skinUrl}
+                                textureOverride={liveTextureActive ? liveTextureRef.current : null}
+                                textureOverrideVersion={liveTextureVersion}
+                                model={model}
+                                variant="stage"
+                                angle={previewAngle}
+                                autoRotate={spinning}
+                                walking
+                                onUserPause={() => setSpinning(false)}
+                              />
+                            </div>
+                            {comparing && <div className="result-caption">Skin &middot; Drag to rotate</div>}
+                          </div>
+                        </div>
+                      </div>
+                    </>
                   ) : phase === "generating" ? (
                     checkingInput ? (
                       <div className="stage-hint is-generating-hint" role="status">Checking your request before generation...</div>
