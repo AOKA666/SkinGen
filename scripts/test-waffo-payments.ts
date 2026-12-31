@@ -42,9 +42,10 @@ const BUILT_IN_KEYS = {
   prod: ${JSON.stringify(prodKeys.publicKey)},
 };
 export function verifyWebhook(rawBody, signatureHeader, options) {
+  const directKey = options && typeof options === "object" && typeof options.publicKey === "string" ? options.publicKey.trim() : "";
   const environment = typeof options === "string" ? options : options && typeof options === "object" ? options.environment : undefined;
   const publicKey =
-    environment === "test" ? BUILT_IN_KEYS.test : environment === "prod" ? BUILT_IN_KEYS.prod : "";
+    directKey || (environment === "test" ? BUILT_IN_KEYS.test : environment === "prod" ? BUILT_IN_KEYS.prod : "");
   if (!publicKey) throw new Error("invalid_environment");
   if (typeof rawBody !== "string" || typeof signatureHeader !== "string") throw new Error("invalid_args");
   const header = signatureHeader.trim();
@@ -85,6 +86,7 @@ const {
   previewTestCheckoutOpen,
   createEmeraldCheckoutSession,
   handleWaffoWebhook,
+  reconcileEmeraldOrderFromWaffo,
   verifyWaffoWebhookSignature,
 } = await import("../worker/payments/index.ts");
 const { paymentMerchantId, paymentPrivateKey } = await import("../worker/payments/config.ts");
@@ -702,20 +704,264 @@ test("production webhook: prod-key-signed test-mode receipt is 403; test-key-sig
   assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_wallets WHERE balance > 0`), 0);
 });
 
-test("guest quota ignores legacy cost flags, preserves usage across days and resets monthly", async () => {
+test("guest quota ignores legacy cost flags, preserves usage across days and resets monthly (confirmed 1/month default)", async () => {
   const { checkGuestGenerateQuota } = await import("../worker/guest-quota");
   const db = new DatabaseSync(":memory:");
   db.exec(readFileSync(new URL("../migrations/0013_guest_quota.sql", import.meta.url), "utf8"));
   const env = { DB: mockDb(db) } as Env;
   const now = new Date().toISOString();
-  await checkGuestGenerateQuota(env, "guest", now);
-  db.exec("UPDATE guest_quota SET day='2000-01-01', ai_paused=1, ai_cost_cents=9999, gen_success_used=2");
+  const initial = await checkGuestGenerateQuota(env, "guest", now);
+  assert.equal(initial.allowed, true);
+  assert.equal(initial.limit, 1);
+  // Legacy per-row cost flags are ignored; 0 used stays allowed even with old ai_paused=1.
+  db.exec("UPDATE guest_quota SET day='2000-01-01', ai_paused=1, ai_cost_cents=9999, gen_success_used=0");
   const result = await checkGuestGenerateQuota(env, "guest", now);
   assert.equal(result.allowed, true);
-  assert.equal(result.used, 2);
-  db.exec("UPDATE guest_quota SET gen_success_used=3");
-  assert.equal((await checkGuestGenerateQuota(env, "guest", now)).allowed, false);
+  assert.equal(result.used, 0);
+  // Reaching the confirmed 1/month limit blocks the next generation.
+  db.exec("UPDATE guest_quota SET gen_success_used=1");
+  const blocked = await checkGuestGenerateQuota(env, "guest", now);
+  assert.equal(blocked.allowed, false);
+  assert.equal(blocked.used, 1);
+  // Crossing into a new UTC month resets usage to 0.
   db.exec("UPDATE guest_quota SET month_start='2000-01-01'");
-  assert.equal((await checkGuestGenerateQuota(env, "guest", now)).used, 0);
+  const reset = await checkGuestGenerateQuota(env, "guest", now);
+  assert.equal(reset.allowed, true);
+  assert.equal(reset.used, 0);
   db.close();
+});
+
+test("P0 webhook: WAFFO_WEBHOOK_PUBLIC_KEY Worker env override supports key rotation", async () => {
+  const rotatedKeys = pemPair();
+  const db = new DatabaseSync(":memory:");
+  applyMigration(db);
+  seedOrder(db, "order_rotated", "user_rotated", "emerald_20", 20);
+  const env = {
+    ...prodEnv(db),
+    WAFFO_WEBHOOK_PUBLIC_KEY: rotatedKeys.publicKey,
+  } as Env;
+
+  const ev = signedProdEvent("evt_rotated", "order_rotated", rotatedKeys.privateKey);
+  // Without override key, built-in prod key rejects it.
+  assert.equal(await verifyWaffoWebhookSignature(ev.rawBody, ev.header, "prod"), false);
+  // With explicit Worker env override, webhook verifies and credits once.
+  const res = await handleWaffoWebhook(env, ev.rawBody, ev.header);
+  assert.equal(res.status, 200);
+  assert.equal(res.credited, true);
+  const bal = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = 'user_rotated'`).get() as { balance: number };
+  assert.equal(bal.balance, 20);
+  db.close();
+});
+
+test("P0 webhook: refund.succeeded marks order refunded and records refund analytics once", async () => {
+  const db = new DatabaseSync(":memory:");
+  applyMigration(db);
+  seedOrder(db, "order_ref_1", "user_ref_1", "emerald_20", 20);
+  db.prepare(`UPDATE emerald_orders SET status = 'paid' WHERE order_id = 'order_ref_1'`).run();
+  const env = prodEnv(db);
+
+  const rawBody = JSON.stringify({
+    eventType: "refund.succeeded",
+    eventId: "evt_ref_1",
+    mode: "prod",
+    storeId: "store_prod",
+    data: { orderId: "ORD_ref_1", orderMerchantExternalId: "order_ref_1" },
+  });
+  const t = String(Date.now());
+  const sig = createSign("RSA-SHA256").update(`${t}.${rawBody}`).end().sign(prodKeys.privateKey).toString("base64");
+  const header = `t=${t},v1=${sig}`;
+
+  const first = await handleWaffoWebhook(env, rawBody, header);
+  assert.equal(first.status, 200);
+  assert.equal(first.refunded, true);
+  const st = db.prepare(`SELECT status FROM emerald_orders WHERE order_id = 'order_ref_1'`).get() as { status: string };
+  assert.equal(st.status, "refunded");
+  assert.equal(count(db, "SELECT COUNT(*) AS n FROM shipsite_events WHERE name='refund'"), 1);
+
+  const second = await handleWaffoWebhook(env, rawBody, header);
+  assert.equal(second.status, 200);
+  assert.equal(second.duplicate, true);
+  assert.equal(count(db, "SELECT COUNT(*) AS n FROM shipsite_events WHERE name='refund'"), 1);
+  db.close();
+});
+
+test("P0 reconciliation: GraphQL fallback credits once and subsequent webhook is an idempotent duplicate", async () => {
+  const db = new DatabaseSync(":memory:");
+  applyMigration(db);
+  seedOrder(db, "order_rec_1", "user_rec_1", "emerald_20", 20);
+  const env = prodEnv(db);
+
+  // Wrong store or wrong testMode must NEVER credit.
+  const wrongStore = await reconcileEmeraldOrderFromWaffo(env, "order_rec_1", {
+    fetch: async () =>
+      new Response(
+        JSON.stringify({
+          data: {
+            payments: [
+              {
+                id: "PAY_wrong",
+                orderId: "ORD_wrong",
+                status: "succeeded",
+                orderMerchantExternalId: "order_rec_1",
+                onetimeOrder: { id: "ORD_wrong", status: "completed", testMode: false, store: { id: "store_other" } },
+              },
+            ],
+          },
+        }),
+        { status: 200 },
+      ),
+  });
+  assert.equal(wrongStore.reconciled, false);
+  const wrongMode = await reconcileEmeraldOrderFromWaffo(env, "order_rec_1", {
+    fetch: async () =>
+      new Response(
+        JSON.stringify({
+          data: {
+            payments: [
+              {
+                id: "PAY_test",
+                orderId: "ORD_test",
+                status: "succeeded",
+                orderMerchantExternalId: "order_rec_1",
+                onetimeOrder: { id: "ORD_test", status: "completed", testMode: true, store: { id: "store_prod" } },
+              },
+            ],
+          },
+        }),
+        { status: 200 },
+      ),
+  });
+  assert.equal(wrongMode.reconciled, false);
+
+  // Matching prod payment succeeds -> credits once.
+  const ok = await reconcileEmeraldOrderFromWaffo(env, "order_rec_1", {
+    fetch: async (input) => {
+      assert.match(String(input), /\/v1\/graphql$/);
+      return new Response(
+        JSON.stringify({
+          data: {
+            payments: [
+              {
+                id: "PAY_prod_1",
+                orderId: "ORD_prod_1",
+                status: "succeeded",
+                orderMerchantExternalId: "order_rec_1",
+                onetimeOrder: { id: "ORD_prod_1", status: "completed", testMode: false, store: { id: "store_prod" } },
+              },
+            ],
+          },
+        }),
+        { status: 200 },
+      );
+    },
+  });
+  assert.equal(ok.reconciled, true);
+  if (!ok.reconciled) return;
+  assert.equal(ok.credited, 20);
+  assert.equal(ok.duplicate, false);
+
+  const bal1 = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = 'user_rec_1'`).get() as { balance: number };
+  assert.equal(bal1.balance, 20);
+  assert.equal(count(db, "SELECT COUNT(*) AS n FROM shipsite_events WHERE name='purchase'"), 1);
+
+  // Late webhook arrives for the same order -> duplicate, no double credit, no double analytics.
+  const lateWebhook = signedProdEvent("evt_late_1", "order_rec_1");
+  const wh = await handleWaffoWebhook(env, lateWebhook.rawBody, lateWebhook.header);
+  assert.equal(wh.status, 200);
+  assert.equal(wh.duplicate, true);
+  const bal2 = db.prepare(`SELECT balance FROM emerald_wallets WHERE user_id = 'user_rec_1'`).get() as { balance: number };
+  assert.equal(bal2.balance, 20);
+  assert.equal(count(db, `SELECT COUNT(*) AS n FROM emerald_ledger WHERE user_id = 'user_rec_1'`), 1);
+  assert.equal(count(db, "SELECT COUNT(*) AS n FROM shipsite_events WHERE name='purchase'"), 1);
+
+  // Network errors fail soft.
+  const netErr = await reconcileEmeraldOrderFromWaffo(env, "order_missing", {
+    fetch: async () => {
+      throw new Error("network down");
+    },
+  });
+  assert.equal(netErr.reconciled, false);
+  db.close();
+});
+
+test("P1 entitlement: gen_success_limit defaults to 1 and gen_success_limit_pending is false", async () => {
+  const { loadEntitlement } = await import("../worker/session.ts");
+  const db = new DatabaseSync(":memory:");
+  db.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));
+  const env = { DB: mockDb(db) } as Env;
+  const ent = await loadEntitlement(env, "guest-p1");
+  assert.equal(ent.gen_success_limit, 1);
+  assert.equal(ent.gen_success_limit_pending, false);
+  assert.equal(ent.gen_remaining, 1);
+  db.close();
+});
+
+test("P2 guest daily budget guardrail: warns once at ¥3, pauses at ¥5, counts failures/retries, resets next UTC day", async () => {
+  const { checkAndRecordGuestAiBudget } = await import("../worker/guest-budget.ts");
+  const db = new DatabaseSync(":memory:");
+  db.exec(readFileSync(new URL("../migrations/0009_shipsite_events.sql", import.meta.url), "utf8"));
+  db.exec(readFileSync(new URL("../migrations/0018_guest_daily_budget.sql", import.meta.url), "utf8"));
+  const env = {
+    DB: mockDb(db),
+    GUEST_AI_DAILY_WARN_CENTS: "300",
+    GUEST_AI_DAILY_PAUSE_CENTS: "500",
+    GUEST_AI_COST_CENTS_TEXT: "100",
+    GUEST_AI_COST_CENTS_IMAGE: "200",
+  } as unknown as Env;
+
+  // Attempt 1 (image = 200 fen): allowed, not warned yet
+  const r1 = await checkAndRecordGuestAiBudget(env, "image", "2026-12-31T01:00:00.000Z");
+  assert.equal(r1.allowed, true);
+  if (!r1.allowed) return;
+  assert.equal(r1.dailyCostCents, 200);
+  assert.equal(r1.justWarned, false);
+
+  // Attempt 2 (text = 100 fen -> 300 fen): hits ¥3 warn threshold once
+  const r2 = await checkAndRecordGuestAiBudget(env, "text", "2026-12-31T02:00:00.000Z");
+  assert.equal(r2.allowed, true);
+  if (!r2.allowed) return;
+  assert.equal(r2.dailyCostCents, 300);
+  assert.equal(r2.warned, true);
+  assert.equal(r2.justWarned, true);
+  assert.equal(count(db, "SELECT COUNT(*) AS n FROM shipsite_events WHERE name='guest_budget_warn'"), 1);
+
+  // Attempt 3 (image = 200 fen -> 500 fen): hits ¥5 pause threshold; warn not duplicated
+  const r3 = await checkAndRecordGuestAiBudget(env, "image", "2026-12-31T03:00:00.000Z");
+  assert.equal(r3.allowed, true);
+  if (!r3.allowed) return;
+  assert.equal(r3.dailyCostCents, 500);
+  assert.equal(r3.justWarned, false);
+  assert.equal(r3.justPausedAfterAttempt, true);
+  assert.equal(count(db, "SELECT COUNT(*) AS n FROM shipsite_events WHERE name='guest_budget_warn'"), 1);
+  assert.equal(count(db, "SELECT COUNT(*) AS n FROM shipsite_events WHERE name='guest_budget_paused'"), 1);
+
+  // Attempt 4 same day: blocked BEFORE calling model!
+  const r4 = await checkAndRecordGuestAiBudget(env, "text", "2026-12-31T04:00:00.000Z");
+  assert.equal(r4.allowed, false);
+  if (r4.allowed) return;
+  assert.equal(r4.reason, "guest_ai_budget_paused");
+  assert.equal(r4.resetsAt, "2027-01-01T00:00:00.000Z");
+  assert.equal(r4.dailyCostCents, 500);
+
+  // Next UTC day: automatically resets and allows again.
+  const r5 = await checkAndRecordGuestAiBudget(env, "text", "2027-01-01T00:00:01.000Z");
+  assert.equal(r5.allowed, true);
+  if (!r5.allowed) return;
+  assert.equal(r5.dailyCostCents, 100);
+  assert.equal(r5.attempts, 1);
+
+  // Pause threshold = 0 disables guardrail.
+  const disabled = await checkAndRecordGuestAiBudget(
+    { ...env, GUEST_AI_DAILY_PAUSE_CENTS: "0" } as Env,
+    "text",
+    "2026-12-31T05:00:00.000Z",
+  );
+  assert.equal(disabled.allowed, true);
+  db.close();
+
+  // Fail-soft when migration 0018 table does not exist yet.
+  const emptyDb = new DatabaseSync(":memory:");
+  const soft = await checkAndRecordGuestAiBudget({ ...env, DB: mockDb(emptyDb) } as Env, "text", "2026-12-31T06:00:00.000Z");
+  assert.equal(soft.allowed, true);
+  emptyDb.close();
 });

@@ -56,7 +56,7 @@
       "minimum": 0
     },
     "gen_success_limit_pending": {
-      "const": true
+      "type": "boolean"
     },
     "gen_success_used": {
       "type": "integer",
@@ -103,7 +103,7 @@
       "const": false
     },
     "payments_closed": {
-      "const": true
+      "type": "boolean"
     },
     "remix_consumes_quota": {
       "type": "boolean"

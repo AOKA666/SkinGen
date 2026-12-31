@@ -250,7 +250,7 @@ export async function loadEntitlement(
     period_start: row?.period_start ?? calendarMonthUtc().start,
     period_end: row?.period_end ?? calendarMonthUtc().end,
     gen_success_limit: limit,
-    gen_success_limit_pending: true,
+    gen_success_limit_pending: false,
     gen_success_used: used,
     gen_remaining: sessionGenRemaining(limit, used, unlimitedGen),
     gen_unlimited: unlimitedGen,

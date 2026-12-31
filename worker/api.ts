@@ -41,6 +41,10 @@ import {
   recordGuestGenSuccess,
   recordGuestIpQuotaSuccess,
 } from "./guest-quota";
+import {
+  checkAndRecordGuestAiBudget,
+  GUEST_AI_BUDGET_PAUSED_MESSAGE,
+} from "./guest-budget";
 import { recoverStaleRunningGenerateJobs } from "./jobs-stale";
 import { completeGenerateFromRawIfNeeded } from "./complete-from-raw";
 import { getLiveJobProgress, runLiveGenerateFollowThrough } from "./generate-follow-through";
@@ -70,6 +74,7 @@ import {
   loadEmeraldBalance,
   parseEmeraldSku,
   previewTestCheckoutOpen,
+  reconcileEmeraldOrderFromWaffo,
 } from "./payments";
 import {
   auditFieldsFromOutput,
@@ -378,10 +383,20 @@ export async function handleApi(request: Request, env: Env, url: URL, ctx?: Work
   if (path === "/api/payments/order" && method === "GET") {
     const account = await resolveSubject(env, request);
     if (account.subjectType !== "user") return apiError(401, "auth_required", "Sign in to view this order.");
+    const orderId = (url.searchParams.get("id") ?? "").trim();
     const order = await env.DB.prepare(
       "SELECT status, emeralds_granted FROM emerald_orders WHERE order_id = ? AND user_id = ?",
-    ).bind(url.searchParams.get("id") ?? "", account.subjectId).first<{ status: string; emeralds_granted: number }>();
+    ).bind(orderId, account.subjectId).first<{ status: string; emeralds_granted: number }>();
     if (!order) return apiError(404, "not_found", "Order not found for this account.");
+    if (order.status === "created") {
+      // Fallback reconciliation: if the Waffo webhook was delayed or not yet
+      // registered, verify the payment directly against Waffo GraphQL and
+      // credit idempotently through the same ledger transaction.
+      const reconciled = await reconcileEmeraldOrderFromWaffo(env, orderId);
+      if (reconciled.reconciled) {
+        return json({ ok: true, status: "paid", credited: reconciled.credited });
+      }
+    }
     return json({ ok: true, status: order.status, credited: order.status === "paid" ? order.emeralds_granted : 0 });
   }
   if (path === "/api/payments/checkout" && method === "POST") return paymentsCheckout(request, env);
@@ -632,7 +647,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
           remaining: 0,
           gen_success_used: entitlement.gen_success_used,
           gen_success_limit: entitlement.gen_success_limit,
-          gen_success_limit_pending: true,
+          gen_success_limit_pending: false,
         },
       ),
       guest.setCookie,
@@ -649,7 +664,7 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
           reason: "ip_period_limit",
           category: "quota_exhausted",
           remaining: 0,
-          gen_success_limit_pending: true,
+          gen_success_limit_pending: false,
         },
       ),
       guest.setCookie,
@@ -685,12 +700,28 @@ async function generate(request: Request, env: Env, ctx?: WorkerExecutionContext
       guest.setCookie,
     );
   }
-  if (guest.subjectType === "guest") await recordRate(env, ip, guest.subjectId, "generate", now);
-
   if (!hasOpenAiImage(env)) {
     await recordCheck(env, "configuration", "failed", "vision_unavailable");
     return withCookies(apiError(503, "safety_unavailable", "Safety checks are temporarily unavailable. Please try again shortly."), guest.setCookie);
   }
+  // Site-wide daily guest AI budget guardrail (¥3/day warn, ¥5/day pause).
+  // Debited before upload vision moderation / model call so failures and
+  // retries are included. Signed-in users, editing, preview, and downloads
+  // are never affected.
+  if (guest.subjectType !== "user" && !unlimitedGen && backendMode(env) === "live") {
+    const budget = await checkAndRecordGuestAiBudget(env, source, now);
+    if (!budget.allowed) {
+      return withCookies(
+        apiError(503, "guest_ai_budget_paused", GUEST_AI_BUDGET_PAUSED_MESSAGE, {
+          resets_at: budget.resetsAt,
+          login_url: "/login",
+          pricing_url: "/pricing",
+        }),
+        guest.setCookie,
+      );
+    }
+  }
+  if (guest.subjectType === "guest") await recordRate(env, ip, guest.subjectId, "generate", now);
   if (image) {
     const kind = sniffImage(image);
     if (kind === "unknown") return withCookies(apiError(400, "invalid_input", "Choose a PNG, JPEG or WebP image."), guest.setCookie);

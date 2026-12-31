@@ -27,9 +27,14 @@ WAFFO_ENV = "test"
 WAFFO_STORE_ID = "STO_5TPaAvA6uLIdCyHhrJ73nJ"
 WAFFO_PRODUCT_ID_EMERALD_20 = "PROD_44TJE0d2KoVjmhKTMohvDm"
 WAFFO_PRODUCT_ID_EMERALD_100 = "PROD_2nISepNV5WJvhF1TCopmKv"
-# Free successful-generation limit is [待确认]. Configurable; not a frozen commercial term.
+# Confirmed guest monthly free generation limit: 1 successful generation per UTC calendar month.
 FREE_GEN_SUCCESS_LIMIT = "1"
-FREE_GEN_SUCCESS_LIMIT_PENDING = "true"
+# Site-wide daily guest AI cost budget guardrails (RMB fen; 300 = ¥3 warn, 500 = ¥5 pause; 0 disables).
+# Failures and retries count toward the daily budget; editing, preview, download, and signed-in users are never paused.
+GUEST_AI_DAILY_WARN_CENTS = "300"
+GUEST_AI_DAILY_PAUSE_CENTS = "500"
+GUEST_AI_COST_CENTS_TEXT = "5"
+GUEST_AI_COST_CENTS_IMAGE = "10"
 # Remix-consuming-quota is [待确认]. Conservative default: Remix DOES consume a successful generation.
 REMIX_CONSUMES_QUOTA = "true"
 REMIX_CONSUMES_QUOTA_PENDING = "true"
@@ -121,7 +126,10 @@ WAFFO_STORE_ID = "STO_5TPaAvA6uLIdCyHhrJ73nJ"
 WAFFO_PRODUCT_ID_EMERALD_20 = "PROD_44TJE0d2KoVjmhKTMohvDm"
 WAFFO_PRODUCT_ID_EMERALD_100 = "PROD_2nISepNV5WJvhF1TCopmKv"
 FREE_GEN_SUCCESS_LIMIT = "1"
-FREE_GEN_SUCCESS_LIMIT_PENDING = "true"
+GUEST_AI_DAILY_WARN_CENTS = "300"
+GUEST_AI_DAILY_PAUSE_CENTS = "500"
+GUEST_AI_COST_CENTS_TEXT = "5"
+GUEST_AI_COST_CENTS_IMAGE = "10"
 REMIX_CONSUMES_QUOTA = "true"
 REMIX_CONSUMES_QUOTA_PENDING = "true"
 UPLOAD_TTL_SECONDS = "86400"

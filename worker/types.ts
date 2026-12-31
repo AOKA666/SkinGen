@@ -32,7 +32,14 @@ export interface Env {
   TURNSTILE_SITE_KEY?: string;
   PAYMENTS_CLOSED?: string;
   FREE_GEN_SUCCESS_LIMIT?: string;
-  FREE_GEN_SUCCESS_LIMIT_PENDING?: string;
+  /** Site-wide daily guest AI budget warning threshold in RMB fen (default 300 = ¥3). */
+  GUEST_AI_DAILY_WARN_CENTS?: string;
+  /** Site-wide daily guest AI budget pause threshold in RMB fen (default 500 = ¥5; 0 disables). */
+  GUEST_AI_DAILY_PAUSE_CENTS?: string;
+  /** Estimated RMB fen cost per guest text generation attempt (default 5). */
+  GUEST_AI_COST_CENTS_TEXT?: string;
+  /** Estimated RMB fen cost per guest image generation attempt (default 10). */
+  GUEST_AI_COST_CENTS_IMAGE?: string;
   REMIX_CONSUMES_QUOTA?: string;
   REMIX_CONSUMES_QUOTA_PENDING?: string;
   UPLOAD_TTL_SECONDS?: string;

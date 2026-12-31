@@ -14,13 +14,15 @@ info:
     response), and custom generation returns 402 insufficient_gems when the gem
     balance is too low.
 
+    Confirmed commercial/quota rules:
+    - Free successful-generation limit: 1 per UTC calendar month per guest (confirmed; gen_success_limit_pending: false)
+
     Pending items are marked [待确认] and must not be treated as frozen commercial terms:
-    - Free successful-generation limit (configurable; default 1 per calendar month)
     - Remix consumes a successful generation (conservative default: true)
     - Upload size cap (default 8 MB)
     - Retention TTLs (uploads 24h, jobs 7d, exports 1h — shortest-time defaults consistent with the Privacy draft)
 x-pending:
-  gen_success_limit: true
+  gen_success_limit: false
   remix_consumes_quota: true
   max_upload_bytes: true
   retention_ttls: true

@@ -42,6 +42,8 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
     "You have used this month’s free guest generation. Your first Google sign-in includes 1 free Emerald. You can also buy more Emeralds.",
   guest_ip_quota_exceeded:
     "This network has used its free generation for this month. Your first Google sign-in includes 1 free Emerald. You can also buy more Emeralds.",
+  guest_ai_budget_paused:
+    "Free guest AI generation has reached today's daily limit and will resume tomorrow (UTC). Editing and downloading remain free, or sign in with Google to use Emeralds.",
   rate_limited: "Too many requests were made. Please wait a moment and try again.",
   invalid_input: "Some of the submitted information is invalid. Please check it and try again.",
   payload_too_large: "The uploaded file is too large. Choose a smaller file and try again.",

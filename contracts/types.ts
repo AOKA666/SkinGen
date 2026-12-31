@@ -63,7 +63,7 @@ export type EntitlementResponse = {
   period_start: string;
   period_end: string;
   gen_success_limit: number;
-  gen_success_limit_pending: true;
+  gen_success_limit_pending: boolean;
   gen_success_used: number;
   gen_remaining: number;
   gen_unlimited: boolean;

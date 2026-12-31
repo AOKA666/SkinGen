@@ -30,6 +30,8 @@ const WORKER_ONLY_EVENTS: ReadonlySet<string> = new Set([
   "checkout_failed",
   "checkout_completed",
   "login_success",
+  "guest_budget_warn",
+  "guest_budget_paused",
   "safety_check_failed", "safety_check_blocked", "safety_check_review", "safety_check_passed",
 ]);
 const RETENTION_DAYS = 90;
@@ -47,6 +49,8 @@ export type WorkerOwnedEventName =
   | "refund"
   | "checkout_completed"
   | "login_success"
+  | "guest_budget_warn"
+  | "guest_budget_paused"
   | "safety_check_failed" | "safety_check_blocked" | "safety_check_review" | "safety_check_passed";
 
 function hexId(prefix: "evt_" | "evs_"): string {
