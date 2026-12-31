@@ -1777,7 +1777,7 @@ function renderBanner(
           <p>Adjust hair, colors or clothing for free. Download again when you're ready.</p>
           <div className="btn-row">
             <button type="button" className="btn btn-primary" onClick={actions.onEdit}>Edit in 3D</button>
-            <Link className="btn" to="/how-to-apply">How to apply</Link>
+            <Link className="btn" to="/how-to-apply">How to apply a Minecraft skin</Link>
           </div>
         </div>
         {actions.guestResult && <div className="download-guest">
@@ -1797,7 +1797,7 @@ function renderBanner(
         <p>Next, see how to apply the file. Xbox, PlayStation, and Switch cannot import custom skins.</p>
         <div className="btn-row">
           <Link className="btn btn-primary" to="/how-to-apply">
-            How to apply
+            How to apply a Minecraft skin
           </Link>
           <button type="button" className="btn" onClick={actions.onDismiss}>
             Dismiss
