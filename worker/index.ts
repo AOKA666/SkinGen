@@ -55,6 +55,7 @@ const ANALYTICS_CONNECT_SOURCES = [
   "https://www.googletagmanager.com",
   "https://www.google-analytics.com",
   "https://*.google-analytics.com",
+  "https://region1.google-analytics.com",
   "https://analytics.google.com",
   "https://www.clarity.ms",
   "https://*.clarity.ms",
@@ -68,6 +69,9 @@ const ANALYTICS_IMAGE_SOURCES = [
   "'self'",
   "data:",
   "blob:",
+  "https://www.google-analytics.com",
+  "https://*.google-analytics.com",
+  "https://region1.google-analytics.com",
   "https://plausible.shipsolo.io/api/event",
   "https://cloudflareinsights.com",
 ].join(" ");

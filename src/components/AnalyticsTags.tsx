@@ -47,6 +47,7 @@ const isProductionBuild =
 // Shipsite never seeds site_settings with these; real settings always win.
 const FALLBACK_TAGS: AnalyticsTags = {
   ga4: "G-R8BCB9HB00",
+  gtm: "GTM-MSL294J9",
   clarity: "zrpl185x4e",
   cloudflare: "b096911c91c94f6fbcb9bb6c66dde45b",
   plausible: {
