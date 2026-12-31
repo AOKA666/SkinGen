@@ -1,0 +1,55 @@
+<div class="page-head">
+        <p class="kicker">Text-to-skin workflow</p>
+        <h1>Text to Minecraft skin: how prompt generation works</h1>
+        <p class="lead">Typing a description and getting a wearable 64×64 Minecraft skin back is the fastest way to skin a custom character. This guide explains how SkinGen turns text to Minecraft skin pixels, how to write prompts that survive the 64×64 grid, the full generation flow, where text beats image conversion (and where it does not), and what to do when the result is close but not quite right.</p>
+        <p><small>Content updated: <time datetime="2026-12-31">December 31, 2026</time></small></p>
+      </div>
+      <div class="prose">
+        <h2>How text to Minecraft skin generation works</h2>
+        <p>When you submit a prompt, the text is first turned into a structured character brief: clothing pieces, colors, materials, and the rough placement of each element on the head, body, arms, and legs. That brief drives an image model that paints each face of the skin template — front, back, and sides of the head and torso, plus the arm and leg columns — onto the 64×64 layout, respecting the base layer and the 3D overlay layer so hats, jackets, and sleeves stay separate. The output is always a valid skin texture: correct dimensions, both layers present, and a 3D preview you can rotate before you commit.</p>
+        <p>Because the model is interpreting words rather than copying pixels, generation is an interpretation, not a guaranteed copy of a character you have in your head. Two prompts with the same core idea can produce noticeably different skins, and fine details — small logos, thin stripes, subtle gradients — get simplified into blocks. That is the trade for speed: no photo needed, no pixel planning, a wearable draft in one click.</p>
+
+        <h2>How to write a prompt that converts well</h2>
+        <p>Short prompts force the model to invent; overlong prompts bury the parts that matter. The prompts that produce the cleanest skins share three habits:</p>
+        <ul>
+          <li><strong>Name the outfit pieces, not the mood.</strong> "red hoodie, blue jeans, white sneakers" beats "cool streetwear vibe" — the generator can only paint what it can concretely place on a body part.</li>
+          <li><strong>Limit the palette.</strong> Two or three main colors read clearly at 64×64; five or more colors blur together at skin resolution.</li>
+          <li><strong>Describe the head specifically.</strong> Hair style, hair color, and any headwear deserve their own phrase, because the head is the most inspected part of any skin.</li>
+        </ul>
+        <p>A workable pattern: <em>[character type] with [hair], wearing [top], [bottom], and [shoes], in [2–3 colors]</em>. For example: "a knight with short brown hair, wearing steel chest armor over a dark blue tunic, grey pants, and black boots". If a detail does not survive the conversion, say it in fewer words or plan to fix those pixels yourself — the <a href="/minecraft-skin-editor">3D skin editor</a> lets you repaint every pixel after generation.</p>
+
+        <h2>From prompt to downloaded PNG: the five steps</h2>
+        <ol>
+          <li>Open the <a href="/text-to-minecraft-skin">SkinGen generator</a> and switch the mode tabs to <strong>From text</strong> — no account needed; guests get 1 successful generation per calendar month.</li>
+          <li>Type your prompt using the pattern above, and choose Classic (4px arms) or Slim (3px arms).</li>
+          <li>Generate, then rotate the 3D preview through all four sides and check both texture layers.</li>
+          <li>Fix the details you care about by repainting pixels directly in the editor — usually a handful of pixels around the face, cuffs, or hem.</li>
+          <li>Download the wearable 64×64 PNG and import it through Minecraft's own controls; the guide on <a href="/how-to-apply">how to apply a Minecraft skin</a> covers the Java and Bedrock steps.</li>
+        </ol>
+
+        <h2>Text vs image: which input should you use</h2>
+        <p>Both modes feed the same skin pipeline, so the choice is about what you start from:</p>
+        <ul>
+          <li><strong>Use text</strong> when the character exists only as an idea, when you want several quick variations of a concept, or when your reference photo has cropping, lighting, or rights problems. Text is also the only way to specify things a photo never shows, like the back of a hoodie or a plain hood interior.</li>
+          <li><strong>Use an image</strong> when you already have a clear, front-facing reference you have the right to convert and you want the colors and outfit copied closely. The <a href="/image-to-minecraft-skin">image to Minecraft skin guide</a> explains which photos convert best and how hidden sides get filled.</li>
+        </ul>
+        <p>A practical combo: generate from text to lock the outfit and palette, then, if you have a good reference, compare against an image conversion — or simply hand-tune the text result in the editor. Text gives you breadth fast; images give you fidelity to one specific look.</p>
+
+        <h2>When the result is close but not right</h2>
+        <p>Three fixes cover most near-misses:</p>
+        <ol>
+          <li><strong>Wrong region, right idea:</strong> regenerate with the prompt reordered so the most important clothing piece comes first — earlier phrases tend to land more reliably.</li>
+          <li><strong>Right outfit, wrong shade:</strong> don't regenerate; repaint the color in the editor. One pixel column is faster than a new roll.</li>
+          <li><strong>Everything subtly off:</strong> shorten the prompt. Long prompts make the model average several wishes instead of executing one clear outfit.</li>
+        </ol>
+
+        <h2>Text to Minecraft skin FAQ</h2>
+        <p><strong>Does the generated skin work on both Java and Bedrock?</strong> Yes — the download is a standard 64×64 PNG with base and overlay layers intact, and the <a href="/how-to-apply">import guide</a> lists which platforms accept custom PNGs (consoles generally do not).</p>
+        <p><strong>Can I generate from text without an account?</strong> Yes. Guests get 1 successful generation per calendar month, and failed generations do not count against it.</p>
+        <p><strong>What model should I pick?</strong> Whichever you plan to select again at import: Classic for 4-pixel arms, Slim for 3-pixel arms. Mismatching shifts arm pixels.</p>
+        <p><strong>Why does my detailed character get simplified?</strong> 64×64 has roughly four thousand pixels total; small motifs and gradients cannot survive at that resolution. For file, account, and platform edge cases, see the full <a href="/faq#faq">Minecraft skin FAQ</a>.</p>
+
+        <h2>Try one prompt now</h2>
+        <p>Open the <a href="/text-to-minecraft-skin">text to Minecraft skin generator</a>, describe one character in a sentence, and rotate the result before you download — you will know within a minute whether text generation fits this skin.</p>
+        <div class="btn-row"><a class="btn btn-primary" href="/">Generate a skin from text</a><a class="btn" href="/image-to-minecraft-skin">Prefer an image? Read that guide</a><a class="btn" href="/how-to-apply">How to apply the PNG</a><a class="btn" href="/faq#faq">Read all FAQs</a></div>
+      </div>

@@ -301,6 +301,17 @@ const pages = [
     body: renderToolPrerenderBody(t),
   })),
   {
+    path: "/text-to-minecraft-skin",
+    file: "text-to-minecraft-skin/index.html",
+    title: "Text to Minecraft Skin: How Prompt Generation Works | SkinGen",
+    description:
+      "How SkinGen turns text to a Minecraft skin: how prompt generation works, prompt-writing tips, the five-step flow, text vs image conversion, and quick fixes.",
+    indexableLater: true,
+    breadcrumb: "Text to Minecraft skin",
+    isArticle: true,
+    body: loadBody("text-to-minecraft-skin.html"),
+  },
+  {
     path: "/",
     file: "index.html",
     title: "AI Minecraft Skin Generator from Image and Text | SkinGen",
