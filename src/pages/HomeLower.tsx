@@ -329,9 +329,10 @@ export function HomeLower({
             <article className="compare-card is-highlight">
               <div className="compare-head">
                 <span className="compare-pill">SkinGen</span>
-                <span className="compare-price">$0.15–$0.25 <small>/ skin</small></span>
+                <span className="compare-price">$0.15–$0.33 <small>/ skin</small></span>
               </div>
               <ul className="compare-list">
+                <li><strong>First purchase</strong> — $0.99 for 3 Emeralds</li>
                 <li><strong>One-time packs</strong> — $5 for 20 or $15 for 100</li>
                 <li><strong>No subscription</strong>, no auto-renewal, ever</li>
                 <li><strong>Credits never expire</strong></li>

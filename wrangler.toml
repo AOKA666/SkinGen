@@ -25,6 +25,7 @@ APP_SESSION_COOKIE = "skingen_session"
 PAYMENTS_CLOSED = "false"
 WAFFO_ENV = "test"
 WAFFO_STORE_ID = "STO_5TPaAvA6uLIdCyHhrJ73nJ"
+# Bind WAFFO_PRODUCT_ID_EMERALD_3 to a dedicated USD 0.99 Waffo product before launch.
 WAFFO_PRODUCT_ID_EMERALD_20 = "PROD_44TJE0d2KoVjmhKTMohvDm"
 WAFFO_PRODUCT_ID_EMERALD_100 = "PROD_2nISepNV5WJvhF1TCopmKv"
 # Confirmed guest monthly free generation limit: 1 successful generation per UTC calendar month.
@@ -66,7 +67,7 @@ REFINE_VISION_MODEL = "gpt-6.2-sol"
 # RSA checkout-signing key (worker/payments/config.ts; WAFFO_MERCHANT_ID /
 # WAFFO_PRIVATE_KEY stay as Prompt Sift + preview test fallback).
 # WAFFO_ENV=test (preview only; never prod on preview).
-# WAFFO_STORE_ID, WAFFO_PRODUCT_ID_EMERALD_20, WAFFO_PRODUCT_ID_EMERALD_100,
+# WAFFO_STORE_ID, WAFFO_PRODUCT_ID_EMERALD_3, WAFFO_PRODUCT_ID_EMERALD_20, WAFFO_PRODUCT_ID_EMERALD_100,
 # WAFFO_WEBHOOK_PUBLIC_KEY — required for preview test checkout.
 # Preview test checkout also needs PAYMENTS_CLOSED=false on THIS Worker only.
 # Production opens real payments: PAYMENTS_CLOSED=false + WAFFO_ENV=prod with

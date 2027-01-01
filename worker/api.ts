@@ -378,7 +378,15 @@ export async function handleApi(request: Request, env: Env, url: URL, ctx?: Work
     return Response.json({ skins: results }, { headers: { "Cache-Control": "private, no-store" } });
   }
   if (path === "/api/payments/catalog" && method === "GET") {
-    return json({ ok: true, packs: Object.values(EMERALD_PACKS) });
+    const account = await resolveSubject(env, request);
+    const prior = account.subjectType === "user" && await env.DB.prepare(
+      "SELECT 1 FROM emerald_orders WHERE user_id=? AND status IN ('paid','refunded') LIMIT 1"
+    ).bind(account.subjectId).first();
+    return Response.json({
+      ok: true, preview: isPreview(env), checkoutOpen: previewTestCheckoutOpen(env),
+      starterAvailable: Boolean(env.WAFFO_PRODUCT_ID_EMERALD_3?.trim()),
+      packs: Object.values(EMERALD_PACKS).filter(p => !prior || p.sku !== "emerald_3"),
+    }, {headers: {"Cache-Control":"private, no-store"}});
   }
   if (path === "/api/payments/order" && method === "GET") {
     const account = await resolveSubject(env, request);

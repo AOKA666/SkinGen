@@ -8,7 +8,7 @@
  * (STO_5TPaAvA6uLIdCyHhrJ73nJ) — see checkout.ts.
  */
 
-export type EmeraldSku = "emerald_20" | "emerald_100";
+export type EmeraldSku = "emerald_3" | "emerald_20" | "emerald_100";
 
 export type EmeraldPack = {
   sku: EmeraldSku;
@@ -19,6 +19,7 @@ export type EmeraldPack = {
 };
 
 export const EMERALD_PACKS: Record<EmeraldSku, EmeraldPack> = {
+  emerald_3: { sku: "emerald_3", amountCents: 99, amountUsd: "0.99", emeralds: 3, productName: "3 Emeralds" },
   emerald_20: {
     sku: "emerald_20",
     amountCents: 500,
@@ -36,7 +37,7 @@ export const EMERALD_PACKS: Record<EmeraldSku, EmeraldPack> = {
 };
 
 export function parseEmeraldSku(raw: unknown): EmeraldSku | null {
-  if (raw === "emerald_20" || raw === "emerald_100") return raw;
+  if (raw === "emerald_3" || raw === "emerald_20" || raw === "emerald_100") return raw;
   return null;
 }
 

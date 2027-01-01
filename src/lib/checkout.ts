@@ -1,15 +1,16 @@
 import { apiErrorMessage } from "./api";
 import { track } from "./site-events";
 
-export type PackSku = "emerald_20" | "emerald_100";
+export type PackSku = "emerald_3" | "emerald_20" | "emerald_100";
 
 export const PACK_LABELS: Record<PackSku, { name: string; price: string }> = {
+  emerald_3: { name: "3 Emeralds", price: "$0.99" },
   emerald_20: { name: "20 Emeralds", price: "$5.00" },
   emerald_100: { name: "100 Emeralds", price: "$15.00" },
 };
 
 export function isPackSku(value: string | null | undefined): value is PackSku {
-  return value === "emerald_20" || value === "emerald_100";
+  return value === "emerald_3" || value === "emerald_20" || value === "emerald_100";
 }
 
 /**
@@ -21,7 +22,7 @@ export function googleAuthUrlForPack(sku: PackSku): string {
 }
 
 export type CheckoutAttemptResult =
-  | { ok: true; redirected: "checkout" | "google_auth" }
+  | { ok: true; redirected: "review" | "checkout" | "google_auth" }
   | { ok: false; message: string };
 
 /**
@@ -53,6 +54,10 @@ export async function startPackCheckout(
     });
   }
 
+  if (import.meta.env.VITE_PACK_PREVIEW === "1") {
+    window.location.assign("/pricing?review=" + sku);
+    return {ok:true, redirected:"review"};
+  }
   if (opts.guest) {
     window.location.href = googleAuthUrlForPack(sku);
     return { ok: true, redirected: "google_auth" };
@@ -76,6 +81,8 @@ export async function startPackCheckout(
       return { ok: true, redirected: "google_auth" };
     }
     if (!res.ok || !body.checkout_url) {
+      track("pack_checkout_error", {plan:sku, reason:code || "invalid_response"});
+      if (code === "starter_used" || code === "starter_pending") return {ok:false, message:body.error?.message || "Please check your existing orders."};
       return {
         ok: false,
         message: code
@@ -83,6 +90,7 @@ export async function startPackCheckout(
           : "Checkout could not be started. Please try again in a moment.",
       };
     }
+    track("pack_checkout_redirect", {plan:sku});
     window.location.href = body.checkout_url;
     return { ok: true, redirected: "checkout" };
   } catch {

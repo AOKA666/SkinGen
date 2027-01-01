@@ -1,3 +1,4 @@
+import { useStarter } from "../lib/use-starter";
 import tools from "../../shared/tools.json";
 import { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
@@ -101,12 +102,13 @@ export function Skip() {
 /**
  * Global Emerald wallet feedback, mounted once by InnerChrome on every page:
  * an animated "+1 Emerald" toast for the one-time sign-in grant, and a
- * blocking "not enough gems" recharge overlay (20 for $5 / 100 for $15) when
+ * blocking "not enough gems" recharge overlay (first purchase: 3 for $0.99, regular: 20 for $5 / 100 for $15) when
  * a generation is blocked by the gem wallet.
  */
 export function GemToast() {
   const [grants, setGrants] = useState<{ id: number; amount: number }[]>([]);
   const [shortInfo, setShortInfo] = useState<{ balance: number; cost: number } | null>(null);
+  const showStarter = useStarter(Boolean(shortInfo !== null));
   const [buyingSku, setBuyingSku] = useState<PackSku | null>(null);
   const [buyError, setBuyError] = useState<string | null>(null);
 
@@ -189,6 +191,14 @@ export function GemToast() {
               </p>
             ) : null}
             <div className="btn-row gem-short-packs">
+              {showStarter && (<button
+                type="button"
+                className="btn btn-primary"
+                disabled={buyingSku !== null}
+                onClick={() => void handleDirectBuy("emerald_3")}
+              >
+                {buyingSku === "emerald_3" ? "Starting checkout…" : "3 Emeralds — $0.99 · First purchase"}
+              </button>)}
               <button
                 type="button"
                 className="btn btn-primary"

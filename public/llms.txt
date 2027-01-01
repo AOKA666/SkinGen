@@ -19,7 +19,7 @@
 - [Image to Minecraft Skin Guide](https://skingenerator.site/image-to-minecraft-skin): How photo-to-skin conversion works, best reference photos, hidden-face editing, and Classic vs Slim troubleshooting.
 - [How to Apply a Minecraft Skin](https://skingenerator.site/how-to-apply): Step-by-step import instructions for Java Edition (PC/Mac/Linux), Bedrock (Windows 10/11), and Mobile (iOS/Android), plus console limitations.
 - [Frequently Asked Questions](https://skingenerator.site/faq): Answers on accounts, free monthly generations, Emerald packs, refunds, supported platforms, and file formats.
-- [Pricing](https://skingenerator.site/pricing): One-time prepaid Emerald packs ($5 for 20 Emeralds, $15 for 100 Emeralds) with no subscription, no auto-renewal, and automatic credit return on failed generations.
+- [Pricing](https://skingenerator.site/pricing): One-time prepaid Emerald packs ($0.99 for 3 Emeralds on the first purchase only, once per account, $5 for 20 Emeralds, $15 for 100 Emeralds) with no subscription, no auto-renewal, and automatic credit return on failed generations.
 - [About SkinGen](https://skingenerator.site/about): Background on SkinGen's skin pipeline and contact details.
 
 ## Key Facts

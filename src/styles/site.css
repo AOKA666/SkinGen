@@ -4987,3 +4987,9 @@ body:has(.error-banner) {
 .result-canvas { position: relative; height: min(100%, 185cqw); align-self: center; }
 .result-caption { align-self: center; }
 .result-pair img { min-height: 0; }
+
+.pricing-grid.pricing-packs { grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); max-width: 900px; gap: 14px; }
+.pricing-packs .price-card { padding-inline: 13px; min-width: 0; }
+.pricing-packs .price-card[hidden] { display: none; }
+.pack-review { max-width: min(400px,90vw); border: 2px solid currentColor; border-radius: 16px; padding: 24px; }
+.pack-review::backdrop { background: #13233399; }

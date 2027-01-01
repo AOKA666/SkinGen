@@ -73,15 +73,35 @@ export async function createEmeraldCheckoutSession(
   const now = (deps.nowIso ?? (() => new Date().toISOString()))();
   const orderId = (deps.randomId ?? (() => crypto.randomUUID()))();
 
-  await env.DB.prepare(
+  const starter = pack.sku === "emerald_3";
+  if (starter) {
+    const paid = await env.DB.prepare("SELECT 1 FROM emerald_orders WHERE user_id=? AND status IN ('paid','refunded')")
+      .bind(args.userId).first();
+    if (paid) return {ok:false, status:409, code:"starter_used", message:"This pack is for first purchases only."};
+    const pending = await env.DB.prepare(
+      "SELECT o.order_id, o.mor_checkout_session_id, s.checkout_url, s.expires_at FROM emerald_orders o JOIN starter_sessions s ON s.order_id=o.order_id WHERE o.user_id=? AND o.sku_code='emerald_3' AND o.status='created'"
+    ).bind(args.userId).first<{order_id:string; mor_checkout_session_id:string; checkout_url:string; expires_at:string|null}>();
+    if (pending) {
+      if (!pending.expires_at || !(Date.parse(pending.expires_at) <= Date.now())) {
+        return {ok:true, orderId:pending.order_id, sessionId:pending.mor_checkout_session_id,
+          checkoutUrl:pending.checkout_url, expiresAt:pending.expires_at, sku:pack.sku};
+      }
+      await env.DB.prepare("UPDATE emerald_orders SET status='failed' WHERE order_id=? AND status='created'")
+        .bind(pending.order_id).run();
+    }
+  }
+  const inserted = await env.DB.prepare(
     `INSERT INTO emerald_orders (
        order_id, user_id, sku_code, amount_cents, emeralds_granted, currency, status,
        payment_provider, created_at
-     ) VALUES (?, ?, ?, ?, ?, 'USD', 'created', 'waffo_pancake', ?)`,
+     ) ${starter ? "SELECT ?, ?, ?, ?, ?, 'USD', 'created', 'waffo_pancake', ? WHERE NOT EXISTS (SELECT 1 FROM emerald_orders WHERE user_id=? AND status IN ('paid','refunded')) ON CONFLICT DO NOTHING" : "VALUES (?, ?, ?, ?, ?, 'USD', 'created', 'waffo_pancake', ?)"}`,
   )
-    .bind(orderId, args.userId, pack.sku, pack.amountCents, pack.emeralds, now)
+    .bind(orderId, args.userId, pack.sku, pack.amountCents, pack.emeralds, now, ...(starter ? [args.userId] : []))
     .run();
 
+  if (starter && !inserted.meta.changes) {
+    return {ok:false, status:409, code:"starter_pending", message:"Please check your existing order."};
+  }
   const body: Record<string, unknown> = {
     productId,
     storeId,
@@ -109,8 +129,8 @@ export async function createEmeraldCheckoutSession(
     CREATE_SESSION_PATH,
     body,
     { fetch: deps.fetch },
-  );
-  if (!res.ok) {
+  ).catch(() => null);
+  if (!res?.ok) {
     await env.DB.prepare(`UPDATE emerald_orders SET status = 'failed' WHERE order_id = ?`).bind(orderId).run();
     return {
       ok: false,
@@ -136,5 +156,7 @@ export async function createEmeraldCheckoutSession(
   await env.DB.prepare(`UPDATE emerald_orders SET mor_checkout_session_id = ? WHERE order_id = ?`)
     .bind(sessionId, orderId)
     .run();
+  if (starter) await env.DB.prepare("INSERT INTO starter_sessions VALUES (?, ?, ?)")
+    .bind(orderId, checkoutUrl, expiresAt).run();
   return { ok: true, orderId, sessionId, checkoutUrl, expiresAt, sku: pack.sku };
 }

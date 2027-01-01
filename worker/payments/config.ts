@@ -85,7 +85,8 @@ export function previewTestCheckoutOpen(env: Env): boolean {
  * Site config: Waffo product id per Emerald SKU. Plain env vars (never
  * secrets). The environment bindings are the source of truth.
  */
-export function productIdForSku(env: Env, sku: "emerald_20" | "emerald_100"): string {
+export function productIdForSku(env: Env, sku: "emerald_3" | "emerald_20" | "emerald_100"): string {
+  if (sku === "emerald_3") return (env.WAFFO_PRODUCT_ID_EMERALD_3 || "").trim();
   if (sku === "emerald_20") return (env.WAFFO_PRODUCT_ID_EMERALD_20 || "").trim();
   return (env.WAFFO_PRODUCT_ID_EMERALD_100 || "").trim();
 }

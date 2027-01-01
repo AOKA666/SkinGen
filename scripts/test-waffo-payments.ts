@@ -96,6 +96,7 @@ function applyMigration(db: DatabaseSync) {
   // Minimal users table for FK
   db.exec(`CREATE TABLE IF NOT EXISTS users (user_id TEXT PRIMARY KEY, email TEXT);`);
   db.exec(readFileSync(new URL("../migrations/0007_emerald_waffo_orders.sql", import.meta.url), "utf8"));
+  db.exec(readFileSync(new URL("../migrations/0019_starter_pack.sql", import.meta.url), "utf8"));
   db.exec(readFileSync(new URL("../migrations/0008_waffo_webhook_manual_review.sql", import.meta.url), "utf8"));
 }
 
@@ -964,4 +965,32 @@ test("P2 guest daily budget guardrail: warns once at ¥3, pauses at ¥5, counts 
   const soft = await checkAndRecordGuestAiBudget({ ...env, DB: mockDb(emptyDb) } as Env, "text", "2026-12-31T06:00:00.000Z");
   assert.equal(soft.allowed, true);
   emptyDb.close();
+});
+
+test("Starter uses the dedicated 99-cent product, resumes pending sessions and rejects a second purchase", async () => {
+  const db = new DatabaseSync(":memory:");
+  applyMigration(db);
+  db.exec("INSERT INTO users(user_id) VALUES ('first'),('regular')");
+  db.exec("INSERT INTO emerald_orders(order_id,user_id,sku_code,amount_cents,emeralds_granted,status,created_at) VALUES ('other','regular','emerald_20',500,20,'paid','2026-12-15')");
+  const env = {DB:mockDb(db), SITE_URL:"", PAYMENTS_CLOSED:"false", WAFFO_ENV:"test",
+    PAYMENT_MERCHANT_ID:"MER_test", PAYMENT_PRIVATE_KEY:testKeys.privateKey, WAFFO_STORE_ID:"store_1",
+    WAFFO_PRODUCT_ID_EMERALD_20:"PROD_20", WAFFO_PRODUCT_ID_EMERALD_100:"PROD_100", WAFFO_PRODUCT_ID_EMERALD_3:"PROD_3"};
+  let calls = 0;
+  const buy = (userId="first") => createEmeraldCheckoutSession(env, {
+    userId, sku:"emerald_3", successUrl:"https://example.org/pricing"
+  }, {fetch:async (_,init) => {
+    calls++;
+    const body = JSON.parse(String(init.body));
+    assert.equal(body.productId,"PROD_3");
+    assert.equal(body.priceSnapshot.amount,"0.99");
+    return Response.json({data:{sessionId:"test",checkoutUrl:"https://checkout.waffo.ai/test",expiresAt:"2099-01-01T00:00:00Z"}});
+  }});
+  assert.equal((await buy("regular")).code,"starter_used");
+  const order = await buy();
+  assert.equal(order.ok,true);
+  assert.equal((await buy()).orderId,order.orderId);
+  assert.equal(db.prepare("SELECT emeralds_granted FROM emerald_orders WHERE amount_cents=99").get().emeralds_granted,3);
+  db.exec("UPDATE emerald_orders SET status='paid' WHERE user_id='first'");
+  assert.equal((await buy()).code,"starter_used");
+  assert.equal(calls,1);
 });

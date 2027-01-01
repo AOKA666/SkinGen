@@ -1,3 +1,4 @@
+import { useStarter } from "../lib/use-starter";
 import { useEffect, useRef, useState } from "react";
 import { track } from "../lib/site-events";
 import { Link } from "react-router-dom";
@@ -34,6 +35,7 @@ export default function ErrorBanner() {
   const guest = remaining?.kind !== "gems";
 
   const wasVisible = useRef(false);
+  const showStarter = useStarter(Boolean(quotaModal));
   useEffect(() => {
     if (quotaModal && !wasVisible.current) {
       setBuyingSku(null);
@@ -66,7 +68,7 @@ export default function ErrorBanner() {
           <p className="gem-short-title">{guest ? "This month's free generation is used up" : "You're out of Emeralds"}</p>
           <p>
             {guest
-              ? "Sign in with Google to get 1 extra free Emerald right away, or pick a one-time pack ($5 for 20 skins, no subscription)."
+              ? "Sign in with Google to get 1 extra free Emerald right away, or pick a one-time pack (3 skins for $0.99 on your first purchase)."
               : "Pick a one-time Emerald pack to keep generating immediately. Credits never expire and failed generations auto-refund."}
           </p>
           {buyError ? (
@@ -80,7 +82,7 @@ export default function ErrorBanner() {
                 className="btn btn-primary"
                 href={`/api/auth/google?next=${encodeURIComponent(returnHere)}`}
                 onClick={() => {
-                  track("cta_click", {
+                  track("quota_sign_in", {
                     source: "quota",
                     moment: "quota",
                     action: "sign_in",
@@ -91,24 +93,24 @@ export default function ErrorBanner() {
               >
                 Sign in with Google (+1 free)
               </a>
-              <a
+              {showStarter ? (<a
                 className="btn"
-                href={googleAuthUrlForPack("emerald_20")}
+                href={import.meta.env.VITE_PACK_PREVIEW === "1" ? "/pricing?review=emerald_3" : googleAuthUrlForPack("emerald_3")}
                 onClick={() => {
                   track("cta_click", {
                     source: "quota",
                     moment: "quota",
                     action: "start_checkout",
                     target: "checkout",
-                    plan: "emerald_20",
-                    plan_id: "emerald_20",
-                    offer_id: "emerald_20",
+                    plan: "emerald_3",
+                    plan_id: "emerald_3",
+                    offer_id: "emerald_3",
                     guest: true,
                   });
                 }}
               >
-                Buy 20 Emeralds — $5
-              </a>
+                First purchase · 3 Emeralds — $0.99
+              </a>) : <Link className="btn" to="/pricing">View packs</Link>}
               <button
                 type="button"
                 className="btn"
@@ -123,6 +125,14 @@ export default function ErrorBanner() {
           ) : (
             <>
               <div className="btn-row gem-short-packs">
+                {showStarter && (<button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={buyingSku !== null}
+                  onClick={() => void handleDirectBuy("emerald_3")}
+                >
+                  {buyingSku === "emerald_3" ? "Starting checkout…" : "3 Emeralds — $0.99 · First purchase"}
+                </button>)}
                 <button
                   type="button"
                   className="btn btn-primary"

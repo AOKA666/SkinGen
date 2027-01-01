@@ -20,11 +20,14 @@ type CatalogPack = {
 
 type CatalogResponse = {
   ok?: boolean;
+  checkoutOpen?: boolean;
+  starterAvailable?: boolean;
   packs?: CatalogPack[];
   error?: { code?: string; message?: string };
 };
 
 const PUBLIC_CATALOG: CatalogPack[] = [
+  { sku: "emerald_3", amountCents: 99, amountUsd: "0.99", emeralds: 3, productName: "3 Emeralds" },
   { sku: "emerald_20", amountCents: 500, amountUsd: "5.00", emeralds: 20, productName: "20 Emeralds" },
   { sku: "emerald_100", amountCents: 1500, amountUsd: "15.00", emeralds: 100, productName: "100 Emeralds" },
 ];
@@ -36,6 +39,17 @@ function formatUsd(amount: string): string {
 
 export default function PricingPage() {
   const [params] = useSearchParams();
+  const preview = import.meta.env.VITE_PACK_PREVIEW === "1";
+  const [starterAvailable, setStarterAvailable] = useState(false);
+  const [review, setReview] = useState<PackSku | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const requested = params.get("review");
+    if (preview && isPackSku(requested)) setReview(requested);
+  }, [params, preview]);
+  useEffect(() => {
+    if (review) dialog.current?.showModal();
+  }, [review]);
   const checkoutSuccess = params.get("checkout") === "success";
   const pendingBuyParam = params.get("buy");
   const pendingBuySku: PackSku | null = isPackSku(pendingBuyParam) ? pendingBuyParam : null;
@@ -82,16 +96,16 @@ export default function PricingPage() {
 
         const isSignedIn = sessionResponse.subject?.subject_type === "user";
         setSignedIn(isSignedIn);
-        const paymentStatus = sessionResponse.payments?.status;
+        setStarterAvailable(Boolean(catalogResponse.starterAvailable));
+        const paymentStatus = catalogResponse.checkoutOpen ? "open" : sessionResponse.payments?.status;
         if (paymentStatus === "open" || paymentStatus === "test_open") {
           setStatus(isSignedIn ? "open" : "signed_out");
         } else {
           setStatus("closed");
         }
       } catch (err) {
-        // Leave availability undecided: both pack buttons stay purchasable and
-        // the checkout endpoint itself reports any closure as a clear error.
         if (!cancelled) {
+          setStatus("closed");
           reportGlobalError(
             safeVisitorErrorMessage(err, "The purchase catalog could not be loaded. Please try again in a moment."),
             () => window.location.reload(),
@@ -118,6 +132,13 @@ export default function PricingPage() {
   // Auto-resume checkout immediately after Google OAuth when arriving via /pricing?buy=<sku>.
   useEffect(() => {
     if (checkoutSuccess || !pendingBuySku || status !== "open" || autoBuyStarted.current) return;
+    if (preview) { setReview(pendingBuySku); return; }
+    if (!packs.some(p => p.sku === pendingBuySku) || (pendingBuySku === "emerald_3" && !starterAvailable)) {
+      setResumingSku(pendingBuySku);
+      setResumeError("The Starter pack is unavailable for this account. Please choose a regular pack below.");
+      return;
+    }
+    track("pack_checkout_resume", {plan:pendingBuySku});
     autoBuyStarted.current = true;
     // Strip ?buy= from the URL immediately so pressing Back from Waffo never re-triggers a loop.
     try {
@@ -196,6 +217,7 @@ export default function PricingPage() {
       const sku = card.getAttribute("data-sku") || "";
       const pack = packs.find((candidate) => candidate.sku === sku);
       const button = card.querySelector<HTMLButtonElement>("button.btn-primary");
+      card.hidden = !pack;
       if (!pack || !button) return;
 
       const price = card.querySelector<HTMLElement>(".price-amount");
@@ -210,6 +232,7 @@ export default function PricingPage() {
       button.removeAttribute("aria-label");
       const startCheckout = async (checkoutPack: CatalogPack) => {
         if (busy) return;
+        if (preview) { setReview(checkoutPack.sku); return; }
         const isGuest = signedIn === null ? status === "signed_out" : !signedIn;
         track("pricing_pack_click", { variant: "value_v1", plan: checkoutPack.sku, guest: isGuest });
         setBusy(checkoutPack.sku);
@@ -233,6 +256,9 @@ export default function PricingPage() {
         button.disabled = true;
         button.setAttribute("aria-disabled", "true");
         button.textContent = "Checking availability…";
+      } else if (!preview && (status === "closed" || (sku === "emerald_3" && !starterAvailable))) {
+        button.disabled = true;
+        button.textContent = "Currently unavailable";
       } else if (busy === pack.sku) {
         button.disabled = true;
         button.setAttribute("aria-disabled", "true");
@@ -240,21 +266,21 @@ export default function PricingPage() {
       } else {
         button.disabled = false;
         button.removeAttribute("aria-disabled");
-        button.textContent = status === "signed_out" ? "Continue with Google" : "Review purchase";
+        button.textContent = preview ? "Review pack" : status === "signed_out" ? "Continue with Google" : "Review purchase";
         button.setAttribute("aria-label", button.textContent + " for " + pack.productName + " at " + formatUsd(pack.amountUsd));
       }
     });
 
     const cta = document.querySelector("#root .pricing-cta-note") ?? document.querySelector(".pricing-cta-note");
     if (cta) {
-      cta.innerHTML =
+      cta.innerHTML = preview ? "Preview only. Review a pack without paying or adding credits." :
         status === "signed_out"
           ? "Sign in with Google to review your pack at Waffo Checkout. You will not be charged until you confirm payment."
           : status === "open"
             ? "<strong>Checkout is open.</strong> Packs are one-time purchases with no subscription or auto-renewal."
             : "<strong>Packs are one-time purchases</strong> with no subscription or auto-renewal.";
     }
-  }, [status, signedIn, busy, packs, checkoutSuccess, receipt.status]);
+  }, [status, signedIn, busy, packs, preview, starterAvailable, checkoutSuccess, receipt.status]);
 
   useEffect(() => {
     if (resumeError) document.querySelector("[role='alert']")?.scrollIntoView({ block: "center" });
@@ -308,7 +334,7 @@ export default function PricingPage() {
                 ? "Signed in! +1 free welcome Emerald was also added to your wallet. Redirecting to Waffo Checkout…"
                 : "Signed in! Redirecting you straight to secure Waffo Checkout…"}
           </p>
-          {resumeError ? (
+          {resumeError && packs.some(p => p.sku === resumingSku) ? (
             <div className="btn-row">
               <button
                 type="button"
@@ -337,6 +363,15 @@ export default function PricingPage() {
         </div>
       ) : null}
       <StaticPage body={pricingHtml} />
+      {preview && <dialog className="pack-review" ref={dialog} onClose={() => setReview(null)}>
+        {review && <>
+          <h2>{PACK_LABELS[review].name} · {PACK_LABELS[review].price}</h2>
+          <p>One-time purchase. No subscription.</p>
+          {review === "emerald_3" && <p>First purchase only, once per Google account.</p>}
+          <p>Preview only. No payment will be taken and no Emeralds will be added.</p>
+          <button className="btn btn-primary" onClick={() => dialog.current?.close()}>Back to packs</button>
+        </>}
+      </dialog>}
     </>
   );
 }

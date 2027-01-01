@@ -1,3 +1,4 @@
+import { useStarter } from "../lib/use-starter";
 import { Tips, selectedSkin } from "./Tools";
 import tools from "../../shared/tools.json";
 import { track } from "../lib/site-events";
@@ -38,6 +39,7 @@ function Editor({ job, shareId, slim }: { job: string | null; shareId: string | 
   const [model, setModel] = useState<SkinModel>((job || shareId) && slim ? "slim" : "classic");
   const [shareOpen, setShareOpen] = useState(false);
   const { gate } = useWorkbench();
+  const showStarter = useStarter(Boolean(gate?.kind === "gems"));
   const importRef = useRef<HTMLInputElement>(null);
   const ownedBlobUrlRef = useRef<string | null>(null);
 
@@ -181,10 +183,11 @@ function Editor({ job, shareId, slim }: { job: string | null; shareId: string | 
                 {gate.balance}. Top up gems to keep creating custom skins — preset skins and 3D editing stay free.
               </p>
               <div className="btn-row">
-                <Link className="btn btn-primary" to={gate.pricingHref}>
+                {showStarter && (<Link className="btn btn-primary" to="/pricing?buy=emerald_3">First purchase · 3 Emeralds — $0.99</Link>)}
+                <Link className="btn btn-primary" to="/pricing?buy=emerald_20">
                   20 Emeralds — $5.00
                 </Link>
-                <Link className="btn btn-primary" to={gate.pricingHref}>
+                <Link className="btn btn-primary" to="/pricing?buy=emerald_100">
                   100 Emeralds — $15.00
                 </Link>
                 <Link className="btn" to={gate.pricingHref}>

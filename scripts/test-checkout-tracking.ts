@@ -265,8 +265,9 @@ test("reportCheckoutFailedFromResponse falls back to http_error, ignores unknown
 test("ErrorBanner and PricingPage emit the expected split funnel event props", () => {
   const errorBanner = readFileSync(join(ROOT, "src/components/ErrorBanner.tsx"), "utf8");
   assert.match(errorBanner, /track\("paywall_shown",\s*\{\s*reason:\s*"quota",\s*moment:\s*"quota",\s*guest\s*\}\)/);
-  assert.match(errorBanner, /action:\s*guest\s*\?\s*"sign_in"\s*:\s*"buy_emeralds"/);
-  assert.match(errorBanner, /target:\s*guest\s*\?\s*"login"\s*:\s*"pricing"/);
+  assert.ok(errorBanner.includes('track("quota_sign_in"'));
+  assert.ok(errorBanner.includes('target: "google_auth"'));
+  assert.ok(errorBanner.includes('plan: "emerald_3"'));
   assert.match(errorBanner, /source:\s*"quota"/);
   assert.match(errorBanner, /moment:\s*"quota"/);
 
@@ -274,8 +275,10 @@ test("ErrorBanner and PricingPage emit the expected split funnel event props", (
   assert.match(pricing, /priceViewSent\s*=\s*useRef\(false\)/);
   assert.match(pricing, /if\s*\(checkoutSuccess\s*\|\|\s*status\s*===\s*"loading"\s*\|\|\s*priceViewSent\.current\)\s*return;/);
   assert.match(pricing, /track\("price_view"/);
-  assert.match(pricing, /action:\s*"start_checkout"/);
-  assert.match(pricing, /plan_id:\s*checkoutPack\.sku/);
-  assert.match(pricing, /offer_id:\s*checkoutPack\.sku/);
-  assert.match(pricing, /action:\s*"sign_in"/);
+  assert.ok(pricing.includes('track("pricing_pack_click"'));
+  assert.ok(pricing.includes('track("pack_checkout_resume"'));
+  const checkout = readFileSync(join(ROOT, "src/lib/checkout.ts"), "utf8");
+  for (const value of ['action: "start_checkout"', 'plan_id: sku', 'offer_id: sku', 'track("pack_checkout_redirect"', 'track("pack_checkout_error"']) {
+    assert.ok(checkout.includes(value), value);
+  }
 });
