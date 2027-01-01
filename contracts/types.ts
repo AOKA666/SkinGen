@@ -51,7 +51,7 @@ export type SessionResponse = {
    * backend that has not shipped it yet may omit the field.
    */
   gem_balance?: GemBalance;
-  analytics: { ga4_configured: boolean };
+  analytics: { ga4_configured: boolean; excluded?: boolean };
   turnstile: { configured: boolean };
 };
 

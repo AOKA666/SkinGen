@@ -22,9 +22,19 @@ const NAME_RE = /^[a-z][a-z0-9_]{1,39}$/;
 const SID_KEY = "shipsite_sid";
 const SID_AT_KEY = "shipsite_sid_at";
 const SID_TTL_MS = 30 * 60 * 1000;
+const EXCLUDED_KEY = "skingen.analytics_excluded";
+
+function readStoredAnalyticsExcluded(): boolean {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem(EXCLUDED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 let sessionMode = false;
 let sid = "";
+let analyticsExcluded = readStoredAnalyticsExcluded();
 let lastPageViewPath = "";
 // Set once the first page_view of this document has decided the entrance
 // flag, so later SPA navigations (same document, original referrer, nav type
@@ -87,6 +97,22 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
   window.addEventListener("shipsite:analytics-consent", onConsent);
 }
 
+export function isAnalyticsExcluded(): boolean {
+  return analyticsExcluded;
+}
+
+/** Update owner-account analytics opt-out from /api/session (boolean only, never email). */
+export function setAnalyticsExcluded(excluded: boolean): void {
+  analyticsExcluded = Boolean(excluded);
+  try {
+    if (typeof localStorage === "undefined") return;
+    if (analyticsExcluded) localStorage.setItem(EXCLUDED_KEY, "1");
+    else localStorage.removeItem(EXCLUDED_KEY);
+  } catch {
+    /* storage blocked: keep in-memory flag */
+  }
+}
+
 function send(body: string): void {
   try {
     const blob = new Blob([body], { type: "application/json" });
@@ -101,7 +127,7 @@ function send(body: string): void {
       method: "POST",
       headers: { "content-type": "application/json" },
       body,
-      credentials: "omit",
+      credentials: "same-origin",
       keepalive: true,
     }).catch(() => undefined);
   } catch {
@@ -119,7 +145,7 @@ function cleanPath(raw: string): string {
  * from a navigation handler before the router has moved.
  */
 export function track(name: string, props: SiteEventProps = {}, path?: string): void {
-  if (typeof window === "undefined" || !NAME_RE.test(name)) return;
+  if (typeof window === "undefined" || analyticsExcluded || !NAME_RE.test(name)) return;
   send(
     JSON.stringify({
       name,

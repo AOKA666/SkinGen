@@ -1,4 +1,5 @@
 import { recordWorkerEvent } from "../analytics-events";
+import { hasAnalyticsExcludedEmails, isAnalyticsExcludedEmail } from "../preview-unlimited";
 /**
  * Waffo HTTP webhook verification + order.completed → Emerald credit (idempotent).
  * Signature: X-Waffo-Signature = t=<ms>,v1=<base64 RSA-SHA256 of `${t}.${rawBody}`>
@@ -80,6 +81,18 @@ export type CreditOrderOutcome =
  * `purchase:order:<orderId>` ledger idempotency key so an order can never be
  * credited more than once.
  */
+async function isAnalyticsExcludedUserId(env: Env, userId: string | null | undefined): Promise<boolean> {
+  if (!hasAnalyticsExcludedEmails(env) || !userId) return false;
+  try {
+    const row = await env.DB.prepare(`SELECT email FROM users WHERE user_id = ?`)
+      .bind(userId)
+      .first<{ email: string | null }>();
+    return isAnalyticsExcludedEmail(env, row?.email);
+  } catch {
+    return false;
+  }
+}
+
 export async function creditEmeraldOrderOnce(
   env: Env,
   args: {
@@ -187,7 +200,7 @@ export async function creditEmeraldOrderOnce(
       return { kind: "failed" };
     }
     // Only the verified production delivery that won the ledger claim counts.
-    if (claimed && webhookEnvironment(env) === "prod") {
+    if (claimed && webhookEnvironment(env) === "prod" && !(await isAnalyticsExcludedUserId(env, order.user_id))) {
       await Promise.all([
         recordWorkerEvent(env, {
           name: "purchase",
@@ -338,13 +351,13 @@ async function handleWaffoRefundSucceeded(
   const now = new Date().toISOString();
   try {
     const order = args.externalId
-      ? await env.DB.prepare(`SELECT order_id, sku_code, amount_cents, status FROM emerald_orders WHERE order_id = ?`)
+      ? await env.DB.prepare(`SELECT order_id, user_id, sku_code, amount_cents, status FROM emerald_orders WHERE order_id = ?`)
           .bind(args.externalId)
-          .first<{ order_id: string; sku_code: string; amount_cents: number; status: string }>()
+          .first<{ order_id: string; user_id: string; sku_code: string; amount_cents: number; status: string }>()
       : args.morOrderId
-        ? await env.DB.prepare(`SELECT order_id, sku_code, amount_cents, status FROM emerald_orders WHERE mor_order_id = ?`)
+        ? await env.DB.prepare(`SELECT order_id, user_id, sku_code, amount_cents, status FROM emerald_orders WHERE mor_order_id = ?`)
             .bind(args.morOrderId)
-            .first<{ order_id: string; sku_code: string; amount_cents: number; status: string }>()
+            .first<{ order_id: string; user_id: string; sku_code: string; amount_cents: number; status: string }>()
         : null;
 
     const inserted = await env.DB.prepare(
@@ -369,7 +382,7 @@ async function handleWaffoRefundSucceeded(
         .bind(order.order_id)
         .run();
     }
-    if (firstDelivery && order && webhookEnvironment(env) === "prod") {
+    if (firstDelivery && order && webhookEnvironment(env) === "prod" && !(await isAnalyticsExcludedUserId(env, order.user_id))) {
       await recordWorkerEvent(env, {
         name: "refund",
         path: "/api/payments/waffo-webhook",

@@ -18,7 +18,7 @@ import {
   SIGN_IN_GEM_GRANT_AMOUNT,
 } from "@contracts/types";
 
-import { notifyGemGranted, notifyGemsShort, reasonCode, track, trackJobOutcome } from "./site-events";
+import { notifyGemGranted, notifyGemsShort, reasonCode, setAnalyticsExcluded, track, trackJobOutcome } from "./site-events";
 import type { SkinStyleId } from "@shared/skin-styles";
 
 export class ApiError extends Error {
@@ -105,6 +105,7 @@ export async function parse<T>(res: Response): Promise<T> {
 
 export async function getSession(): Promise<SessionResponse> {
   const session = await parse<SessionResponse>(await fetch("/api/session", { credentials: "same-origin" }));
+  setAnalyticsExcluded(Boolean(session.analytics?.excluded));
   const url = new URL(window.location.href);
   if (session.subject.subject_type === "user" && url.searchParams.get("from") === "download") {
     url.searchParams.delete("from");
@@ -120,9 +121,11 @@ export async function getSession(): Promise<SessionResponse> {
 }
 
 export async function logoutSession(): Promise<LogoutSuccess> {
-  return parse<LogoutSuccess>(
+  const res = await parse<LogoutSuccess>(
     await fetch("/api/logout", { method: "POST", credentials: "same-origin" }),
   );
+  setAnalyticsExcluded(false);
+  return res;
 }
 
 /** True when the generate endpoint rejected this attempt because identity failed (401 / auth_required). */

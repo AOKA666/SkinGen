@@ -1,4 +1,5 @@
 import { recordWorkerEvent } from "./analytics-events";
+import { isAnalyticsExcludedEmail } from "./preview-unlimited";
 import { type AuthGrantResponse, type SubjectType } from "../contracts/types";
 import {
   apiError,
@@ -382,7 +383,9 @@ export async function googleAuthCallback(request: Request, env: Env, url: URL): 
     return withCookies(json(body), sessionCookie(env, token));
   }
 
-  await recordWorkerEvent(env, { name: "login_success", path: "/api/auth/google/callback" }).catch(() => undefined);
+  if (!isAnalyticsExcludedEmail(env, email)) {
+    await recordWorkerEvent(env, { name: "login_success", path: "/api/auth/google/callback" }).catch(() => undefined);
+  }
   const target = new URL(safeReturnTo(row.return_to), url.origin);
   // If the guest clicked AI Refine before signing in, transfer that just-generated
   // skin from their HttpOnly guest cookie to the signed-in account so the page can

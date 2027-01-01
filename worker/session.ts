@@ -1,6 +1,11 @@
 import { CONCURRENT_LIMIT_MESSAGE, type Entitlement, type Job, type SessionResponse, type SubjectType } from "../contracts/types";
 import { STUB_LABEL } from "../contracts/types";
-import { unlimitedGenerationEmails, emailMatchesPreviewUnlimitedAllowlist, sessionGenRemaining } from "./preview-unlimited";
+import {
+  isAnalyticsExcludedEmail,
+  unlimitedGenerationEmails,
+  emailMatchesPreviewUnlimitedAllowlist,
+  sessionGenRemaining,
+} from "./preview-unlimited";
 import { backendMode, cookieName, flag, num, type Env } from "./types";
 import { previewTestCheckoutOpen, waffoEnvMode } from "./payments";
 
@@ -298,7 +303,10 @@ export function sessionPayload(
     entitlement,
     emerald_balance: signedIn ? emeraldBalance : null,
     gem_balance: entitlement.gem_balance ?? null,
-    analytics: { ga4_configured: Boolean(env.GA4_MEASUREMENT_ID && env.GA4_MEASUREMENT_ID.trim()) },
+    analytics: {
+      ga4_configured: Boolean(env.GA4_MEASUREMENT_ID && env.GA4_MEASUREMENT_ID.trim()),
+      ...(isAnalyticsExcludedEmail(env, subject.email) ? { excluded: true } : {}),
+    },
     turnstile: { configured: Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SITE_KEY.trim()) },
     current_generate: currentGenerate,
   };
