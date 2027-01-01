@@ -130,33 +130,17 @@ export async function ensureSubject(env: Env, ctx: SubjectCtx, ip: string, nowIs
   }
 }
 
-/** True when this signed-in user has NOT yet claimed their one-time free AI Refine try. */
-export async function hasFreeRefineTrial(env: Env, userId: string): Promise<boolean> {
-  try {
-    const row = await env.DB.prepare(
-      "SELECT 1 FROM emerald_ledger WHERE idempotency_key = ? LIMIT 1",
-    )
-      .bind(`refine_trial:${userId}`)
-      .first();
-    return !row;
-  } catch {
-    return false;
-  }
-}
-
 export async function loadEntitlementForSubject(env: Env, subject: SubjectCtx): Promise<Entitlement> {
   const entitlement = await loadEntitlement(env, subject.subjectId, { unlimitedGen: isUnlimitedGenSubject(env, subject) });
   if (subject.subjectType === "user") {
-    const [gems, paid, refineFree] = await Promise.all([
+    const [gems, paid] = await Promise.all([
       loadGemState(env, subject.subjectId),
       env.DB.prepare("SELECT 1 FROM emerald_orders WHERE user_id = ? AND status = 'paid' LIMIT 1")
         .bind(subject.subjectId).first(),
-      hasFreeRefineTrial(env, subject.subjectId),
     ]);
     if (paid) entitlement.gen_jobs_per_hour_limit = num(env, "PAID_GEN_JOBS_PER_HOUR_LIMIT", 60);
     entitlement.gem_balance = gems ? gems.balance : null;
     entitlement.gem_grant_claimed = Boolean(gems?.grantClaimed);
-    entitlement.refine_free_available = refineFree;
   }
   return entitlement;
 }

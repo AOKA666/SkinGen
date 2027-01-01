@@ -62,8 +62,6 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
   content_blocked: "This request cannot be processed. Please revise the description or image and try again.",
   content_review: "This request cannot be processed. Please revise the description or image and try again.",
   auth_required: "Please sign in to continue.",
-  already_refined: "This skin has already been refined once. Use Edit in 3D for further tweaks.",
-  refine_in_progress: "AI Refine is already running for this skin.",
   ip_quota_exceeded:
     "This network has used its free generation for this month. Your first Google sign-in includes 1 free Emerald. You can also buy more Emeralds.",
   payments_not_configured: "Checkout is currently unavailable.",
@@ -247,54 +245,6 @@ export type GenerateProgressResponse = {
 export async function getGenerateProgress(): Promise<GenerateProgressResponse> {
   const res = await fetch("/api/generate/progress", { credentials: "same-origin" });
   return parse<GenerateProgressResponse>(res);
-}
-
-export type RefineProgressStage = "preparing" | "comparing" | "rendering" | "reviewing";
-
-export type RefineProgressResponse = {
-  ok: true;
-  stage: RefineProgressStage | null;
-};
-
-export async function getRefineProgress(jobId: string): Promise<RefineProgressResponse> {
-  const res = await fetch(`/api/refine/progress?jobId=${encodeURIComponent(jobId)}`, {
-    credentials: "same-origin",
-  });
-  return parse<RefineProgressResponse>(res);
-}
-
-export type RefineSkinResponse = {
-  ok: true;
-  skin_data_url: string;
-  summary: string;
-  changed: boolean;
-  charged?: boolean;
-  used_free_trial?: boolean;
-  entitlement?: Entitlement;
-};
-
-export async function refineGeneratedSkin(opts: {
-  jobId: string;
-  instruction?: string;
-}): Promise<RefineSkinResponse> {
-  try {
-    const res = await fetch("/api/refine", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        jobId: opts.jobId,
-        instruction: opts.instruction?.trim() || "",
-      }),
-    });
-    return await parse<RefineSkinResponse>(res);
-  } catch (err) {
-    if (isInsufficientGemsError(err)) {
-      const info = insufficientGemsInfo(err);
-      notifyGemsShort(info.balance, info.cost);
-    }
-    throw err;
-  }
 }
 
 export function jobRawUrl(jobId: string): string {
