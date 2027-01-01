@@ -1440,26 +1440,36 @@ function top(p: Painter, S: SkinSpec) {
     }
     const jacketH = fullTop ? 12 : topRows; // full y=0..11 untucked, or y=0..9 above skirts/hotpants/belted waist
     if (isZip) {
-      // Closed / zipped / buttoned coat or jacket: inner collar ONLY at y=0..1 + closed dark front + clasp/zipper.
-      const hasExtraClasp = e.toLowerCase() !== m.toLowerCase() && e.toLowerCase() !== a.toLowerCase();
-      p.rect("body", "front", 2, 0, 4, 1, a, 0.25);
-      p.rect("body", "front", 3, 1, 2, 1, a, 0.25);
-      p.rect("body", "front", 3, 2, 2, jacketH - 2, mr.dark, 0.2);
-      p.px("body", "front", 3, 2, hasExtraClasp ? e : "#cfd5de", 0);
-      if (hasExtraClasp) {
-        p.px("body", "front", 4, 2, e, 0);
-        if (jacketH >= 7) {
-          p.px("body", "front", 3, 5, e, 0);
-          p.px("body", "front", 4, 5, e, 0);
-        }
+      // Closed / zipped / buttoned coat or jacket: unified 3D front panel with crisp collar + sleek 1px vertical front zipper/seam.
+      const hasDistinctCollar = a.toLowerCase() !== m.toLowerCase();
+      const hasDistinctSeam = e.toLowerCase() !== m.toLowerCase() && e.toLowerCase() !== a.toLowerCase();
+      const isLongCoat = T.hem === "thigh" || T.hem === "knee" || T.hem === "long";
+      // Subtle continuous vertical seam/zipper tone (blended smoothly on dark coats instead of blocky horizontal dashes).
+      const seamCol = hasDistinctSeam ? mix(m, e, 0.52) : mr.dark;
+      if (hasDistinctCollar) {
+        p.rect("body", "front", 2, 0, 4, 1, a, 0.2);
+        p.rect("body", "front", 3, 1, 2, 1, a, 0.2);
+      } else {
+        p.rect("body", "front", 2, 0, 4, 2, mr.dark, 0.2);
       }
-      p.rect("bodyO", "front", 0, 0, 3, jacketH, m, 0.45);
-      p.rect("bodyO", "front", 5, 0, 3, jacketH, m, 0.45);
-      p.px("bodyO", "front", 2, 0, mr.dark, 0);
-      p.px("bodyO", "front", 5, 0, mr.dark, 0);
-      p.rect("bodyO", "front", 2, 1, 1, jacketH - 1, mr.mid, 0.35);
-      p.rect("bodyO", "front", 5, 1, 1, jacketH - 1, mr.mid, 0.35);
-      p.rect("bodyO", "front", 0, jacketH - 1, 8, 1, mr.dark, 0.35);
+      p.rect("body", "front", 3, 2, 2, jacketH - 2, mr.dark, 0.15);
+      // Unified closed 3D bodyO.front panel (continuous across x=0..7 so long coats read as one cohesive garment!).
+      p.rect("bodyO", "front", 0, 0, 8, jacketH, m, 0.32);
+      if (hasDistinctCollar) {
+        // Leave narrow collar V-notch at y=0..1 open so inner collar accent peeks cleanly.
+        p.clearRect("bodyO", "front", 3, 0, 2, 1);
+        p.px("bodyO", "front", 2, 0, mr.dark, 0);
+        p.px("bodyO", "front", 5, 0, mr.dark, 0);
+      } else {
+        p.rect("bodyO", "front", 0, 0, 8, 1, mr.dark, 0.2);
+      }
+      // Subtle side rib depth along outer edges (x=0, x=7) + sleek 1px continuous vertical front zipper/seam at x=3.
+      p.rect("bodyO", "front", 0, 1, 1, jacketH - 1, mr.mid, 0.2);
+      p.rect("bodyO", "front", 7, 1, 1, jacketH - 1, mr.mid, 0.2);
+      p.rect("bodyO", "front", 3, hasDistinctCollar ? 1 : 0, 1, jacketH - (hasDistinctCollar ? 1 : 0), seamCol, 0.15);
+      if (!isLongCoat) {
+        p.rect("bodyO", "front", 0, jacketH - 1, 8, 1, mr.dark, 0.25);
+      }
     } else {
       // Open jacket: crisp recessed inner shirt at center x=3..4 + continuous raised 3D left/right jacket fronts (x=0..2, x=5..7).
       p.rect("body", "front", 2, 0, 4, jacketH, a, 0.35);
@@ -2550,54 +2560,56 @@ function paintCoatHem(p: Painter, S: SkinSpec) {
     S.top.style === "jacket" &&
     S.top.detail !== "zipper" &&
     S.top.accent.toLowerCase() !== S.top.color.toLowerCase();
+  const hasDistinctSeam =
+    S.top.detail === "zipper" &&
+    S.top.extra.toLowerCase() !== m.toLowerCase() &&
+    S.top.extra.toLowerCase() !== S.top.accent.toLowerCase();
+  const seamCol = hasDistinctSeam ? mix(m, S.top.extra, 0.52) : mr.dark;
 
-  // Ensure bodyO sides/back reach y=11 seamlessly into leg overlays.
-  p.rect("bodyO", "back", 0, 10, 8, 2, m, 0.35);
-  p.rect("bodyO", "right", 0, 10, 4, 2, m, 0.35);
-  p.rect("bodyO", "left", 0, 10, 4, 2, m, 0.35);
+  // Ensure bodyO sides/back flow uninterrupted into leg overlays with NO waist band cut.
+  p.rect("bodyO", "back", 0, 10, 8, 2, m, 0.28);
+  p.rect("bodyO", "right", 0, 10, 4, 2, m, 0.28);
+  p.rect("bodyO", "left", 0, 10, 4, 2, m, 0.28);
   if (!openFront) {
-    // Closed front coat: bridge bodyO.front waist seam cleanly so closed coat flows uninterrupted onto legs.
-    p.rect("bodyO", "front", 0, 10, 3, 2, m, 0.35);
-    p.rect("bodyO", "front", 5, 10, 3, 2, m, 0.35);
-    p.rect("bodyO", "front", 3, 10, 2, 2, mr.mid, 0.25);
+    p.rect("bodyO", "front", 0, 10, 8, 2, m, 0.28);
+    p.rect("bodyO", "front", 0, 10, 1, 2, mr.mid, 0.18);
+    p.rect("bodyO", "front", 7, 10, 1, 2, mr.mid, 0.18);
+    p.rect("bodyO", "front", 3, 10, 1, 2, seamCol, 0.15);
   }
+
+  // Smooth velvety fabric fill: subtle edge shadow & weighted hem, zero harsh alternating vertical stripes!
+  const smoothCoat = (x: number, y: number, outerEdge: boolean) => {
+    if (y === h - 1) return mr.dark;
+    if (!shaded) return m;
+    if (outerEdge) return mr.mid;
+    return m;
+  };
 
   // Paint coat skirt on rLegO and lLegO across back, outer sides, inner shadowed lining, and front.
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < 4; x++) {
-      // Back & outer sides: full draped coat panels with vertical fold shading and darker bottom hem.
-      p.px("rLegO", "back", x, y, coatCol(x, y, h, x === 0 || x === 3), 0.35);
-      p.px("lLegO", "back", x, y, coatCol(x, y, h, x === 0 || x === 3), 0.35);
-      p.px("rLegO", "right", x, y, coatCol(x, y, h, x === 0 || x === 3), 0.35);
-      p.px("lLegO", "left", x, y, coatCol(x, y, h, x === 0 || x === 3), 0.35);
+      // Back & outer sides: cohesive smooth coat panels with subtle outer-edge depth & bottom hem.
+      p.px("rLegO", "back", x, y, smoothCoat(x, y, x === 0), 0.28);
+      p.px("lLegO", "back", x, y, smoothCoat(x, y, x === 3), 0.28);
+      p.px("rLegO", "right", x, y, smoothCoat(x, y, x === 0 || x === 3), 0.28);
+      p.px("lLegO", "left", x, y, smoothCoat(x, y, x === 0 || x === 3), 0.28);
 
-      // Inner leg sides: dark interior lining so walking strides never flash gaps.
+      // Inner leg sides: shadowed coat interior so walking strides never flash gaps.
       if (!openFront || x <= 1) {
-        p.px("rLegO", "left", x, y, y === h - 1 ? mr.deep : mr.dark, 0.25);
+        p.px("rLegO", "left", x, y, y === h - 1 ? mr.deep : mr.dark, 0.2);
       }
       if (!openFront || x >= 2) {
-        p.px("lLegO", "right", x, y, y === h - 1 ? mr.deep : mr.dark, 0.25);
+        p.px("lLegO", "right", x, y, y === h - 1 ? mr.deep : mr.dark, 0.2);
       }
 
-      // Front panels: open coats show outer flaps (x=0..1 on rLegO, x=2..3 on lLegO) revealing pants in center;
-      // closed coats wrap full front with a crisp dark center placket seam and subtle bottom walk notch.
+      // Front panels: open coats show outer flaps revealing pants in center;
+      // closed coats continue smoothly from bodyO.front with the SAME unbroken 1px vertical seam at rLegO x=3!
       if (openFront) {
-        if (x <= 1) p.px("rLegO", "front", x, y, coatCol(x, y, h, x === 1), 0.35);
-        if (x >= 2) p.px("lLegO", "front", x, y, coatCol(x, y, h, x === 2), 0.35);
+        if (x <= 1) p.px("rLegO", "front", x, y, smoothCoat(x, y, x === 0), 0.28);
+        if (x >= 2) p.px("lLegO", "front", x, y, smoothCoat(x, y, x === 3), 0.28);
       } else {
-        // Subtle 1px walk-slit at bottom inner corner (y=h-1, rLegO x=3 / lLegO x=0) for natural long-coat motion.
-        if (y === h - 1 && x === 3) {
-          /* open bottom center notch on rLegO */
-        } else {
-          const isSeam = x === 3;
-          p.px("rLegO", "front", x, y, isSeam ? mr.dark : coatCol(x, y, h, x === 0), 0.35);
-        }
-        if (y === h - 1 && x === 0) {
-          /* open bottom center notch on lLegO */
-        } else {
-          const isSeam = x === 0;
-          p.px("lLegO", "front", x, y, isSeam ? mr.dark : coatCol(x, y, h, x === 3), 0.35);
-        }
+        p.px("rLegO", "front", x, y, x === 3 ? seamCol : smoothCoat(x, y, x === 0), x === 3 ? 0.15 : 0.28);
+        p.px("lLegO", "front", x, y, smoothCoat(x, y, x === 3), 0.28);
       }
     }
   }

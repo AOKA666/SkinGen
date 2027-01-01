@@ -151,18 +151,19 @@ export function makeRamp(hexColor: string, skin = false): ColorRamp {
   const lum = 0.2126 * baseRgb[0] + 0.7152 * baseRgb[1] + 0.0722 * baseRgb[2];
   const coolSkin = skin && baseRgb[2] >= baseRgb[0] - 6;
   const at = (lv: number) => hex(tone(baseRgb, lv, skin, coolSkin));
-  // Very dark hair/fabric needs slightly stronger lifted highlights so strands and folds stay readable.
+  // Very dark hair/fabric: keep `mid` strictly darker than `base` (never brighter grey stripes!),
+  // and keep highlights subtle so black coats and dark clothes stay rich, velvety, and cohesive.
   if (!skin && lum < 45) {
     const [, s] = rgbToHsl(baseRgb[0], baseRgb[1], baseRgb[2]);
-    const tint = s < 0.18 ? [74, 86, 128] : tone(baseRgb, 2.2, false);
+    const tint = s < 0.18 ? [64, 70, 88] : tone(baseRgb, 1.8, false);
     return {
-      deep: hex(mixc(baseRgb, [10, 12, 24], 0.42)),
-      dark: hex(mixc(baseRgb, [16, 18, 36], 0.25)),
-      mid: hex(mixc(baseRgb, tint, 0.16)),
+      deep: hex(mixc(baseRgb, [8, 9, 16], 0.45)),
+      dark: hex(mixc(baseRgb, [12, 14, 24], 0.28)),
+      mid: hex(mixc(baseRgb, [14, 16, 26], 0.14)),
       base: hexColor,
-      light: hex(mixc(baseRgb, tint, 0.30)),
-      hi: hex(mixc(baseRgb, tint, 0.46)),
-      spec: hex(mixc(baseRgb, [186, 198, 232], 0.36)),
+      light: hex(mixc(baseRgb, tint, 0.20)),
+      hi: hex(mixc(baseRgb, tint, 0.34)),
+      spec: hex(mixc(baseRgb, [170, 178, 204], 0.30)),
     };
   }
   return {

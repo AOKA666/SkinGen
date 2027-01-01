@@ -33,7 +33,7 @@ function designRules(style?: SkinStyleId) {
 - Compact "/"-joined rows: "design":{"palette":{"A":"#247788","B":"#71ddee"},"patches":[{"part":"bodyO","face":"front","x":2,"y":3,"rows":".AA./ABBA/.AA."}]}
 - Limit: 1-4 patches, <=80 cells, <=8 keys. "." skips, "-" clears overlay.
 - part: head(8x8), body(8x12), rArm/lArm/rLeg/lLeg(4x12), +O=overlay (r=wearer right). face: front|back|left|right|top|bottom. mirror:true mirrors side. Keep eyes clear.
-- Zones: body y=1-5 chest, 7-9 waist; leg y=1-4 thigh, 6-9 sock, 10-11 low shoe.
+- Zones: body y=1-5 chest, 7-9 waist; leg y=1-4 thigh, 5-8 coat-hem emblem/trim (rLegO/lLegO.front), 6-9 sock, 10-11 low shoe.
 ${style && style !== "classic" ? "Themed outfit replaces body/limbs: only design head/hair." : ""}`.trim();
 }
 
