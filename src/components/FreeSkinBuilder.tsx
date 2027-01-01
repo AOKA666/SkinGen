@@ -523,7 +523,7 @@ export function FreeSkinBuilder({ spec, busy = false, onChangeSpec, onOpenEdit3D
                 >
                   {ENUM.hat.map((v) => (
                     <option key={v} value={v}>
-                      {v === "minihat" ? "Mini side hat" : v}
+                      {v === "minihat" ? "Mini side hat" : v === "roundhat" ? "Round hat" : v}
                     </option>
                   ))}
                 </select>

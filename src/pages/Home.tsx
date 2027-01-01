@@ -502,12 +502,19 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
 
   const toggleRefineChip = (id: RefineFocusChipId) => {
     setRefineNotice(null);
+    setRefineError(null);
     setRefineFocusChips((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
+
+  const hasRefineFocus = refineFocusChips.length > 0 || refineInstruction.trim().length > 0;
 
   const onRefineSkin = async () => {
     if (!job?.job_id || refineBusy || phase === "generating") return;
     const combinedInstruction = composeRefineInstruction(refineFocusChips, refineInstruction);
+    if (!combinedInstruction) {
+      setRefineError("Pick at least one focus chip above or describe what you want AI to fix.");
+      return;
+    }
     const isSignedIn = session?.subject.subject_type === "user";
     if (!isSignedIn && !entitlement?.gen_unlimited) {
       redirectToGoogleForRefine(job.job_id, combinedInstruction);
@@ -1535,10 +1542,11 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                           placeholder={
                             refineFocusChips.length
                               ? "Add extra detail (optional)"
-                              : "What should AI fix? (e.g. black hat, white socks)"
+                              : "Pick a chip above or type what to fix (required)"
                           }
                           onChange={(e) => {
                             setRefineNotice(null);
+                            setRefineError(null);
                             setRefineInstruction(e.target.value);
                           }}
                           onKeyDown={(e) => {
@@ -1551,52 +1559,29 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                         <button
                           type="button"
                           className="btn btn-mini ai-refine-btn"
-                          disabled={refineBusy}
+                          disabled={refineBusy || !hasRefineFocus}
+                          aria-disabled={refineBusy || !hasRefineFocus}
                           onClick={() => void onRefineSkin()}
                         >
                           {refineBusy ? (
                             <>Refining · {formatElapsed(refineElapsedSec)}</>
                           ) : entitlement?.gen_unlimited ? (
-                            <span>
-                              {refineFocusChips.length || refineInstruction.trim()
-                                ? refinedSkinUrl
-                                  ? "✨ Refine selected"
-                                  : "✨ AI Refine"
-                                : refinedSkinUrl
-                                  ? "✨ Auto-check again"
-                                  : "✨ Safe Auto-Refine"}
-                            </span>
+                            <span>{refinedSkinUrl ? "✨ Refine selected" : "✨ AI Refine"}</span>
                           ) : session?.subject.subject_type === "user" && entitlement?.refine_free_available ? (
                             <>
-                              <span>
-                                {refineFocusChips.length || refineInstruction.trim()
-                                  ? refinedSkinUrl
-                                    ? "✨ Refine selected"
-                                    : "✨ AI Refine"
-                                  : "✨ Safe Auto-Refine"}
-                              </span>
+                              <span>{refinedSkinUrl ? "✨ Refine selected" : "✨ AI Refine"}</span>
                               <span className="ai-refine-cost">Free 1st try</span>
                             </>
                           ) : session?.subject.subject_type === "user" ? (
                             <>
-                              <span>
-                                {refineFocusChips.length || refineInstruction.trim()
-                                  ? refinedSkinUrl
-                                    ? "✨ Refine selected"
-                                    : "✨ AI Refine"
-                                  : "✨ Safe Auto-Refine"}
-                              </span>
+                              <span>{refinedSkinUrl ? "✨ Refine selected" : "✨ AI Refine"}</span>
                               <span className="ai-refine-cost">
                                 <EmeraldIcon size={13} />1
                               </span>
                             </>
                           ) : (
                             <>
-                              <span>
-                                {refineFocusChips.length || refineInstruction.trim()
-                                  ? "✨ AI Refine"
-                                  : "✨ Safe Auto-Refine"}
-                              </span>
+                              <span>✨ AI Refine</span>
                               <span className="ai-refine-cost">1 free try</span>
                             </>
                           )}
@@ -1641,7 +1626,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                         </div>
                       ) : (
                         <span className="ai-refine-note">
-                          {refineFocusChips.length || refineInstruction.trim()
+                          {hasRefineFocus
                             ? entitlement?.gen_unlimited
                               ? "Targeted refine · Untouched areas stay locked."
                               : session?.subject.subject_type === "user" && entitlement?.refine_free_available
@@ -1649,9 +1634,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                                 : session?.subject.subject_type === "user"
                                   ? "Targeted refine · 1 Emerald only on success."
                                   : "Continues with Google · 1 free try, then 1 Emerald."
-                            : entitlement?.gen_unlimited
-                              ? "Tip: pick a focus chip above for best results, or run safe auto-check."
-                              : "Pick a focus chip for best results · Blank auto-check charges nothing if already clean."}
+                            : "Select a focus chip above or describe what to fix to unlock AI Refine."}
                         </span>
                       )}
                       {refineNotice && (

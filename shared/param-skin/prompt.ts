@@ -5,8 +5,8 @@ import { getSkinStyle, type SkinStyleId } from "../skin-styles";
 const LIKENESS_RULES_ZH = `像度规则（64×64 UV，不编造字段）：
 - 先判断 subject 图片/角色类型：roblox（Roblox 头像/乐高积木小人，按实际表情选 mouth：张嘴大笑用 "open"、微笑用 "smile"、严肃/平嘴用 "flat"；简单圆点眼用 eyes.style:"round"）、anime（二次元/动漫/游戏立绘，用 eyes.style:"anime"）、cartoon（2D/3D 卡通吉祥物/动物拟人，大白眼用 "wide"）、armor（机甲/全套盔甲/蒙面英雄）、human（真人写实，默认）
 - 长发/双马尾/过肩 → hair.style 必须是 "long"；发色贴近原述；偏女性/二次元 → slim: true，二次元大眼用 eyes.style: "anime"，卡通大白眼用 "wide"
-- 长外套/巫师袍/斗篷/敞开夹克 → top.style: "jacket"（拉链合上的连帽衫/卫衣只露领口内搭用 hoodie + detail:"zipper"，不要画成大敞开夹克；西装用 suit）；短裙 "skirt"，长裙/连衣裙 "longskirt"，超短热裤（露出大腿）用 "hotpants"，齐膝短裤用 "shorts"；鞋：高筒/中筒靴才用 "boot"，皮鞋/高跟鞋/玛丽珍/低帮踝鞋用 "loafer"
-- 帽子：全包棒球帽才用 "cap"；露脸安全帽/工地帽/骑行头盔用 hat.style: "helmet"（color=帽壳、color2=帽檐，同时保持正常肤色/eyes/mouth）；斜戴迷你小礼帽/贝雷帽/头顶一侧装饰帽（露出刘海）必须用 hat.style: "minihat"（绝不要用 cap 盖死额头）
+- 长外套/巫师袍/斗篷/夹克 → top.style: "jacket"（闭合长褂/中式褂/扣紧大衣/拉链外套用 detail:"zipper"，color=外套主色、accent=领口点缀、extra=盘扣/纽扣，绝不要画成中间一大条亮色敞开夹克；拉链合上的连帽衫用 hoodie + detail:"zipper"；西装用 suit）；短裙 "skirt"，长裙/连衣裙 "longskirt"，超短热裤（露出大腿）用 "hotpants"，齐膝短裤用 "shorts"；鞋：高筒/中筒靴才用 "boot"，皮鞋/高跟鞋/玛丽珍/低帮踝鞋用 "loafer"
+- 帽子：全包棒球帽才用 "cap"；露脸安全帽/工地帽/骑行头盔用 hat.style: "helmet"（color=帽壳、color2=帽檐，同时保持正常肤色/eyes/mouth）；正戴在头顶但露出刘海的圆帽/中式帽/贝雷帽/魔女帽/礼帽/水手帽用 hat.style: "roundhat"（color=帽身、color2=中央帽徽/符箓）；斜戴在一侧的迷你小礼帽/头顶侧饰帽用 hat.style: "minihat"（绝不要用 cap 盖死额头）
 - 斜刘海 hair.bangs 默认 "none"，仅一整只眼被完全遮住时才设 "left"/"right"
 - 叠穿外层填 top.overtop，独立手套填 gloves，头饰填 hairAcc（side="left" 为角色左侧=画面右）
 - 左胸四色小徽章填 top.emblem: "badge" + top.badgeColors；胸口标志仅在确有大号图形符号时选 ${ENUM.emblem.join("|")}，纽扣/领结/花边设 "none" 并用 design 细画
@@ -16,25 +16,24 @@ const LIKENESS_RULES_ZH = `像度规则（64×64 UV，不编造字段）：
 
 /** Concise likeness rules for vision image prompt (English). */
 const LIKENESS_RULES_EN = `Rules (64×64 UV, no invented fields):
-- subject FIRST: "roblox" (Roblox/Lego toy; match actual mouth: "open" if open laughing mouth, "smile" if curved smile, "flat" if neutral/serious; eyes "round" for simple dot eyes), "anime" (anime/VTuber->eyes "anime"), "cartoon" (mascot/chibi->eyes "wide"), "armor" (mech/armored/masked), or "human" (real photo).
+- subject FIRST: "roblox" (Roblox/Lego; mouth:"open" laughing|"smile"|"flat"; eyes:"round"), "anime" (anime/VTuber→"anime"), "cartoon" (mascot→"wide"), "armor" (mech/masked), "human" (photo).
 - Long/twin-tail hair→hair.style MUST be "long". Feminine/anime→slim:true; "slit"/"angled"/"visor" mask/helmet only.
-- Coats/wizard robes/cloaks/open jackets→top.style "jacket" (accent=inner chest shirt; zipped hoodie w/ collar V→"hoodie"+detail:"zipper"; blazer+tie→"suit"). Skirt:"skirt"|"longskirt"; thigh-baring shorts→"hotpants" (knee→"shorts"). bottom.accent=belt/sash/trim. Tall boots:"boot"; low/heels:"loafer".
-- Hats: "cap" full-forehead only; open-face hard hats/bike helmets→"helmet" (color=shell, color2=brim, visible face/mouth); side/beret hats showing bangs→"minihat".
-- hair.bangs="none" unless one eye fully hidden. Overtop→top.overtop; gloves→gloves; hairAcc (side="left"=wearer left); crest→emblem "badge"+badgeColors (NOT buttons/bows→"none", use "design").
-- Fabric hero/ninja→"bodysuit", cape in top.cape, bare hands→top.gloves=false, mask→hat "mask" (color2=dark rim), eyes "angled"|"slit"|"visor", hair/mouth "none".
+- Coats/wizard robes/jackets→top.style "jacket": closed/mandarin coat→detail:"zipper" (color=coat, accent=collar, extra=clasp); open jacket→detail:"plain" (accent=inner chest shirt); zipped hoodie→"hoodie"+detail:"zipper"; blazer→"suit". Skirt:"skirt"|"longskirt"; thigh shorts→"hotpants" (knee→"shorts"). bottom.accent=belt/sash/trim. Boots:"boot"; low/heels:"loafer".
+- Hats: "cap" full-forehead; open hard/bike helmet→"helmet" (shell/brim, bare face); centered round/mandarin/beret/witch/sailor hat above bangs→"roundhat" (color=hat, color2=center crest); side mini hat→"minihat".
+- hair.bangs="none" unless 1 eye hidden. Overtop→top.overtop; gloves→gloves; hairAcc (side="left"=wearer left); crest→emblem "badge"+badgeColors (NOT buttons/bows→"none", use "design").
+- Hero/ninja→"bodysuit", cape in top.cape, bare hands→top.gloves=false, mask→hat "mask" (color2=dark rim), eyes "angled"|"slit"|"visor", hair/mouth "none".
 - Armor/mech→top "armor" (plate/trim/glow), helmet→hat "helmet" (shell/faceplate), hair "none", reactor→detail "emblem"+emblem "reactor".
-- No solid hair-colored cube; keep unmasked face readable. Prefer shade: "rich". Never output "art".`;
+- No solid hair-colored cube; readable unmasked face. Prefer shade: "rich". Never output "art".`;
 
 /** Compact V2 pixel-design protocol: lightweight by default, compact slash-rows only when base fields miss key motifs. */
 function designRules(style?: SkinStyleId) {
-  return `V2 pixel design (optional, last key):
-Renderer adds shading.
+  return `V2 pixel design (optional, last key; renderer shades):
 - Lightweight mode: simple photos matched above→OMIT "design".
-- Detailed anime/fantasy/costume: 2-4 patches on bodyO.front / rLegO.front / headO.front for focal details (cravat/buttons, waist bow/gem, thigh garter, prints). Don't duplicate base clothes.
+- Anime/fantasy/costume: 2-4 patches on bodyO.front/rLegO.back/rArmO/headO.front (cravat, buttons, waist bow, coat tails, prints). Visible glowing motifs (fire butterflies/runes/gems): bright core (#fff4c0)+halo (#ff8a24) on dark bodyO/rArmO/rLegO.back!
 - Compact "/"-joined rows: "design":{"palette":{"A":"#247788","B":"#71ddee"},"patches":[{"part":"bodyO","face":"front","x":2,"y":3,"rows":".AA./ABBA/.AA."}]}
 - Limit: 1-4 patches, <=80 cells, <=8 keys. "." skips, "-" clears overlay.
-- part: head(8x8), body(8x12), rArm/lArm/rLeg/lLeg(4x12), +O=overlay (r=wearer right). face: front|back|left|right|top|bottom. mirror:true mirrors opposite side. Keep eyes clear unless masked.
-- Zones: body y=1-5 chest, 7-9 waist; leg y=1-4 thigh (garters/rings y=2-4, clear of socks), 6-9 sock, 10-11 low shoe.
+- part: head(8x8), body(8x12), rArm/lArm/rLeg/lLeg(4x12), +O=overlay (r=wearer right). face: front|back|left|right|top|bottom. mirror:true mirrors side. Keep eyes clear.
+- Zones: body y=1-5 chest, 7-9 waist; leg y=1-4 thigh, 6-9 sock, 10-11 low shoe.
 ${style && style !== "classic" ? "Themed outfit replaces body/limbs: only design head/hair." : ""}`.trim();
 }
 
@@ -59,7 +58,7 @@ ${designRules(style)}
 }
 
 export const IMAGE_PARAM_PROMPT =
-  "Image to 64x64 Minecraft skin. Compact JSON object only. Match colors, face, hair (twin tails: hair.style long), armor, helmet and footwear. No invented emblem or glow.";
+  "Image to 64x64 Minecraft skin. Compact JSON object only. Match colors, face, hair (twin tails: hair.style long), armor, helmet and footwear. No invented emblem or glow unless visible.";
 
 /** Concise vision prompt matching the SkinSpec + compact V2 design contract. */
 export function buildImagePrompt(notes: string, style?: SkinStyleId): string {

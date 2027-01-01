@@ -616,6 +616,42 @@ function hat(p: Painter, S: SkinSpec) {
       p.px("headO", "right", 3, 1, hr.dark, 0);
     }
     p.lockOn = prevLock;
+  } else if (H.style === "roundhat") {
+    // Centered high-perched round / mandarin / beret / witch / sailor hat on headO:
+    // Full contoured 3D crown on top + strictly y=0..1 brim around all 4 sides, leaving y=2..3
+    // forehead bangs and x=0,7 side hair locks completely unobstructed (never a heavy y=0..2 bucket).
+    const hr = makeRamp(c);
+    const tr = makeRamp(trim);
+    const hasDistinctTrim = trim.toLowerCase() !== c.toLowerCase();
+    const prevLock = p.lockOn;
+    p.lockOn = true;
+    // Full rounded top crown (8x8): darker brim ring + mid crown + lifted center highlight.
+    p.fill("headO", "top", hr.dark, 0.25);
+    p.rect("headO", "top", 1, 1, 6, 6, c, 0.3);
+    p.rect("headO", "top", 2, 2, 4, 4, hr.light, 0.25);
+    // Subtle corner rounding on top brim.
+    [[0, 0], [7, 0], [0, 7], [7, 7]].forEach(([x, y]) => p.px("headO", "top", x, y, hr.deep, 0));
+    // All 4 sides: y=0 rounded crown band, y=1 sculpted brim edge (NEVER touches y=2 bangs!).
+    SIDES.forEach((f) => {
+      p.rect("headO", f, 0, 0, 8, 1, c, 0.25);
+      p.px("headO", f, 0, 0, hr.dark, 0);
+      p.px("headO", f, 7, 0, hr.dark, 0);
+      p.rect("headO", f, 0, 1, 8, 1, hr.dark, 0.2);
+      p.rect("headO", f, 1, 1, 6, 1, hr.mid, 0.15);
+      p.px("headO", f, 0, 1, hr.deep, 0);
+      p.px("headO", f, 7, 1, hr.deep, 0);
+    });
+    // Centered 2x2 front hat crest / talisman / emblem (x=3..4, y=0..1) when color2 differs from hat body.
+    if (hasDistinctTrim) {
+      p.px("headO", "front", 3, 0, tr.hi, 0);
+      p.px("headO", "front", 4, 0, trim, 0);
+      p.px("headO", "front", 3, 1, trim, 0);
+      p.px("headO", "front", 4, 1, tr.dark, 0);
+      // Subtle thin ribbon/band hint on back & sides at y=1 center
+      p.px("headO", "back", 3, 1, trim, 0);
+      p.px("headO", "back", 4, 1, trim, 0);
+    }
+    p.lockOn = prevLock;
   } else if (H.style === "crown") {
     // Open golden crown band around the brow on headO (no solid top lid).
     const gem = trim;
@@ -1401,11 +1437,19 @@ function top(p: Painter, S: SkinSpec) {
     }
     const jacketH = fullTop ? 12 : topRows; // full y=0..11 untucked, or y=0..9 above skirts/hotpants/belted waist
     if (isZip) {
-      // Zipped jacket: inner shirt V-neck collar only at y=0..1 + center zipper line + continuous 3D panels.
+      // Closed / zipped / buttoned coat or jacket: inner collar ONLY at y=0..1 + closed dark front + clasp/zipper.
+      const hasExtraClasp = e.toLowerCase() !== m.toLowerCase() && e.toLowerCase() !== a.toLowerCase();
       p.rect("body", "front", 2, 0, 4, 1, a, 0.25);
       p.rect("body", "front", 3, 1, 2, 1, a, 0.25);
       p.rect("body", "front", 3, 2, 2, jacketH - 2, mr.dark, 0.2);
-      p.px("body", "front", 3, 2, "#cfd5de", 0);
+      p.px("body", "front", 3, 2, hasExtraClasp ? e : "#cfd5de", 0);
+      if (hasExtraClasp) {
+        p.px("body", "front", 4, 2, e, 0);
+        if (jacketH >= 7) {
+          p.px("body", "front", 3, 5, e, 0);
+          p.px("body", "front", 4, 5, e, 0);
+        }
+      }
       p.rect("bodyO", "front", 0, 0, 3, jacketH, m, 0.45);
       p.rect("bodyO", "front", 5, 0, 3, jacketH, m, 0.45);
       p.px("bodyO", "front", 2, 0, mr.dark, 0);
@@ -1996,12 +2040,13 @@ function socks(p: Painter, S: SkinSpec) {
   const B = S.bottom.style;
   if (K.style === "none" || B === "jeans" || B === "longskirt") return;
   const knee = K.style === "knee";
-  const y0 = knee ? 6 : B === "hotpants" || B === "skirt" ? 9 : 8;
-  const ys = knee ? [y0, y0 + 2] : [y0];
+  // Keep ankle socks 2px tall above low shoes (y=8..9) so the sock body stays cleanly visible under the 1px top trim,
+  // and paint only a single crisp 1px top cuff/trim on knee socks (y=6) instead of thick candy-cane stripes.
+  const y0 = knee ? 6 : 8;
   ["rLeg", "lLeg"].forEach((k) =>
     SIDES.forEach((f) => {
       p.rect(k, f, 0, y0, 4, 12 - y0, K.color, 0.6);
-      ys.forEach((y) => p.rect(k, f, 0, y, 4, 1, K.stripe, 0));
+      p.rect(k, f, 0, y0, 4, 1, K.stripe, 0);
     }),
   );
 }

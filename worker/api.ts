@@ -1050,6 +1050,12 @@ async function refineSkin(request: Request, env: Env): Promise<Response> {
   if (!jobId) {
     return withCookies(apiError(400, "invalid_input", "Generate a skin before refining."), guest.setCookie);
   }
+  if (!instruction) {
+    return withCookies(
+      apiError(400, "invalid_input", "Pick a focus chip or describe what you want AI Refine to fix."),
+      guest.setCookie,
+    );
+  }
 
   // Prevent concurrent double-submit on the same job.
   const inflight = liveRefineProgress.get(`${guest.subjectId}:${jobId}`);

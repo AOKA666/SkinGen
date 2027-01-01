@@ -1534,3 +1534,52 @@ test("photo mech keeps independent plates, short feet and an unlit console", () 
     assert.equal(front("rLeg",1,11), "6f4d11");
   }
 });
+
+test("roundhat perches cleanly at y=0..1 preserving bangs, closed coat clasps stay dark, and socks keep single top cuff", () => {
+  const spec = sanitize({
+    subject: "anime",
+    slim: true,
+    skin: "#f6d7c6",
+    hair: { style: "long", color: "#5c3b34" },
+    hat: { style: "roundhat", color: "#1c181a", color2: "#e8d28e" },
+    top: { style: "jacket", color: "#1f191c", accent: "#a82428", detail: "zipper", extra: "#e2ba58" },
+    bottom: { style: "hotpants", color: "#1a171c", accent: "#d4af52" },
+    socks: { style: "knee", color: "#f4f2ee", stripe: "#c42c28" },
+    shoes: { style: "loafer", color: "#161418" },
+  });
+  assert.equal(spec.hat.style, "roundhat");
+
+  const { pixels, rep } = render(spec, false);
+  assert.equal(rep.baseHole, 0);
+  assert.equal(rep.stray, 0);
+  assert.equal(rep.partial, 0);
+
+  const P = parts(true);
+  // 1) roundhat covers full top crown + y=0..1 with centered gold crest at x=3..4, while y=2 stays bangs (not black hat!)
+  const [hox, hoy] = rect(P.headO, "front");
+  const hatSide = ((hoy + 0) * 64 + (hox + 1)) * 4;
+  assert.ok(pixels[hatSide + 3] === 255 && pixels[hatSide]! < 60, "roundhat left crown at y=0 must be dark hat");
+  const hatCrest = ((hoy + 0) * 64 + (hox + 3)) * 4;
+  assert.ok(pixels[hatCrest]! > 180 && pixels[hatCrest + 1]! > 150, "roundhat center crest at (3,0) must show gold color2");
+  const [hfx, hfy] = rect(P.head, "front");
+  const bangsRow2 = ((hfy + 2) * 64 + (hfx + 2)) * 4;
+  assert.ok(pixels[bangsRow2]! > 60 && pixels[bangsRow2]! > pixels[bangsRow2 + 2]!, "forehead bangs at y=2 must stay brown hair, not crushed by hat");
+
+  // 2) Closed coat (jacket + zipper) keeps chest center dark at y=4 (NOT wide open red inner strip)
+  const [bx, by] = rect(P.body, "front");
+  const chestCenter = ((by + 4) * 64 + (bx + 3)) * 4;
+  assert.ok(pixels[chestCenter]! < 65, `closed coat chest center y=4 should stay dark, got rgb(${pixels[chestCenter]},${pixels[chestCenter + 1]},${pixels[chestCenter + 2]})`);
+
+  // 3) Knee socks paint 1px red top trim at y=6 and CLEAN white sock body at y=7,8,9 (no extra red candy stripe at y=8!)
+  const [lx, ly] = rect(P.rLeg, "front");
+  const sockTop = ((ly + 6) * 64 + (lx + 1)) * 4;
+  const sockMid = ((ly + 8) * 64 + (lx + 1)) * 4;
+  assert.ok(pixels[sockTop]! > 140 && pixels[sockTop + 2]! < 80, "sock top trim at y=6 should be red");
+  assert.ok(pixels[sockMid]! > 190 && pixels[sockMid + 1]! > 190 && pixels[sockMid + 2]! > 185, "sock body at y=8 should stay clean white");
+
+  // 4) Image prompt stays < 4800 chars and mentions roundhat + glowing motifs
+  const prompt = buildImagePrompt("");
+  assert.ok(prompt.length < 4800, `expected buildImagePrompt < 4800 chars, got ${prompt.length}`);
+  assert.match(prompt, /roundhat/);
+  assert.match(prompt, /glowing motifs/i);
+});
