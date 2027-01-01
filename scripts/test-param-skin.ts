@@ -1608,6 +1608,8 @@ test("universal top.hem renders long closed coat, open knee coat, and backtail w
   const jeansPeekY9 = ((rly + 9) * 64 + (rlx + 1)) * 4;
   assert.equal(lc.pixels[coatFrontY7 + 3], 255, "long coat must cover rLegO.front down to y=7..8");
   assert.ok(lc.pixels[coatFrontY7]! < 60, "long coat overlay must be dark coat color");
+  const coatSeamY4 = ((rfy + 4) * 64 + (rfx + 3)) * 4;
+  assert.ok(lc.pixels[coatSeamY4]! < 55, "gold top.extra must NOT turn the closed coat center seam into a bright vertical spine");
   assert.equal(lc.pixels[coatBelowY9 + 3], 0, "rLegO.front y=9 must stay open so jeans cuff peeks out above shoes");
   assert.ok(lc.pixels[jeansPeekY9 + 2]! > lc.pixels[jeansPeekY9]! + 35, "blue jeans must peek cleanly at rLeg y=9");
 

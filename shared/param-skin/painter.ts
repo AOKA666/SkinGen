@@ -1191,6 +1191,16 @@ function isFullLengthTop(S: SkinSpec): boolean {
   return S.top.style === "hoodie" || S.top.style === "jacket" || S.top.style === "suit";
 }
 
+function closedCoatSeamColor(coatHex: string, extraHex: string, accentHex: string, darkFallback: string): string {
+  const lc = extraHex.toLowerCase();
+  if (lc === coatHex.toLowerCase() || lc === accentHex.toLowerCase()) return darkFallback;
+  const [r, g, b] = rgb(extraHex);
+  const spread = Math.max(r, g, b) - Math.min(r, g, b);
+  // Only blend neutral silver/grey/white zippers into a continuous front seam;
+  // never smear colorful gold/yellow/red button or emblem accents into a vertical spine down the chest & legs.
+  return spread <= 28 ? mix(coatHex, extraHex, 0.4) : darkFallback;
+}
+
 function top(p: Painter, S: SkinSpec) {
   const T = S.top;
   const m = T.color;
@@ -1458,10 +1468,8 @@ function top(p: Painter, S: SkinSpec) {
     if (isZip) {
       // Closed / zipped / buttoned coat or jacket: unified 3D front panel with crisp collar + sleek 1px vertical front zipper/seam.
       const hasDistinctCollar = a.toLowerCase() !== m.toLowerCase();
-      const hasDistinctSeam = e.toLowerCase() !== m.toLowerCase() && e.toLowerCase() !== a.toLowerCase();
       const isLongCoat = T.hem === "thigh" || T.hem === "knee" || T.hem === "long";
-      // Subtle continuous vertical seam/zipper tone (blended smoothly on dark coats instead of blocky horizontal dashes).
-      const seamCol = hasDistinctSeam ? mix(m, e, 0.52) : mr.dark;
+      const seamCol = closedCoatSeamColor(m, e, a, mr.dark);
       if (hasDistinctCollar) {
         p.rect("body", "front", 2, 0, 4, 1, a, 0.2);
         p.rect("body", "front", 3, 1, 2, 1, a, 0.2);
@@ -2579,11 +2587,8 @@ function paintCoatHem(p: Painter, S: SkinSpec) {
     S.top.style === "jacket" &&
     S.top.detail !== "zipper" &&
     S.top.accent.toLowerCase() !== S.top.color.toLowerCase();
-  const hasDistinctSeam =
-    S.top.detail === "zipper" &&
-    S.top.extra.toLowerCase() !== m.toLowerCase() &&
-    S.top.extra.toLowerCase() !== S.top.accent.toLowerCase();
-  const seamCol = hasDistinctSeam ? mix(m, S.top.extra, 0.52) : mr.dark;
+  const seamCol =
+    S.top.detail === "zipper" ? closedCoatSeamColor(m, S.top.extra, S.top.accent, mr.dark) : mr.dark;
 
   // Ensure bodyO sides/back flow uninterrupted into leg overlays with NO waist band cut.
   p.rect("bodyO", "back", 0, 10, 8, 2, m, 0.28);
