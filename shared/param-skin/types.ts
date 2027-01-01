@@ -108,6 +108,8 @@ export type SkinSpec = {
   photo?: {
     backpack?: string;
     sleeves?: "sleeveless" | "short" | "elbow" | "long" | "none";
+    slitDress?: "left" | "right";
+    armBand?: string;
     strap?: "left" | "right" | "both";
     headphones?: string;
     necklace?: string;

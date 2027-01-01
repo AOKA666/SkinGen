@@ -51,7 +51,7 @@ export type SessionResponse = {
    * backend that has not shipped it yet may omit the field.
    */
   gem_balance?: GemBalance;
-  analytics: { ga4_configured: boolean };
+  analytics: { ga4_configured: boolean; excluded?: boolean };
   turnstile: { configured: boolean };
 };
 
@@ -83,8 +83,6 @@ export type EntitlementResponse = {
   gem_balance?: GemBalance;
   /** True once the one-time sign-in gem grant has been issued (idempotent per user). */
   gem_grant_claimed?: boolean;
-  /** True when this signed-in user still has their one-time free AI Refine try available. */
-  refine_free_available?: boolean;
 };
 
 /** Non-blocking copyright soft notice; never interrupts the generate flow. */

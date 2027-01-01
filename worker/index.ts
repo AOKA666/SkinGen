@@ -11,8 +11,11 @@ import {
   reportCheckoutFailedFromResponse,
   reportCheckoutStartedFromResponse,
 } from "./analytics-events";
+import { readSignedInUser } from "./auth";
+import { hasAnalyticsExcludedEmails, isAnalyticsExcludedEmail } from "./preview-unlimited";
+import { cookieValue } from "./session";
 import { injectShareMetaIntoHtml, loadShareOgMeta } from "./share";
-import { isPreview, type Env } from "./types";
+import { cookieName, isPreview, type Env } from "./types";
 import { bindJpegDecWasm } from "./jpeg-decode";
 import { bindWebpDecWasm } from "./webp-decode";
 import jpegDecWasm from "./vendor/mozjpeg_dec.wasm";
@@ -78,6 +81,17 @@ const ANALYTICS_IMAGE_SOURCES = [
 
 function analyticsCsp(): string {
   return `script-src ${ANALYTICS_SCRIPT_SOURCES}; connect-src ${ANALYTICS_CONNECT_SOURCES}; img-src ${ANALYTICS_IMAGE_SOURCES}`;
+}
+
+async function isAnalyticsExcludedRequest(request: Request, env: Env): Promise<boolean> {
+  if (!hasAnalyticsExcludedEmails(env)) return false;
+  if (!cookieValue(request, cookieName(env, "session"))) return false;
+  try {
+    const user = await readSignedInUser(env, request);
+    return isAnalyticsExcludedEmail(env, user?.email);
+  } catch {
+    return false;
+  }
 }
 
 function htmlShouldNoindex(env: Env, path: string, status: number, host: string): boolean {
@@ -228,12 +242,23 @@ export default {
         if (path === "/api/_site/events" && request.method === "POST") {
           // Shipsite measurement kit endpoint: must answer (never 404). Rows
           // go to the site's own D1 DB binding, table shipsite_events
-          // (migrations/0009_shipsite_events.sql).
-          res = await handleSiteEventPost(request, env, ctx);
+          // (migrations/0009_shipsite_events.sql). Excluded owner accounts
+          // receive a normal 200 without storing a row.
+          if (await isAnalyticsExcludedRequest(request, env)) {
+            res = new Response(JSON.stringify({ ok: true, received: true }), {
+              status: 200,
+              headers: { "content-type": "application/json; charset=utf-8" },
+            });
+          } else {
+            res = await handleSiteEventPost(request, env, ctx);
+          }
         } else {
           res = await handleApi(request, env, url, ctx);
           if (isCheckoutPost) {
-            if (res.status === 200) {
+            const excluded = await isAnalyticsExcludedRequest(request, env);
+            if (excluded) {
+              void checkoutReqClone?.body?.cancel().catch(() => undefined);
+            } else if (res.status === 200) {
               void checkoutReqClone?.body?.cancel().catch(() => undefined);
               // checkout_started: once the provider checkout actually exists.
               res = await reportCheckoutStartedFromResponse(request, env, ctx, res, path);
@@ -250,7 +275,11 @@ export default {
           headers: { "content-type": "application/json; charset=utf-8" },
         });
         if (isCheckoutPost) {
-          await reportCheckoutFailedFromResponse(request, env, ctx, errRes, path, checkoutReqClone);
+          if (await isAnalyticsExcludedRequest(request, env)) {
+            void checkoutReqClone?.body?.cancel().catch(() => undefined);
+          } else {
+            await reportCheckoutFailedFromResponse(request, env, ctx, errRes, path, checkoutReqClone);
+          }
         }
         return applyCommonHeaders(errRes, env, true);
       }

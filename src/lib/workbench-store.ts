@@ -30,6 +30,7 @@ import {
 import { PRESETS } from "./presets";
 import { safeReturnTo } from "./safe-return";
 import { DEFAULT_SKIN_STYLE, type SkinStyleId } from "@shared/skin-styles";
+import { setAnalyticsExcluded } from "./site-events";
 
 export type Phase =
   | "empty"
@@ -424,6 +425,7 @@ function sleep(ms: number): Promise<void> {
 
 /** Apply a session without clobbering an in-flight generate or a visible result. */
 export function applySession(session: SessionResponse): void {
+  setAnalyticsExcluded(Boolean(session.analytics?.excluded));
   const remaining = remainingFromSession(session);
   const exhausted = isRemainingEmpty(remaining);
   const phase = state.phase;

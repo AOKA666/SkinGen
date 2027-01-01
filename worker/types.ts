@@ -59,6 +59,12 @@ export interface Env {
    */
   PREVIEW_UNLIMITED_GEN_EMAILS?: string;
   PRODUCTION_UNLIMITED_GEN_EMAILS?: string;
+  /**
+   * Worker secret/env. Comma-separated full emails excluded from analytics
+   * events (shipsite_events and third-party tags). Default empty. Never put a
+   * value in wrangler defaults or frontend JS.
+   */
+  ANALYTICS_EXCLUDED_EMAILS?: string;
   /** Waffo merchant id for Prompt Sift (secret). Never log the value. */
   WAFFO_MERCHANT_ID?: string;
   /** Waffo RSA private key PEM or raw base64 for Prompt Sift / checkout signing (secret). Never log the value. */

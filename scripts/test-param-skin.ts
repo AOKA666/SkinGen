@@ -1608,6 +1608,8 @@ test("universal top.hem renders long closed coat, open knee coat, and backtail w
   const jeansPeekY9 = ((rly + 9) * 64 + (rlx + 1)) * 4;
   assert.equal(lc.pixels[coatFrontY7 + 3], 255, "long coat must cover rLegO.front down to y=7..8");
   assert.ok(lc.pixels[coatFrontY7]! < 60, "long coat overlay must be dark coat color");
+  const coatSeamY4 = ((rfy + 4) * 64 + (rfx + 3)) * 4;
+  assert.ok(lc.pixels[coatSeamY4]! < 55, "gold top.extra must NOT turn the closed coat center seam into a bright vertical spine");
   assert.equal(lc.pixels[coatBelowY9 + 3], 0, "rLegO.front y=9 must stay open so jeans cuff peeks out above shoes");
   assert.ok(lc.pixels[jeansPeekY9 + 2]! > lc.pixels[jeansPeekY9]! + 35, "blue jeans must peek cleanly at rLeg y=9");
 
@@ -1644,4 +1646,76 @@ test("universal top.hem renders long closed coat, open knee coat, and backtail w
   const imgPrompt = buildImagePrompt("");
   assert.ok(imgPrompt.length < 4800, `expected buildImagePrompt < 4800 chars, got ${imgPrompt.length}`);
   assert.match(imgPrompt, /top\.hem/);
+});
+
+test("slit dress mirrors the exposed leg and keeps front hair on both models", () => {
+  for (const slim of [true, false]) for (const slitDress of ["left", "right"]) {
+    const spec = sanitize({ slim, photo: { slitDress, sleeves: "sleeveless", armBand: "#bf2020" }, eyes: { style: "anime" }, hair: { style: "long" },
+      top: { style: "tshirt" }, bottom: { style: "longskirt" } });
+    assert.equal(spec.bottom.style, "longskirt");
+    const { pixels, rep } = render(spec, false);
+    assert.equal(rep.baseHole + rep.stray + rep.partial, 0);
+    const P = parts(slim);
+    const alpha = (part: keyof typeof P, row: number, col = 0) => {
+      const [x, y] = rect(P[part], "front");
+      return pixels[4 * ((y + row) * 64 + x + col) + 3];
+    };
+    assert.equal(alpha("bodyO", 3), 255);
+    assert.equal(alpha("rLegO", 4), slitDress === "right" ? 0 : 255);
+    assert.equal(alpha("lLegO", 6), slitDress === "left" ? 0 : 255);
+    assert.equal(alpha("lLegO", 4, 3), slitDress === "left" ? 0 : 255);
+  }
+});
+
+test("long anime fringe leaves both irises and eye whites visible", () => {
+  const spec = sanitize({ photo: {}, hair: { style: "long" }, hat: { style: "none" },
+    eyes: { style: "anime", color: "#a32b32" } });
+  const { pixels } = render(spec, false);
+  for (const y of [4, 5]) {
+    for (const x of [1, 2, 5, 6]) assert.equal(pixels[((8+y)*64+40+x)*4+3], 0);
+    const green = (x: number) => pixels[((8+y)*64+8+x)*4+1];
+    assert.ok(green(1) > green(2) && green(6) > green(5));
+  }
+});
+
+test("closed coat renders emblems on bodyO, photo sneakers preserve ankle socks, and coat hems suppress hotpants waist belt", () => {
+  const P = parts(false);
+  // 1) Closed jacket (detail:"zipper") with star emblem renders gold star ON bodyO.front (not buried under bodyO!)
+  const starCoat = sanitize({
+    slim: false,
+    top: { style: "jacket", color: "#1c2234", accent: "#1c2234", detail: "zipper", emblem: "star", extra: "#f2ca52" },
+    bottom: { style: "jeans", color: "#202430", accent: "#202430" },
+  });
+  const sc = render(starCoat, false);
+  const [box, boy] = rect(P.bodyO, "front");
+  const starPx = ((boy + 3) * 64 + (box + 3)) * 4;
+  assert.ok(sc.pixels[starPx]! > 200 && sc.pixels[starPx + 1]! > 165, "star emblem on closed jacket must render visibly on bodyO.front");
+
+  // 2) Photo mode shorts + ankle socks + sneakers keeps white sock visible at y=9 (not wiped by shoe y=9!)
+  const sockSneaker = sanitize({
+    slim: false,
+    photo: { waist: "plain" },
+    bottom: { style: "shorts", color: "#242c3c", accent: "#242c3c" },
+    socks: { style: "ankle", color: "#f4f4f6", stripe: "#c42c2c" },
+    shoes: { style: "sneaker", color: "#181a22" },
+  });
+  const ss = render(sockSneaker, false);
+  const [rlx, rly] = rect(P.rLeg, "front");
+  const sockY9 = ((rly + 9) * 64 + (rlx + 1)) * 4;
+  assert.ok(ss.pixels[sockY9]! > 180 && ss.pixels[sockY9 + 1]! > 180, "photo sneakers must not overwrite white ankle sock at y=9");
+
+  // 3) Long coat over hotpants suppresses conflicting bright belt bar on bodyO.front y=9
+  const coatOverHotpants = sanitize({
+    slim: false,
+    top: { style: "jacket", hem: "long", color: "#1a1a22", accent: "#1a1a22", detail: "zipper" },
+    bottom: { style: "hotpants", color: "#1a1a22", accent: "#e84040" },
+  });
+  const ch = render(coatOverHotpants, false);
+  const waistY9 = ((boy + 9) * 64 + (box + 1)) * 4;
+  assert.ok(ch.pixels[waistY9]! < 70, "long coat over hotpants must not get cut by a bright red belt at bodyO y=9");
+
+  // 4) Prompt warns not to trigger hair.bangs for winking and stays < 4800 chars
+  const imgPrompt = buildImagePrompt("");
+  assert.ok(imgPrompt.length < 4800, `expected buildImagePrompt < 4800 chars, got ${imgPrompt.length}`);
+  assert.match(imgPrompt, /not winking/i);
 });

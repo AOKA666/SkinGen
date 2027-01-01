@@ -4,6 +4,7 @@ import {
   siteConfig,
   type AnalyticsTags,
 } from "../lib/site-config";
+import { isAnalyticsExcluded } from "../lib/site-events";
 
 // Vite SPA equivalent of a "use client" analytics component: it renders
 // nothing (return null); on production builds only (`npm run
@@ -151,7 +152,7 @@ function injectAnalyticsTags(tags: AnalyticsTags) {
 export default function AnalyticsTags() {
   useEffect(() => {
     // Preview and dev builds inject nothing at all.
-    if (!isProductionBuild) return;
+    if (!isProductionBuild || isAnalyticsExcluded()) return;
 
     let cancelled = false;
 
@@ -160,7 +161,7 @@ export default function AnalyticsTags() {
     // appended to document.head.
     void (async () => {
       const loaded = await loadSiteConfig();
-      if (cancelled) return;
+      if (cancelled || isAnalyticsExcluded()) return;
       if (loaded) {
         const tags = siteConfig.analyticsTags;
         if (!tags) return;

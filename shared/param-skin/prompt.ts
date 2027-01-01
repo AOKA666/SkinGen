@@ -7,7 +7,7 @@ const LIKENESS_RULES_ZH = `像度规则（64×64 UV，不编造字段）：
 - 长发/双马尾/过肩 → hair.style 必须是 "long"；发色贴近原述；偏女性/二次元 → slim: true，二次元大眼用 eyes.style: "anime"，卡通大白眼用 "wide"
 - 长外套/巫师袍/斗篷/夹克 → top.style: "jacket"（闭合长褂/中式褂/扣紧大衣/拉链外套用 detail:"zipper"，color=外套主色、accent=领口点缀、extra=盘扣/纽扣，绝不要画成中间一大条亮色敞开夹克；拉链合上的连帽衫用 hoodie + detail:"zipper"；西装用 suit）；凡衣摆过腰的外套/风衣/长袍/燕尾服必须填 top.hem（"thigh"到大腿中段、"knee"到膝盖、"long"到小腿/脚踝露出裤脚与鞋、"backtail"纯后燕尾不挡前腿）；短裙 "skirt"，长裙/连衣裙 "longskirt"，超短热裤（露出大腿）用 "hotpants"，齐膝短裤用 "shorts"；鞋：高筒/中筒靴才用 "boot"，皮鞋/高跟鞋/玛丽珍/低帮踝鞋用 "loafer"
 - 帽子：全包棒球帽才用 "cap"；露脸安全帽/工地帽/骑行头盔用 hat.style: "helmet"（color=帽壳、color2=帽檐，同时保持正常肤色/eyes/mouth）；正戴在头顶但露出刘海的圆帽/中式帽/贝雷帽/魔女帽/礼帽/水手帽用 hat.style: "roundhat"（color=帽身、color2=中央帽徽/符箓）；斜戴在一侧的迷你小礼帽/头顶侧饰帽用 hat.style: "minihat"（绝不要用 cap 盖死额头）
-- 斜刘海 hair.bangs 默认 "none"，仅一整只眼被完全遮住时才设 "left"/"right"
+- 斜刘海 hair.bangs 默认 "none"，仅一整只眼被头发完全遮住时才设 "left"/"right"（眨眼/闭眼不要设 bangs）
 - 叠穿外层填 top.overtop，独立手套填 gloves，头饰填 hairAcc（side="left" 为角色左侧=画面右）
 - 左胸四色小徽章填 top.emblem: "badge" + top.badgeColors；胸口标志仅在确有大号图形符号时选 ${ENUM.emblem.join("|")}，纽扣/领结/花边设 "none" 并用 design 细画
 - 紧身战衣/忍者用 top.style: "bodysuit"（非 armor）；披风色只放 top.cape；裸手设 top.gloves: false；面罩设 hat.style: "mask" + hair.style: "none" + mouth: "none"
@@ -20,7 +20,7 @@ const LIKENESS_RULES_EN = `Rules (64×64 UV, no invented fields):
 - Long/twin-tail hair→hair.style MUST be "long". Feminine/anime→slim:true; "slit"/"angled"/"visor" mask/helmet only.
 - Coats/wizard robes/jackets→"jacket": closed/mandarin coat→detail:"zipper" (accent=collar, extra=clasp); open→detail:"plain" (accent=inner chest shirt); zipped hoodie→"hoodie"+detail:"zipper"; blazer→"suit". Below-waist hem→top.hem:"thigh"|"knee"|"long" (calf/ankle coat/robe)|"backtail" (rear tails). Skirt:"skirt"|"longskirt"; thigh shorts→"hotpants" (knee→"shorts"). bottom.accent=belt/sash/trim. Boots:"boot"; low:"loafer".
 - Hats: "cap" full-forehead; open hard/bike helmet→"helmet" (shell/brim, bare face); centered round/mandarin/beret/witch/sailor hat above bangs→"roundhat" (color=hat, color2=center crest); side mini hat→"minihat".
-- hair.bangs="none" unless 1 eye hidden. Overtop→top.overtop; gloves→gloves; hairAcc (side="left"=wearer left); crest→emblem "badge"+badgeColors (NOT buttons/bows→"none", use "design").
+- hair.bangs="none" unless hair hides 1 eye (not winking). Overtop→top.overtop; gloves→gloves; hairAcc (side="left"=wearer left); crest→emblem "badge"+badgeColors (NOT buttons/bows→"none", use "design").
 - Hero/ninja→"bodysuit", cape in top.cape, bare hands→top.gloves=false, mask→hat "mask" (color2=dark rim), eyes "angled"|"slit"|"visor", hair/mouth "none".
 - Armor/mech→top "armor" (plate/trim/glow), helmet→hat "helmet" (shell/faceplate), hair "none", reactor→detail "emblem"+emblem "reactor".
 - No solid hair-colored cube; readable unmasked face. Prefer shade: "rich". Never output "art".`;
@@ -79,8 +79,9 @@ shoes:{style:${ENUM.shoes.join("|")},color:hex}
 texture:${ENUM.texture.join("|")}, shade:${ENUM.shade.join("|")}
 photo:{sleeves?:"sleeveless"|"short"|"elbow"|"long",waist:"loose"|"belt"|"plain",fringe:bool,digits:str,ink:hex,backpack?:hex,strap?:"left"|"right"|"both",headphones?:hex,necklace?:hex,watch?:hex,wrist?:"left"|"right"}
 armor?:{arms:hex,forearms:hex,thighs:hex,panel?:hex,palms?:hex,luminousEyes:bool,lowFeet:bool}
-- Mechs require armor. Separate torso(top), arms, forearms, fists(gloves), thighs, shins(bottom), feet(shoes, lowFeet for short). Console: panel=frame, top.extra=inset. Only visible lights justify reactor, palms or luminousEyes.
-Photo cues (omit absent; ignore background; waist-cropped→dark jeans):
+- Mechs: armor, torso=top, fists=gloves, shins=bottom, lowFeet=short shoes. Console: panel=frame, top.extra=inset. Reactor/palms/luminousEyes only if lit.
+Omit absent; ignore background; waist-cropped→dark jeans:
+- longskirt: photo.slitDress=exposed leg (wearer left/right). photo.armBand=hex.
 - Tank/sleeveless→sleeves="sleeveless", tshirt plain, accent=color, no overtop. Jackets/hoodies/coats→sleeves="long" unless short/rolled. waist="belt" ONLY if visible. No headband from hair shine.
 - Plaid overshirt→jacket+detail="plaid", color=ground, extra=check, accent=inner shirt (or ground if closed). Numeric shirt→detail="plain", emblem="none", photo.digits+ink.
 ${LIKENESS_RULES_EN}${styleHint ? `\n${styleHint}` : ""}

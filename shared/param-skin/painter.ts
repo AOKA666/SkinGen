@@ -127,6 +127,11 @@ const HAIR: Record<string, { f: number[]; b: number[]; s: number[] }> = {
   spiky: { f: [4, 2, 3, 2, 2, 3, 2, 4], b: [5, 4, 5, 4, 4, 5, 4, 5], s: [5, 4, 3, 3, 3, 3, 3, 4] },
 };
 
+function openAnimeFace(S: SkinSpec) {
+  return S.photo && S.eyes.style === "anime" && S.hair.style === "long" &&
+    S.hat.style === "none" && (!S.hair.bangs || S.hair.bangs === "none");
+}
+
 function eyes(p: Painter, S: SkinSpec) {
   const ec = S.eyes.color;
   const st = S.eyes.style;
@@ -152,7 +157,7 @@ function eyes(p: Painter, S: SkinSpec) {
   // Skip heavy brown brows on bald Roblox/Lego heads (never affects human/anime portraits).
   if (
     !(S.photo?.fringe && S.hair.style === "short" && S.hat.style === "none" && S.top.style !== "bodysuit") &&
-    !(isRoblox && S.hair.style === "none")
+    !(isRoblox && S.hair.style === "none") && !openAnimeFace(S)
   ) {
     [1, 2, 5, 6].forEach((x) => p.px("head", "front", x, 3, brow, 0));
   }
@@ -164,7 +169,7 @@ function eyes(p: Painter, S: SkinSpec) {
     // soft lower sclera rim, and luminous jewel lower iris.
     const er = makeRamp(ec);
     const deepIris = mix(er.deep, "#1c1930", 0.45);
-    const jewelIris = mix(er.light, "#ffffff", 0.28);
+    const jewelIris = openAnimeFace(S) ? ec : mix(er.light, "#ffffff", 0.28);
     const softSclera = mix(er.hi, "#eef2ff", 0.62);
     const catchlight = "#f8faff";
     // Top row: outer catchlight, inner deep upper iris/pupil
@@ -395,8 +400,15 @@ function hair(p: Painter, S: SkinSpec) {
     p.px("headO", "front", 4, 1, hi, 0);
     // Feathery center lock tip at y=2 (above eye/brow line) for anime-grade silhouette.
     if (S.hair.style === "long") {
-      p.px("headO", "front", 3, 2, hi, 0);
-      p.px("headO", "front", 4, 2, light, 0);
+      if (openAnimeFace(S)) {
+        for (const x of [1, 6]) {
+          p.px("headO", "front", x, 3, dark, 0);
+          p.px("headO", "front", x === 1 ? 2 : 5, 2, mid, 0);
+        }
+      } else {
+        p.px("headO", "front", 3, 2, hi, 0);
+        p.px("headO", "front", 4, 2, light, 0);
+      }
       // Tapered outer face-framing side-lock tips at y=6 on headO (leaves cheeks/mouth open).
       p.px("headO", "front", 0, 6, deep, 0.2);
       p.px("headO", "front", 7, 6, deep, 0.2);
@@ -471,6 +483,10 @@ function longHairHang(p: Painter, S: SkinSpec) {
       p.px("bodyO", "left", 3, y, y === 4 ? dark : mid, 0.35);
       p.px("bodyO", "left", 2, y, y === 2 ? light : c, 0.35);
     }
+  }
+  if (openAnimeFace(S) && !S.photo?.backpack && !S.photo?.headphones) {
+    p.pat("bodyO", "front", ["dc....cd", "dc....cd", "dh....cd", "dc....d.", ".d....c.", ".c......"],
+      { d: dark, c, h: light }, 0);
   }
   // Connect asymmetric side-swept bangs seamlessly onto the front shoulder (bodyO.front).
   if (S.hair.bangs === "left" || S.hair.bangs === "right") {
@@ -1072,6 +1088,7 @@ function paintEmblemOnBody(
   col: string,
   accent: string,
   badgeColors?: [string, string, string, string],
+  targetPart: "body" | "bodyO" = "body",
 ) {
   if (!emblem || emblem === "none") return;
   p.lockOn = true;
@@ -1096,7 +1113,7 @@ function paintEmblemOnBody(
   p.lockOn = true;
   if (emblem === "spider") {
     p.pat(
-      "body",
+      targetPart,
       "front",
       [
         "..k..k..",
@@ -1111,7 +1128,7 @@ function paintEmblemOnBody(
       2,
     );
     p.pat(
-      "body",
+      targetPart,
       "back",
       [
         "..k..k..",
@@ -1124,11 +1141,11 @@ function paintEmblemOnBody(
       4,
     );
   } else if (emblem === "star") {
-    p.pat("body", "front", ["...aa...", ".aaaaaa.", "..aaaa..", "..a..a.."], { a: col }, 0, 0, 2);
+    p.pat(targetPart, "front", ["...aa...", ".aaaaaa.", "..aaaa..", "..a..a.."], { a: col }, 0, 0, 2);
   } else if (emblem === "heart") {
-    p.pat("body", "front", [".aa..aa.", "aaaaaaaa", ".aaaaaa.", "..aaaa..", "...aa..."], { a: col }, 0, 0, 2);
+    p.pat(targetPart, "front", [".aa..aa.", "aaaaaaaa", ".aaaaaa.", "..aaaa..", "...aa..."], { a: col }, 0, 0, 2);
   } else if (emblem === "lightning") {
-    p.pat("body", "front", ["....aa..", "...aa...", "..aaaa..", "...aa...", "..aa...."], { a: col }, 0, 0, 2);
+    p.pat(targetPart, "front", ["....aa..", "...aa...", "..aaaa..", "...aa...", "..aa...."], { a: col }, 0, 0, 2);
   } else if (emblem === "shield" || emblem === "crest") {
     // Bold superhero pentagon/diamond shield preserving actual emblem colors (e.g. yellow + red).
     const border = accent;
@@ -1136,7 +1153,7 @@ function paintEmblemOnBody(
     const hi = mix(col, "#fff0a8", 0.35);
     const dk = mul(border, 0.78);
     p.pat(
-      "body",
+      targetPart,
       "front",
       [
         ".BBBBBB.",
@@ -1153,7 +1170,7 @@ function paintEmblemOnBody(
     );
   } else if (emblem === "reactor") {
     const core = mix(col, "#ffffff", 0.45);
-    p.pat("body", "front", ["..aaaa..", ".aaccaa.", ".aaccaa.", "..aaaa.."], { a: col, c: core }, 0, 0, 2);
+    p.pat(targetPart, "front", ["..aaaa..", ".aaccaa.", ".aaccaa.", "..aaaa.."], { a: col, c: core }, 0, 0, 2);
   }
   p.lockOn = false;
 }
@@ -1173,6 +1190,16 @@ function isFullLengthTop(S: SkinSpec): boolean {
   if (S.photo?.waist === "belt") return false;
   if (S.photo) return true;
   return S.top.style === "hoodie" || S.top.style === "jacket" || S.top.style === "suit";
+}
+
+function closedCoatSeamColor(coatHex: string, extraHex: string, accentHex: string, darkFallback: string): string {
+  const lc = extraHex.toLowerCase();
+  if (lc === coatHex.toLowerCase() || lc === accentHex.toLowerCase()) return darkFallback;
+  const [r, g, b] = rgb(extraHex);
+  const spread = Math.max(r, g, b) - Math.min(r, g, b);
+  // Only blend neutral silver/grey/white zippers into a continuous front seam;
+  // never smear colorful gold/yellow/red button or emblem accents into a vertical spine down the chest & legs.
+  return spread <= 28 ? mix(coatHex, extraHex, 0.4) : darkFallback;
 }
 
 function top(p: Painter, S: SkinSpec) {
@@ -1442,10 +1469,8 @@ function top(p: Painter, S: SkinSpec) {
     if (isZip) {
       // Closed / zipped / buttoned coat or jacket: unified 3D front panel with crisp collar + sleek 1px vertical front zipper/seam.
       const hasDistinctCollar = a.toLowerCase() !== m.toLowerCase();
-      const hasDistinctSeam = e.toLowerCase() !== m.toLowerCase() && e.toLowerCase() !== a.toLowerCase();
       const isLongCoat = T.hem === "thigh" || T.hem === "knee" || T.hem === "long";
-      // Subtle continuous vertical seam/zipper tone (blended smoothly on dark coats instead of blocky horizontal dashes).
-      const seamCol = hasDistinctSeam ? mix(m, e, 0.52) : mr.dark;
+      const seamCol = closedCoatSeamColor(m, e, a, mr.dark);
       if (hasDistinctCollar) {
         p.rect("body", "front", 2, 0, 4, 1, a, 0.2);
         p.rect("body", "front", 3, 1, 2, 1, a, 0.2);
@@ -1493,7 +1518,9 @@ function top(p: Painter, S: SkinSpec) {
       p.rect("bodyO", f, 0, 0, 4, jacketH, m, 0.45);
       p.rect("bodyO", f, 0, jacketH - 1, 4, 1, mr.dark, 0.35);
     });
-    if (T.emblem && T.emblem !== "none") paintEmblemOnBody(p, T.emblem, e, a, T.badgeColors);
+    if (T.emblem && T.emblem !== "none") {
+      paintEmblemOnBody(p, T.emblem, e, a, T.badgeColors, isZip ? "bodyO" : "body");
+    }
   } else {
     // Armor: metallic plates + accent trim + optional chest glow (detail=emblem uses extra).
     const dk = mul(m, 0.72);
@@ -1851,9 +1878,12 @@ function paintLongSkirt(p: Painter, S: SkinSpec) {
       const w = isSideFace ? 4 : 8;
       for (let x = 0; x < 4; x++) {
         const gx = f === "front" ? (k === "rLeg" ? x : x + 4) : f === "back" ? (k === "lLeg" ? x : x + 4) : x;
-        for (let y = 0; y < 10; y++) {
+        const open = S.photo?.slitDress === outerFace;
+        const inward = k === "rLeg" ? x : 3 - x;
+        const length = open && f === "front" ? [0, 1, 3, 6][inward] : open && f === outerFace ? 0 : 10;
+        for (let y = 0; y < length; y++) {
           const factor = drapeFactor(gx, w, y + 3, 12);
-          const isHem = y === 9;
+          const isHem = y === length - 1;
           const isInner = f === innerFace;
           const col =
             isHem && hasTrim
@@ -1905,7 +1935,8 @@ function bottom(p: Painter, S: SkinSpec) {
         p.rect(k, f, 0, 1, 4, 1, thighShadow, 0.2);
       });
     });
-    if (S.photo && S.photo.waist !== "belt") return;
+    const coatCoversWaist = S.top.hem === "thigh" || S.top.hem === "knee" || S.top.hem === "long";
+    if (coatCoversWaist || (S.photo && S.photo.waist !== "belt")) return;
     if (colorDist(a, m) > 35) {
       SIDES.forEach((f) => p.rect("bodyO", f, 0, 9, p.dims("body", f)[0], 1, a, 0.4));
     }
@@ -2450,10 +2481,13 @@ function paintPhotoDetails(p: Painter, S: SkinSpec, d: NonNullable<SkinSpec["pho
     p.rect(k, d.wrist, 1, 8, 2, 2, "#24323e", 0);
     p.px(k, d.wrist, 1, 8, mix(d.watch, white, 0.55), 0);
   }
-  if (S.shoes.style === "sneaker") {
+  if (S.shoes.style === "sneaker" && S.bottom.style !== "longskirt") {
+    const preserveAnkleRow = S.socks.style === "ankle" || S.top.hem === "long";
     for (const leg of ["lLeg", "rLeg"]) {
-      for (const f of SIDES) p.rect(leg, f, 0, 9, 4, 1, mul(S.shoes.color, 0.78), 0);
-      p.rect(leg + "O", "front", 1, 9, 2, 1, mix(S.shoes.color, white, 0.75), 0);
+      if (!preserveAnkleRow) {
+        for (const f of SIDES) p.rect(leg, f, 0, 9, 4, 1, mul(S.shoes.color, 0.78), 0);
+        p.rect(leg + "O", "front", 1, 9, 2, 1, mix(S.shoes.color, white, 0.75), 0);
+      }
       p.px(leg + "O", "front", 1, 10, mix(S.shoes.color, white, 0.54), 0);
     }
   }
@@ -2560,11 +2594,8 @@ function paintCoatHem(p: Painter, S: SkinSpec) {
     S.top.style === "jacket" &&
     S.top.detail !== "zipper" &&
     S.top.accent.toLowerCase() !== S.top.color.toLowerCase();
-  const hasDistinctSeam =
-    S.top.detail === "zipper" &&
-    S.top.extra.toLowerCase() !== m.toLowerCase() &&
-    S.top.extra.toLowerCase() !== S.top.accent.toLowerCase();
-  const seamCol = hasDistinctSeam ? mix(m, S.top.extra, 0.52) : mr.dark;
+  const seamCol =
+    S.top.detail === "zipper" ? closedCoatSeamColor(m, S.top.extra, S.top.accent, mr.dark) : mr.dark;
 
   // Ensure bodyO sides/back flow uninterrupted into leg overlays with NO waist band cut.
   p.rect("bodyO", "back", 0, 10, 8, 2, m, 0.28);
@@ -2627,6 +2658,11 @@ export function paintSkin(p: Painter, S: SkinSpec) {
   shoes(p, S);
   paintGloves(p, S);
   if (S.photo) paintPhotoDetails(p, S, S.photo);
+  if (S.photo?.sleeves === "sleeveless" && S.photo.armBand) {
+    for (const arm of ["rArm", "lArm"]) for (const face of SIDES) {
+      p.rect(arm, face, 0, 2, p.dims(arm, face)[0], 1, S.photo.armBand, 0);
+    }
+  }
   paintCoatHem(p, S);
   if (S.top.cape) paintCape(p, S);
   // After clothes so hanging strands read over bodyO back / neck in 3D.

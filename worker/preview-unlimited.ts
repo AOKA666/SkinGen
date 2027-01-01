@@ -39,3 +39,19 @@ export function sessionGenRemaining(limit: number, used: number, unlimitedGen: b
   if (unlimitedGen) return Math.max(limit, 1);
   return Math.max(0, limit - used);
 }
+
+/** True when ANALYTICS_EXCLUDED_EMAILS contains at least one valid email entry. */
+export function hasAnalyticsExcludedEmails(env: { ANALYTICS_EXCLUDED_EMAILS?: string }): boolean {
+  return previewUnlimitedEmailList(env.ANALYTICS_EXCLUDED_EMAILS).length > 0;
+}
+
+/**
+ * Match a full email from D1 users.email against ANALYTICS_EXCLUDED_EMAILS,
+ * case-insensitively. Never match a public email_hint.
+ */
+export function isAnalyticsExcludedEmail(
+  env: { ANALYTICS_EXCLUDED_EMAILS?: string },
+  email: string | null | undefined,
+): boolean {
+  return emailMatchesPreviewUnlimitedAllowlist(env.ANALYTICS_EXCLUDED_EMAILS, email);
+}

@@ -18,7 +18,7 @@ import {
   SIGN_IN_GEM_GRANT_AMOUNT,
 } from "@contracts/types";
 
-import { notifyGemGranted, notifyGemsShort, reasonCode, track, trackJobOutcome } from "./site-events";
+import { notifyGemGranted, notifyGemsShort, reasonCode, setAnalyticsExcluded, track, trackJobOutcome } from "./site-events";
 import type { SkinStyleId } from "@shared/skin-styles";
 
 export class ApiError extends Error {
@@ -62,8 +62,6 @@ export const API_ERROR_MESSAGES: Record<string, string> = {
   content_blocked: "This request cannot be processed. Please revise the description or image and try again.",
   content_review: "This request cannot be processed. Please revise the description or image and try again.",
   auth_required: "Please sign in to continue.",
-  already_refined: "This skin has already been refined once. Use Edit in 3D for further tweaks.",
-  refine_in_progress: "AI Refine is already running for this skin.",
   ip_quota_exceeded:
     "This network has used its free generation for this month. Your first Google sign-in includes 1 free Emerald. You can also buy more Emeralds.",
   payments_not_configured: "Checkout is currently unavailable.",
@@ -105,6 +103,7 @@ export async function parse<T>(res: Response): Promise<T> {
 
 export async function getSession(): Promise<SessionResponse> {
   const session = await parse<SessionResponse>(await fetch("/api/session", { credentials: "same-origin" }));
+  setAnalyticsExcluded(Boolean(session.analytics?.excluded));
   const url = new URL(window.location.href);
   if (session.subject.subject_type === "user" && url.searchParams.get("from") === "download") {
     url.searchParams.delete("from");
@@ -120,9 +119,11 @@ export async function getSession(): Promise<SessionResponse> {
 }
 
 export async function logoutSession(): Promise<LogoutSuccess> {
-  return parse<LogoutSuccess>(
+  const res = await parse<LogoutSuccess>(
     await fetch("/api/logout", { method: "POST", credentials: "same-origin" }),
   );
+  setAnalyticsExcluded(false);
+  return res;
 }
 
 /** True when the generate endpoint rejected this attempt because identity failed (401 / auth_required). */
@@ -244,54 +245,6 @@ export type GenerateProgressResponse = {
 export async function getGenerateProgress(): Promise<GenerateProgressResponse> {
   const res = await fetch("/api/generate/progress", { credentials: "same-origin" });
   return parse<GenerateProgressResponse>(res);
-}
-
-export type RefineProgressStage = "preparing" | "comparing" | "rendering" | "reviewing";
-
-export type RefineProgressResponse = {
-  ok: true;
-  stage: RefineProgressStage | null;
-};
-
-export async function getRefineProgress(jobId: string): Promise<RefineProgressResponse> {
-  const res = await fetch(`/api/refine/progress?jobId=${encodeURIComponent(jobId)}`, {
-    credentials: "same-origin",
-  });
-  return parse<RefineProgressResponse>(res);
-}
-
-export type RefineSkinResponse = {
-  ok: true;
-  skin_data_url: string;
-  summary: string;
-  changed: boolean;
-  charged?: boolean;
-  used_free_trial?: boolean;
-  entitlement?: Entitlement;
-};
-
-export async function refineGeneratedSkin(opts: {
-  jobId: string;
-  instruction?: string;
-}): Promise<RefineSkinResponse> {
-  try {
-    const res = await fetch("/api/refine", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        jobId: opts.jobId,
-        instruction: opts.instruction?.trim() || "",
-      }),
-    });
-    return await parse<RefineSkinResponse>(res);
-  } catch (err) {
-    if (isInsufficientGemsError(err)) {
-      const info = insufficientGemsInfo(err);
-      notifyGemsShort(info.balance, info.cost);
-    }
-    throw err;
-  }
 }
 
 export function jobRawUrl(jobId: string): string {
