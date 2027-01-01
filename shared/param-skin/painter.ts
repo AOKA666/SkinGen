@@ -1088,6 +1088,7 @@ function paintEmblemOnBody(
   col: string,
   accent: string,
   badgeColors?: [string, string, string, string],
+  targetPart: "body" | "bodyO" = "body",
 ) {
   if (!emblem || emblem === "none") return;
   p.lockOn = true;
@@ -1112,7 +1113,7 @@ function paintEmblemOnBody(
   p.lockOn = true;
   if (emblem === "spider") {
     p.pat(
-      "body",
+      targetPart,
       "front",
       [
         "..k..k..",
@@ -1127,7 +1128,7 @@ function paintEmblemOnBody(
       2,
     );
     p.pat(
-      "body",
+      targetPart,
       "back",
       [
         "..k..k..",
@@ -1140,11 +1141,11 @@ function paintEmblemOnBody(
       4,
     );
   } else if (emblem === "star") {
-    p.pat("body", "front", ["...aa...", ".aaaaaa.", "..aaaa..", "..a..a.."], { a: col }, 0, 0, 2);
+    p.pat(targetPart, "front", ["...aa...", ".aaaaaa.", "..aaaa..", "..a..a.."], { a: col }, 0, 0, 2);
   } else if (emblem === "heart") {
-    p.pat("body", "front", [".aa..aa.", "aaaaaaaa", ".aaaaaa.", "..aaaa..", "...aa..."], { a: col }, 0, 0, 2);
+    p.pat(targetPart, "front", [".aa..aa.", "aaaaaaaa", ".aaaaaa.", "..aaaa..", "...aa..."], { a: col }, 0, 0, 2);
   } else if (emblem === "lightning") {
-    p.pat("body", "front", ["....aa..", "...aa...", "..aaaa..", "...aa...", "..aa...."], { a: col }, 0, 0, 2);
+    p.pat(targetPart, "front", ["....aa..", "...aa...", "..aaaa..", "...aa...", "..aa...."], { a: col }, 0, 0, 2);
   } else if (emblem === "shield" || emblem === "crest") {
     // Bold superhero pentagon/diamond shield preserving actual emblem colors (e.g. yellow + red).
     const border = accent;
@@ -1152,7 +1153,7 @@ function paintEmblemOnBody(
     const hi = mix(col, "#fff0a8", 0.35);
     const dk = mul(border, 0.78);
     p.pat(
-      "body",
+      targetPart,
       "front",
       [
         ".BBBBBB.",
@@ -1169,7 +1170,7 @@ function paintEmblemOnBody(
     );
   } else if (emblem === "reactor") {
     const core = mix(col, "#ffffff", 0.45);
-    p.pat("body", "front", ["..aaaa..", ".aaccaa.", ".aaccaa.", "..aaaa.."], { a: col, c: core }, 0, 0, 2);
+    p.pat(targetPart, "front", ["..aaaa..", ".aaccaa.", ".aaccaa.", "..aaaa.."], { a: col, c: core }, 0, 0, 2);
   }
   p.lockOn = false;
 }
@@ -1517,7 +1518,9 @@ function top(p: Painter, S: SkinSpec) {
       p.rect("bodyO", f, 0, 0, 4, jacketH, m, 0.45);
       p.rect("bodyO", f, 0, jacketH - 1, 4, 1, mr.dark, 0.35);
     });
-    if (T.emblem && T.emblem !== "none") paintEmblemOnBody(p, T.emblem, e, a, T.badgeColors);
+    if (T.emblem && T.emblem !== "none") {
+      paintEmblemOnBody(p, T.emblem, e, a, T.badgeColors, isZip ? "bodyO" : "body");
+    }
   } else {
     // Armor: metallic plates + accent trim + optional chest glow (detail=emblem uses extra).
     const dk = mul(m, 0.72);
@@ -1932,7 +1935,8 @@ function bottom(p: Painter, S: SkinSpec) {
         p.rect(k, f, 0, 1, 4, 1, thighShadow, 0.2);
       });
     });
-    if (S.photo && S.photo.waist !== "belt") return;
+    const coatCoversWaist = S.top.hem === "thigh" || S.top.hem === "knee" || S.top.hem === "long";
+    if (coatCoversWaist || (S.photo && S.photo.waist !== "belt")) return;
     if (colorDist(a, m) > 35) {
       SIDES.forEach((f) => p.rect("bodyO", f, 0, 9, p.dims("body", f)[0], 1, a, 0.4));
     }
@@ -2477,10 +2481,13 @@ function paintPhotoDetails(p: Painter, S: SkinSpec, d: NonNullable<SkinSpec["pho
     p.rect(k, d.wrist, 1, 8, 2, 2, "#24323e", 0);
     p.px(k, d.wrist, 1, 8, mix(d.watch, white, 0.55), 0);
   }
-  if (S.shoes.style === "sneaker") {
+  if (S.shoes.style === "sneaker" && S.bottom.style !== "longskirt") {
+    const preserveAnkleRow = S.socks.style === "ankle" || S.top.hem === "long";
     for (const leg of ["lLeg", "rLeg"]) {
-      for (const f of SIDES) p.rect(leg, f, 0, 9, 4, 1, mul(S.shoes.color, 0.78), 0);
-      p.rect(leg + "O", "front", 1, 9, 2, 1, mix(S.shoes.color, white, 0.75), 0);
+      if (!preserveAnkleRow) {
+        for (const f of SIDES) p.rect(leg, f, 0, 9, 4, 1, mul(S.shoes.color, 0.78), 0);
+        p.rect(leg + "O", "front", 1, 9, 2, 1, mix(S.shoes.color, white, 0.75), 0);
+      }
       p.px(leg + "O", "front", 1, 10, mix(S.shoes.color, white, 0.54), 0);
     }
   }
