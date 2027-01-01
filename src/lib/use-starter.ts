@@ -11,7 +11,7 @@ export function useStarter(active: boolean) {
       .then(data => {
         if (!controller.signal.aborted && data &&
           (import.meta.env.VITE_PACK_PREVIEW === "1" || (data.checkoutOpen && data.starterAvailable))) {
-          setEligible(data.packs.some((p: {sku: string}) => p.sku === "emerald_3"));
+          setEligible(data.packs.some((p: {sku: string}) => p.sku === "emerald_10"));
         }
       }).catch(() => setEligible(false));
     return () => controller.abort();

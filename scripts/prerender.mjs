@@ -273,7 +273,7 @@ const homeBody = `
     <div class="wrap">
       <p class="kicker">Simple pricing</p>
       <h2>Pay per skin — never a monthly subscription</h2>
-      <p>Prepaid Emeralds stay in your account forever: 3 Emeralds for $0.99 on your first purchase, then one-time packs of 20 Emeralds for $5 or 100 Emeralds for $15, with no subscription or auto-renewal. Failed generations are refunded automatically, and 3D preview and pixel editing are always free.</p>
+      <p>Prepaid Emeralds stay in your account forever: 10 Emeralds for $0.99 on your first purchase, then one-time packs of 20 Emeralds for $5 or 100 Emeralds for $15, with no subscription or auto-renewal. Failed generations are refunded automatically, and 3D preview and pixel editing are always free.</p>
       <p><a href="/pricing">View Emerald pricing</a></p>
     </div>
   </section>
@@ -412,7 +412,7 @@ const pages = [
     file: "pricing/index.html",
     title: "AI Minecraft Skin Pricing and Free Tools | SkinGen",
     description:
-      "Prepaid Emeralds for SkinGen AI generations. First purchase: 3 Emeralds for $0.99. Regular packs: 20 Emeralds for $5, 100 Emeralds for $15, with no subscription or auto-renewal.",
+      "Prepaid Emeralds for SkinGen AI generations. First purchase: 10 Emeralds for $0.99. Regular packs: 20 Emeralds for $5, 100 Emeralds for $15, with no subscription or auto-renewal.",
     indexableLater: true,
     breadcrumb: "Pricing",
     body: loadBody("pricing.html"),
@@ -544,7 +544,7 @@ function buildJsonLd(page) {
             },
             {
               "@type": "Offer",
-              name: "3 Emeralds — first purchase only, once per account",
+              name: "10 Emeralds — first purchase only, once per account",
               price: "0.99",
               priceCurrency: "USD",
             },

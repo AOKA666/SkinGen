@@ -1,16 +1,16 @@
 import { apiErrorMessage } from "./api";
 import { track } from "./site-events";
 
-export type PackSku = "emerald_3" | "emerald_20" | "emerald_100";
+export type PackSku = "emerald_10" | "emerald_20" | "emerald_100";
 
 export const PACK_LABELS: Record<PackSku, { name: string; price: string }> = {
-  emerald_3: { name: "3 Emeralds", price: "$0.99" },
+  emerald_10: { name: "10 Emeralds", price: "$0.99" },
   emerald_20: { name: "20 Emeralds", price: "$5.00" },
   emerald_100: { name: "100 Emeralds", price: "$15.00" },
 };
 
 export function isPackSku(value: string | null | undefined): value is PackSku {
-  return value === "emerald_3" || value === "emerald_20" || value === "emerald_100";
+  return value === "emerald_10" || value === "emerald_20" || value === "emerald_100";
 }
 
 /**

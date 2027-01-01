@@ -27,7 +27,7 @@ type CatalogResponse = {
 };
 
 const PUBLIC_CATALOG: CatalogPack[] = [
-  { sku: "emerald_3", amountCents: 99, amountUsd: "0.99", emeralds: 3, productName: "3 Emeralds" },
+  { sku: "emerald_10", amountCents: 99, amountUsd: "0.99", emeralds: 10, productName: "10 Emeralds" },
   { sku: "emerald_20", amountCents: 500, amountUsd: "5.00", emeralds: 20, productName: "20 Emeralds" },
   { sku: "emerald_100", amountCents: 1500, amountUsd: "15.00", emeralds: 100, productName: "100 Emeralds" },
 ];
@@ -138,7 +138,7 @@ export default function PricingPage() {
   useEffect(() => {
     if (checkoutSuccess || !pendingBuySku || status !== "open" || autoBuyStarted.current) return;
     if (preview) { setReview(pendingBuySku); return; }
-    if (!packs.some(p => p.sku === pendingBuySku) || (pendingBuySku === "emerald_3" && !starterAvailable)) {
+    if (!packs.some(p => p.sku === pendingBuySku) || (pendingBuySku === "emerald_10" && !starterAvailable)) {
       setResumingSku(pendingBuySku);
       setResumeError("The Starter pack is unavailable for this account. Please choose a regular pack below.");
       return;
@@ -261,7 +261,7 @@ export default function PricingPage() {
         button.disabled = true;
         button.setAttribute("aria-disabled", "true");
         button.textContent = "Checking availability…";
-      } else if (!preview && (status === "closed" || (sku === "emerald_3" && !starterAvailable))) {
+      } else if (!preview && (status === "closed" || (sku === "emerald_10" && !starterAvailable))) {
         button.disabled = true;
         button.textContent = "Currently unavailable";
       } else if (busy === pack.sku) {
@@ -271,7 +271,7 @@ export default function PricingPage() {
       } else {
         button.disabled = false;
         button.removeAttribute("aria-disabled");
-        button.textContent = preview ? "Review pack" : status === "signed_out" ? "Continue with Google" : "Review purchase";
+        button.textContent = preview ? (sku === "emerald_10" ? "Review 10 for $0.99" : "Review pack") : status === "signed_out" ? "Continue with Google" : "Review purchase";
         button.setAttribute("aria-label", button.textContent + " for " + pack.productName + " at " + formatUsd(pack.amountUsd));
       }
     });
@@ -372,7 +372,7 @@ export default function PricingPage() {
         {review && <>
           <h2>{PACK_LABELS[review].name} · {PACK_LABELS[review].price}</h2>
           <p>One-time purchase. No subscription.</p>
-          {review === "emerald_3" && <p>First purchase only, once per Google account.</p>}
+          {review === "emerald_10" && <p>First purchase only, once per Google account.</p>}
           <p>Preview only. No payment will be taken and no Emeralds will be added.</p>
           <button className="btn btn-primary" onClick={() => dialog.current?.close()}>Back to packs</button>
         </>}

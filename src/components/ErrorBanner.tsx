@@ -68,7 +68,7 @@ export default function ErrorBanner() {
           <p className="gem-short-title">{guest ? "This month's free generation is used up" : "You're out of Emeralds"}</p>
           <p>
             {guest
-              ? "Sign in with Google to get 1 extra free Emerald right away, or pick a one-time pack (3 skins for $0.99 on your first purchase)."
+              ? "Sign in with Google to get 1 extra free Emerald right away, or pick a one-time pack (10 skins for $0.99 on your first purchase)."
               : "Pick a one-time Emerald pack to keep generating immediately. Credits never expire and failed generations auto-refund."}
           </p>
           {buyError ? (
@@ -95,21 +95,21 @@ export default function ErrorBanner() {
               </a>
               {showStarter ? (<a
                 className="btn"
-                href={import.meta.env.VITE_PACK_PREVIEW === "1" ? "/pricing?review=emerald_3" : googleAuthUrlForPack("emerald_3")}
+                href={import.meta.env.VITE_PACK_PREVIEW === "1" ? "/pricing?review=emerald_10" : googleAuthUrlForPack("emerald_10")}
                 onClick={() => {
                   track("cta_click", {
                     source: "quota",
                     moment: "quota",
                     action: "start_checkout",
                     target: "checkout",
-                    plan: "emerald_3",
-                    plan_id: "emerald_3",
-                    offer_id: "emerald_3",
+                    plan: "emerald_10",
+                    plan_id: "emerald_10",
+                    offer_id: "emerald_10",
                     guest: true,
                   });
                 }}
               >
-                First purchase · 3 Emeralds — $0.99
+                First purchase · 10 Emeralds — $0.99
               </a>) : <Link className="btn" to="/pricing">View packs</Link>}
               <button
                 type="button"
@@ -129,9 +129,9 @@ export default function ErrorBanner() {
                   type="button"
                   className="btn btn-primary"
                   disabled={buyingSku !== null}
-                  onClick={() => void handleDirectBuy("emerald_3")}
+                  onClick={() => void handleDirectBuy("emerald_10")}
                 >
-                  {buyingSku === "emerald_3" ? "Starting checkout…" : "3 Emeralds — $0.99 · First purchase"}
+                  {buyingSku === "emerald_10" ? "Starting checkout…" : "10 Emeralds — $0.99 · First purchase"}
                 </button>)}
                 <button
                   type="button"

@@ -75,7 +75,7 @@ export interface Env {
   WAFFO_ENV?: string;
   /** Waffo store id (STO_…) for webhook store checks. Plain var or secret. */
   WAFFO_STORE_ID?: string;
-  WAFFO_PRODUCT_ID_EMERALD_3?: string;
+  WAFFO_PRODUCT_ID_EMERALD_10?: string;
   /** One-time product id for emerald_20 (PROD_…). */
   WAFFO_PRODUCT_ID_EMERALD_20?: string;
   /** One-time product id for emerald_100 (PROD_…). */

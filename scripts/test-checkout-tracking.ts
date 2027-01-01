@@ -267,7 +267,7 @@ test("ErrorBanner and PricingPage emit the expected split funnel event props", (
   assert.match(errorBanner, /track\("paywall_shown",\s*\{\s*reason:\s*"quota",\s*moment:\s*"quota",\s*guest\s*\}\)/);
   assert.ok(errorBanner.includes('track("quota_sign_in"'));
   assert.ok(errorBanner.includes('target: "google_auth"'));
-  assert.ok(errorBanner.includes('plan: "emerald_3"'));
+  assert.ok(errorBanner.includes('plan: "emerald_10"'));
   assert.match(errorBanner, /source:\s*"quota"/);
   assert.match(errorBanner, /moment:\s*"quota"/);
 

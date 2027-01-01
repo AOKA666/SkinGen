@@ -384,8 +384,8 @@ export async function handleApi(request: Request, env: Env, url: URL, ctx?: Work
     ).bind(account.subjectId).first();
     return Response.json({
       ok: true, preview: isPreview(env), checkoutOpen: previewTestCheckoutOpen(env),
-      starterAvailable: Boolean(env.WAFFO_PRODUCT_ID_EMERALD_3?.trim()),
-      packs: Object.values(EMERALD_PACKS).filter(p => !prior || p.sku !== "emerald_3"),
+      starterAvailable: Boolean(env.WAFFO_PRODUCT_ID_EMERALD_10?.trim()),
+      packs: Object.values(EMERALD_PACKS).filter(p => !prior || p.sku !== "emerald_10"),
     }, {headers: {"Cache-Control":"private, no-store"}});
   }
   if (path === "/api/payments/order" && method === "GET") {

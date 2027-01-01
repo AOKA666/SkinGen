@@ -183,7 +183,7 @@ function Editor({ job, shareId, slim }: { job: string | null; shareId: string | 
                 {gate.balance}. Top up gems to keep creating custom skins — preset skins and 3D editing stay free.
               </p>
               <div className="btn-row">
-                {showStarter && (<Link className="btn btn-primary" to="/pricing?buy=emerald_3">First purchase · 3 Emeralds — $0.99</Link>)}
+                {showStarter && (<Link className="btn btn-primary" to="/pricing?buy=emerald_10">First purchase · 10 Emeralds — $0.99</Link>)}
                 <Link className="btn btn-primary" to="/pricing?buy=emerald_20">
                   20 Emeralds — $5.00
                 </Link>

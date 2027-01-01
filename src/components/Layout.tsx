@@ -102,7 +102,7 @@ export function Skip() {
 /**
  * Global Emerald wallet feedback, mounted once by InnerChrome on every page:
  * an animated "+1 Emerald" toast for the one-time sign-in grant, and a
- * blocking "not enough gems" recharge overlay (first purchase: 3 for $0.99, regular: 20 for $5 / 100 for $15) when
+ * blocking "not enough gems" recharge overlay (first purchase: 10 for $0.99, regular: 20 for $5 / 100 for $15) when
  * a generation is blocked by the gem wallet.
  */
 export function GemToast() {
@@ -195,9 +195,9 @@ export function GemToast() {
                 type="button"
                 className="btn btn-primary"
                 disabled={buyingSku !== null}
-                onClick={() => void handleDirectBuy("emerald_3")}
+                onClick={() => void handleDirectBuy("emerald_10")}
               >
-                {buyingSku === "emerald_3" ? "Starting checkout…" : "3 Emeralds — $0.99 · First purchase"}
+                {buyingSku === "emerald_10" ? "Starting checkout…" : "10 Emeralds — $0.99 · First purchase"}
               </button>)}
               <button
                 type="button"

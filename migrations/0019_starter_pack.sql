@@ -2,7 +2,7 @@
 CREATE TABLE emerald_orders_new (
   order_id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
-  sku_code TEXT NOT NULL CHECK (sku_code IN ('emerald_3', 'emerald_20', 'emerald_100')),
+  sku_code TEXT NOT NULL CHECK (sku_code IN ('emerald_10', 'emerald_20', 'emerald_100')),
   amount_cents INTEGER NOT NULL,
   emeralds_granted INTEGER NOT NULL,
   currency TEXT NOT NULL DEFAULT 'USD',
@@ -24,7 +24,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_emerald_orders_mor_order ON emerald_orders
 
 
 CREATE UNIQUE INDEX starter_once ON emerald_orders(user_id)
- WHERE sku_code='emerald_3' AND status IN ('created','paid','refunded');
+ WHERE sku_code='emerald_10' AND status IN ('created','paid','refunded');
 CREATE TABLE starter_sessions (
  order_id TEXT PRIMARY KEY, checkout_url TEXT NOT NULL, expires_at TEXT
 );

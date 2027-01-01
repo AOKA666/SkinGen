@@ -73,13 +73,13 @@ export async function createEmeraldCheckoutSession(
   const now = (deps.nowIso ?? (() => new Date().toISOString()))();
   const orderId = (deps.randomId ?? (() => crypto.randomUUID()))();
 
-  const starter = pack.sku === "emerald_3";
+  const starter = pack.sku === "emerald_10";
   if (starter) {
     const paid = await env.DB.prepare("SELECT 1 FROM emerald_orders WHERE user_id=? AND status IN ('paid','refunded')")
       .bind(args.userId).first();
     if (paid) return {ok:false, status:409, code:"starter_used", message:"This pack is for first purchases only."};
     const pending = await env.DB.prepare(
-      "SELECT o.order_id, o.mor_checkout_session_id, s.checkout_url, s.expires_at FROM emerald_orders o JOIN starter_sessions s ON s.order_id=o.order_id WHERE o.user_id=? AND o.sku_code='emerald_3' AND o.status='created'"
+      "SELECT o.order_id, o.mor_checkout_session_id, s.checkout_url, s.expires_at FROM emerald_orders o JOIN starter_sessions s ON s.order_id=o.order_id WHERE o.user_id=? AND o.sku_code='emerald_10' AND o.status='created'"
     ).bind(args.userId).first<{order_id:string; mor_checkout_session_id:string; checkout_url:string; expires_at:string|null}>();
     if (pending) {
       if (!pending.expires_at || !(Date.parse(pending.expires_at) <= Date.now())) {
