@@ -65,6 +65,11 @@ export default function PricingPage() {
   const autoBuyStarted = useRef(false);
 
   useEffect(() => {
+    // The read-only preview has no checkout dependency.
+    if (preview) {
+      setStatus("signed_out");
+      return;
+    }
     let cancelled = false;
     (async () => {
       try {
