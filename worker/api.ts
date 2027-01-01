@@ -1174,16 +1174,36 @@ async function refineSkin(request: Request, env: Env): Promise<Response> {
       onProgress: (stage) => setRefineStage(guest.subjectId, jobId, stage),
     });
 
+    // If conservative auto-audit (or safety guards) produced no net change,
+    // do NOT charge an Emerald, do NOT consume the 1 free trial, and keep current skin intact.
+    if (!refined.changed) {
+      const entitlement = await loadEntitlementForSubject(env, guest);
+      return withCookies(
+        json({
+          ok: true,
+          skin_data_url: `data:image/png;base64,${toBase64(refined.png)}`,
+          summary: refined.summary,
+          changed: false,
+          charged: false,
+          model_id: refined.model_id,
+          used_free_trial: false,
+          entitlement,
+        }),
+        guest.setCookie,
+      );
+    }
+
     setRefineStage(guest.subjectId, jobId, "reviewing");
     const mod = await moderateSkinOutput(env, refined.png);
     if (mod.verdict === "block") {
       return withCookies(apiError(400, "output_blocked", MSG_OUTPUT_BLOCKED), guest.setCookie);
     }
 
-    // Charge ONLY after refinement + safety check succeed:
+    // Charge ONLY after refinement produces an actual improvement + passes safety check:
     // - 1st try per signed-in account: claim unique refine_trial:<user_id> (0 Emerald).
     // - Subsequent tries (or concurrent 2nd click): atomically debit 1 Emerald.
     let usedFreeTrial = false;
+    let charged = false;
     if (guest.subjectType === "user" && !unlimitedGen) {
       const doneAt = nowIso();
       let needDebit = !freeTrialAvailable;
@@ -1215,6 +1235,7 @@ async function refineSkin(request: Request, env: Env): Promise<Response> {
                  (SELECT balance FROM emerald_wallets WHERE user_id = ?), ?, ?, ?)`,
             ).bind(`refine:${refineId}`, guest.subjectId, guest.subjectId, jobId, `refine:${refineId}`, doneAt),
           ]);
+          charged = true;
         } catch {
           const gems = await loadGemState(env, guest.subjectId);
           return withCookies(insufficientGemsResponse(gems?.balance ?? 0), guest.setCookie);
@@ -1233,6 +1254,7 @@ async function refineSkin(request: Request, env: Env): Promise<Response> {
         skin_data_url: `data:image/png;base64,${toBase64(refined.png)}`,
         summary: refined.summary,
         changed: refined.changed,
+        charged,
         model_id: refined.model_id,
         used_free_trial: usedFreeTrial,
         entitlement,

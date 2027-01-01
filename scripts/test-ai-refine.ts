@@ -456,3 +456,69 @@ test("multi-pass iterative refineParamSkin builds pass #2 on top of pass #1 with
     globalThis.fetch = origFetch;
   }
 });
+
+test("conservative auto-audit supports noChange:true and shields bare front thighs on shorts/hotpants", () => {
+  const huTaoBase = sanitize({
+    subject: "anime",
+    slim: true,
+    skin: "#f6d7c6",
+    hair: { style: "long", color: "#5c3b34" },
+    top: { style: "jacket", color: "#3d2824", accent: "#c4302b" },
+    bottom: { style: "hotpants", color: "#221d24", accent: "#b8963e" },
+    socks: { style: "ankle", color: "#f2f0ec", stripe: "#c4302b" },
+    shoes: { style: "loafer", color: "#1d1a1f" },
+  });
+
+  // 1) Explicit noChange:true returns unchanged baseSpec cleanly (so API skips charging Emerald)
+  const kept = applyRefineDelta(
+    huTaoBase,
+    {
+      noChange: true,
+      summary: "Skin already matches cleanly — no changes needed.",
+      specPatch: { hair: { color: "#000000" } },
+    },
+    { autoMode: true },
+  );
+  assert.equal(kept.changed, false);
+  assert.equal(kept.spec.hair.color, "#5c3b34");
+
+  // 2) Auto-audit mode protects bare front thighs on rLegO.front (y=1..5) while keeping back/side coat tails!
+  const autoCoat = applyRefineDelta(
+    huTaoBase,
+    {
+      summary: "Add shaded split coat tails behind the shorts.",
+      design: {
+        palette: { C: "#3a2521", D: "#261715" },
+        patches: [
+          { part: "rLegO", face: "front", x: 0, y: 1, mirror: true, rows: "CD../CD../CD../C..." },
+          { part: "rLegO", face: "back", x: 0, y: 1, mirror: true, rows: "CCCD/CCCD/CCCD/CCCD" },
+          { part: "rLegO", face: "right", x: 2, y: 1, mirror: true, rows: "CD/CD/CD/CD" },
+        ],
+      },
+    },
+    { autoMode: true },
+  );
+  assert.equal(autoCoat.changed, true);
+  const { pixels, rep } = render(autoCoat.spec, false);
+  assert.equal(rep.baseHole, 0);
+  const P = parts(true);
+  const [rfx, rfy] = rect(P.rLegO, "front");
+  const frontThighOverlay = ((rfy + 2) * 64 + (rfx + 0)) * 4;
+  assert.equal(pixels[frontThighOverlay + 3], 0, "auto-audit must NOT cover bare front thighs on rLegO.front");
+  const [rbx, rby] = rect(P.rLegO, "back");
+  const backTailOverlay = ((rby + 2) * 64 + (rbx + 1)) * 4;
+  assert.equal(pixels[backTailOverlay + 3], 255, "back coat tails on rLegO.back must be preserved");
+
+  // 3) Prompt switches cleanly between Conservative Auto-Audit (blank) and Guided Scope-Lock (with focus)
+  const autoPrompt = buildRefinePrompt(huTaoBase, { hasReferenceImage: true });
+  assert.match(autoPrompt, /CONSERVATIVE AUTO-AUDIT MODE/);
+  assert.match(autoPrompt, /"noChange":true/);
+  assert.match(autoPrompt, /up to 6 patches/);
+  const guidedPrompt = buildRefinePrompt(huTaoBase, {
+    hasReferenceImage: true,
+    instruction: "Fix hat, headwear, and hair silhouette",
+  });
+  assert.match(guidedPrompt, /GUIDED REFINE/);
+  assert.match(guidedPrompt, /SCOPE LOCK/);
+  assert.match(guidedPrompt, /up to 16 patches/);
+});

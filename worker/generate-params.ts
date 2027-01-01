@@ -980,7 +980,9 @@ export async function refineParamSkin(env: Env, input: RefineSkinInput): Promise
   }
 
   input.onProgress?.("rendering");
-  const applied = applyRefineDelta(baseSpec, rawDelta);
+  const applied = applyRefineDelta(baseSpec, rawDelta, {
+    autoMode: !String(input.instruction || "").trim(),
+  });
   const assembled = assembleSkinPng(applied.spec);
   return {
     spec: applied.spec,

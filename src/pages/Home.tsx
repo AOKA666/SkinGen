@@ -59,6 +59,27 @@ import { HomeLower, type RemixInspirationItem } from "./HomeLower";
 
 
 
+const REFINE_FOCUS_CHIPS = [
+  { id: "hat-hair", label: "Hat / Hair", prompt: "Fix hat, headwear, and hair silhouette to match the reference" },
+  { id: "outfit-coat", label: "Outfit / Coat", prompt: "Fix coat, top cut, and outfit shape to match the reference" },
+  { id: "colors", label: "Colors", prompt: "Fix inaccurate colors to match the reference closely" },
+  { id: "legs-shoes", label: "Legs / Shoes", prompt: "Fix shorts/skirt cut, socks, and shoes to match the reference" },
+  { id: "details", label: "Details", prompt: "Add missing collar, bow, cuff, or accessory details from the reference" },
+] as const;
+
+type RefineFocusChipId = (typeof REFINE_FOCUS_CHIPS)[number]["id"];
+
+function composeRefineInstruction(chips: readonly RefineFocusChipId[], typed: string): string {
+  const parts: string[] = [];
+  for (const id of chips) {
+    const chip = REFINE_FOCUS_CHIPS.find((c) => c.id === id);
+    if (chip) parts.push(chip.prompt);
+  }
+  const cleanTyped = typed.trim();
+  if (cleanTyped) parts.push(cleanTyped);
+  return parts.join(". ").slice(0, 240);
+}
+
 function isStandardSkinPng(file: File): Promise<boolean> {
   const url = URL.createObjectURL(file);
   return new Promise((resolve) => {
@@ -126,10 +147,12 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [refineInstruction, setRefineInstruction] = useState("");
+  const [refineFocusChips, setRefineFocusChips] = useState<RefineFocusChipId[]>([]);
   const [refineBusy, setRefineBusy] = useState(false);
   const [refineStage, setRefineStage] = useState<RefineProgressStage | null>(null);
   const [refineElapsedSec, setRefineElapsedSec] = useState(0);
   const [refineError, setRefineError] = useState<string | null>(null);
+  const [refineNotice, setRefineNotice] = useState<string | null>(null);
   const [refineSummary, setRefineSummary] = useState<string | null>(null);
   const [originalSkinUrl, setOriginalSkinUrl] = useState<string | null>(null);
   const [refinedSkinUrl, setRefinedSkinUrl] = useState<string | null>(null);
@@ -381,10 +404,12 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
   // Reset AI Refine before/after state whenever a new generated job becomes active.
   useEffect(() => {
     setRefineInstruction("");
+    setRefineFocusChips([]);
     setRefineBusy(false);
     setRefineStage(null);
     setRefineElapsedSec(0);
     setRefineError(null);
+    setRefineNotice(null);
     setRefineSummary(null);
     setOriginalSkinUrl(null);
     setRefinedSkinUrl(null);
@@ -426,17 +451,25 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
     setRefineBusy(true);
     setRefineStage("preparing");
     setRefineError(null);
+    setRefineNotice(null);
     try {
       const res = await refineGeneratedSkin({
         jobId: targetJobId,
         instruction: instructionText,
       });
+      if (!res.changed) {
+        setRefineNotice(
+          `${res.summary || "Your skin already matches cleanly."} No Emerald or free try was used — pick a focus chip or describe a specific tweak if you want changes.`,
+        );
+        return;
+      }
       if (savedOriginalUrl && !originalSkinUrl) setOriginalSkinUrl(savedOriginalUrl);
       setRefinedSkinUrl(res.skin_data_url);
       setViewingRefined(true);
       setRefineCount((n) => n + 1);
       setRefineSummary(res.summary);
       setRefineInstruction("");
+      setRefineFocusChips([]);
       clearEditorPixelCache();
       setLiveTextureActive(false);
       latestSnapshotRef.current = null;
@@ -467,15 +500,21 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingAutoRefine, job?.job_id, skinUrl]);
 
+  const toggleRefineChip = (id: RefineFocusChipId) => {
+    setRefineNotice(null);
+    setRefineFocusChips((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
   const onRefineSkin = async () => {
     if (!job?.job_id || refineBusy || phase === "generating") return;
+    const combinedInstruction = composeRefineInstruction(refineFocusChips, refineInstruction);
     const isSignedIn = session?.subject.subject_type === "user";
     if (!isSignedIn && !entitlement?.gen_unlimited) {
-      redirectToGoogleForRefine(job.job_id, refineInstruction);
+      redirectToGoogleForRefine(job.job_id, combinedInstruction);
       return;
     }
     const savedOriginal = originalSkinUrl ?? skinUrl;
-    await executeRefine(job.job_id, refineInstruction, savedOriginal);
+    await executeRefine(job.job_id, combinedInstruction, savedOriginal);
   };
 
   const switchRefineView = (showRefined: boolean) => {
@@ -1470,6 +1509,23 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                         </div>
                       )}
                       <div className="ai-refine-row">
+                        <div className="ai-refine-chips" role="group" aria-label="Choose what to fix">
+                          {REFINE_FOCUS_CHIPS.map((chip) => {
+                            const active = refineFocusChips.includes(chip.id);
+                            return (
+                              <button
+                                key={chip.id}
+                                type="button"
+                                className={`ai-refine-chip${active ? " is-on" : ""}`}
+                                aria-pressed={active}
+                                disabled={refineBusy}
+                                onClick={() => toggleRefineChip(chip.id)}
+                              >
+                                {chip.label}
+                              </button>
+                            );
+                          })}
+                        </div>
                         <input
                           type="text"
                           className="ai-refine-input"
@@ -1477,11 +1533,14 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                           maxLength={240}
                           disabled={refineBusy}
                           placeholder={
-                            refinedSkinUrl
-                              ? "Refine again (optional focus — blank = auto-match)"
-                              : "Optional focus (e.g. longer coat — blank = auto-match)"
+                            refineFocusChips.length
+                              ? "Add extra detail (optional)"
+                              : "What should AI fix? (e.g. black hat, white socks)"
                           }
-                          onChange={(e) => setRefineInstruction(e.target.value)}
+                          onChange={(e) => {
+                            setRefineNotice(null);
+                            setRefineInstruction(e.target.value);
+                          }}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
                               e.preventDefault();
@@ -1498,22 +1557,46 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                           {refineBusy ? (
                             <>Refining · {formatElapsed(refineElapsedSec)}</>
                           ) : entitlement?.gen_unlimited ? (
-                            <span>{refinedSkinUrl ? "✨ Refine again" : "✨ AI Refine"}</span>
+                            <span>
+                              {refineFocusChips.length || refineInstruction.trim()
+                                ? refinedSkinUrl
+                                  ? "✨ Refine selected"
+                                  : "✨ AI Refine"
+                                : refinedSkinUrl
+                                  ? "✨ Auto-check again"
+                                  : "✨ Safe Auto-Refine"}
+                            </span>
                           ) : session?.subject.subject_type === "user" && entitlement?.refine_free_available ? (
                             <>
-                              <span>{refinedSkinUrl ? "✨ Refine again" : "✨ AI Refine"}</span>
+                              <span>
+                                {refineFocusChips.length || refineInstruction.trim()
+                                  ? refinedSkinUrl
+                                    ? "✨ Refine selected"
+                                    : "✨ AI Refine"
+                                  : "✨ Safe Auto-Refine"}
+                              </span>
                               <span className="ai-refine-cost">Free 1st try</span>
                             </>
                           ) : session?.subject.subject_type === "user" ? (
                             <>
-                              <span>{refinedSkinUrl ? "✨ Refine again" : "✨ AI Refine"}</span>
+                              <span>
+                                {refineFocusChips.length || refineInstruction.trim()
+                                  ? refinedSkinUrl
+                                    ? "✨ Refine selected"
+                                    : "✨ AI Refine"
+                                  : "✨ Safe Auto-Refine"}
+                              </span>
                               <span className="ai-refine-cost">
                                 <EmeraldIcon size={13} />1
                               </span>
                             </>
                           ) : (
                             <>
-                              <span>✨ AI Refine</span>
+                              <span>
+                                {refineFocusChips.length || refineInstruction.trim()
+                                  ? "✨ AI Refine"
+                                  : "✨ Safe Auto-Refine"}
+                              </span>
                               <span className="ai-refine-cost">1 free try</span>
                             </>
                           )}
@@ -1526,7 +1609,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                               {refineStage === "reviewing"
                                 ? "4/4 Final safety check"
                                 : refineStage === "rendering"
-                                  ? "3/4 Redrawing outfit & details"
+                                  ? "3/4 Applying targeted fixes"
                                   : refineStage === "comparing"
                                     ? "2/4 Comparing Front, Side & Back"
                                     : "1/4 Checking request"}
@@ -1552,20 +1635,29 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                             {entitlement?.gen_unlimited
                               ? "Unlimited preview account · Comparing against latest version."
                               : entitlement?.refine_free_available
-                                ? "Using your 1 free try · Failed refines are never charged."
-                                : "1 Emerald only on success · Failed refines are never charged."}
+                                ? "Using your 1 free try · No charge if no fix is needed."
+                                : "1 Emerald only when changes apply · No charge if none needed."}
                           </span>
                         </div>
                       ) : (
                         <span className="ai-refine-note">
-                          {entitlement?.gen_unlimited
-                            ? "Unlimited preview account · Refine as many times as you like."
-                            : session?.subject.subject_type === "user" && entitlement?.refine_free_available
-                              ? "1 free AI Refine included · Then 1 Emerald per refine."
-                              : session?.subject.subject_type === "user"
-                                ? "1 Emerald per refine · Failed refines are never charged."
-                                : "Continues with Google · 1 free try, then 1 Emerald per refine."}
+                          {refineFocusChips.length || refineInstruction.trim()
+                            ? entitlement?.gen_unlimited
+                              ? "Targeted refine · Untouched areas stay locked."
+                              : session?.subject.subject_type === "user" && entitlement?.refine_free_available
+                                ? "Targeted refine · 1 free try included, then 1 Emerald."
+                                : session?.subject.subject_type === "user"
+                                  ? "Targeted refine · 1 Emerald only on success."
+                                  : "Continues with Google · 1 free try, then 1 Emerald."
+                            : entitlement?.gen_unlimited
+                              ? "Tip: pick a focus chip above for best results, or run safe auto-check."
+                              : "Pick a focus chip for best results · Blank auto-check charges nothing if already clean."}
                         </span>
+                      )}
+                      {refineNotice && (
+                        <p className="ai-refine-notice" role="status">
+                          {refineNotice}
+                        </p>
                       )}
                       {refineError && (
                         <div className="ai-refine-error-box" role="alert">
