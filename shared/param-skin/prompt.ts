@@ -5,7 +5,7 @@ import { getSkinStyle, type SkinStyleId } from "../skin-styles";
 const LIKENESS_RULES_ZH = `像度规则（64×64 UV，不编造字段）：
 - 先判断 subject 图片/角色类型：roblox（Roblox 头像/乐高积木小人，按实际表情选 mouth：张嘴大笑用 "open"、微笑用 "smile"、严肃/平嘴用 "flat"；简单圆点眼用 eyes.style:"round"）、anime（二次元/动漫/游戏立绘，用 eyes.style:"anime"）、cartoon（2D/3D 卡通吉祥物/动物拟人，大白眼用 "wide"）、armor（机甲/全套盔甲/蒙面英雄）、human（真人写实，默认）
 - 长发/双马尾/过肩 → hair.style 必须是 "long"；发色贴近原述；偏女性/二次元 → slim: true，二次元大眼用 eyes.style: "anime"，卡通大白眼用 "wide"
-- 长外套/巫师袍/斗篷/夹克 → top.style: "jacket"（闭合长褂/中式褂/扣紧大衣/拉链外套用 detail:"zipper"，color=外套主色、accent=领口点缀、extra=盘扣/纽扣，绝不要画成中间一大条亮色敞开夹克；拉链合上的连帽衫用 hoodie + detail:"zipper"；西装用 suit）；短裙 "skirt"，长裙/连衣裙 "longskirt"，超短热裤（露出大腿）用 "hotpants"，齐膝短裤用 "shorts"；鞋：高筒/中筒靴才用 "boot"，皮鞋/高跟鞋/玛丽珍/低帮踝鞋用 "loafer"
+- 长外套/巫师袍/斗篷/夹克 → top.style: "jacket"（闭合长褂/中式褂/扣紧大衣/拉链外套用 detail:"zipper"，color=外套主色、accent=领口点缀、extra=盘扣/纽扣，绝不要画成中间一大条亮色敞开夹克；拉链合上的连帽衫用 hoodie + detail:"zipper"；西装用 suit）；凡衣摆过腰的外套/风衣/长袍/燕尾服必须填 top.hem（"thigh"到大腿中段、"knee"到膝盖、"long"到小腿/脚踝露出裤脚与鞋、"backtail"纯后燕尾不挡前腿）；短裙 "skirt"，长裙/连衣裙 "longskirt"，超短热裤（露出大腿）用 "hotpants"，齐膝短裤用 "shorts"；鞋：高筒/中筒靴才用 "boot"，皮鞋/高跟鞋/玛丽珍/低帮踝鞋用 "loafer"
 - 帽子：全包棒球帽才用 "cap"；露脸安全帽/工地帽/骑行头盔用 hat.style: "helmet"（color=帽壳、color2=帽檐，同时保持正常肤色/eyes/mouth）；正戴在头顶但露出刘海的圆帽/中式帽/贝雷帽/魔女帽/礼帽/水手帽用 hat.style: "roundhat"（color=帽身、color2=中央帽徽/符箓）；斜戴在一侧的迷你小礼帽/头顶侧饰帽用 hat.style: "minihat"（绝不要用 cap 盖死额头）
 - 斜刘海 hair.bangs 默认 "none"，仅一整只眼被完全遮住时才设 "left"/"right"
 - 叠穿外层填 top.overtop，独立手套填 gloves，头饰填 hairAcc（side="left" 为角色左侧=画面右）
@@ -18,7 +18,7 @@ const LIKENESS_RULES_ZH = `像度规则（64×64 UV，不编造字段）：
 const LIKENESS_RULES_EN = `Rules (64×64 UV, no invented fields):
 - subject FIRST: "roblox" (Roblox/Lego; mouth:"open" laughing|"smile"|"flat"; eyes:"round"), "anime" (anime/VTuber→"anime"), "cartoon" (mascot→"wide"), "armor" (mech/masked), "human" (photo).
 - Long/twin-tail hair→hair.style MUST be "long". Feminine/anime→slim:true; "slit"/"angled"/"visor" mask/helmet only.
-- Coats/wizard robes/jackets→top.style "jacket": closed/mandarin coat→detail:"zipper" (color=coat, accent=collar, extra=clasp); open jacket→detail:"plain" (accent=inner chest shirt); zipped hoodie→"hoodie"+detail:"zipper"; blazer→"suit". Skirt:"skirt"|"longskirt"; thigh shorts→"hotpants" (knee→"shorts"). bottom.accent=belt/sash/trim. Boots:"boot"; low/heels:"loafer".
+- Coats/wizard robes/jackets→"jacket": closed/mandarin coat→detail:"zipper" (accent=collar, extra=clasp); open→detail:"plain" (accent=inner chest shirt); zipped hoodie→"hoodie"+detail:"zipper"; blazer→"suit". Below-waist hem→top.hem:"thigh"|"knee"|"long" (calf/ankle coat/robe)|"backtail" (rear tails). Skirt:"skirt"|"longskirt"; thigh shorts→"hotpants" (knee→"shorts"). bottom.accent=belt/sash/trim. Boots:"boot"; low:"loafer".
 - Hats: "cap" full-forehead; open hard/bike helmet→"helmet" (shell/brim, bare face); centered round/mandarin/beret/witch/sailor hat above bangs→"roundhat" (color=hat, color2=center crest); side mini hat→"minihat".
 - hair.bangs="none" unless 1 eye hidden. Overtop→top.overtop; gloves→gloves; hairAcc (side="left"=wearer left); crest→emblem "badge"+badgeColors (NOT buttons/bows→"none", use "design").
 - Hero/ninja→"bodysuit", cape in top.cape, bare hands→top.gloves=false, mask→hat "mask" (color2=dark rim), eyes "angled"|"slit"|"visor", hair/mouth "none".
@@ -46,7 +46,7 @@ hair: {style: ${ENUM.hair.join("|")}, color: "#rrggbb", bangs?: "none"|"left"|"r
 eyes: {style: ${ENUM.eyes.join("|")}, color: "#rrggbb"}
 hat: {style: ${ENUM.hat.join("|")}, color: "#rrggbb", color2: "#rrggbb"}
 hairAcc?: {style: ${ENUM.hairAcc.join("|")}, color: "#rrggbb", side: "left"|"right"|"both"}
-top: {style: ${ENUM.top.join("|")}, color: "#rrggbb", accent: "#rrggbb", detail: ${ENUM.detail.join("|")}, emblem: ${ENUM.emblem.join("|")}, extra: "#rrggbb", overtop?: {style: "camisole"|"vest"|"apron", color: "#rrggbb", trim?: "#rrggbb"}, badgeColors?: [4 hex], cape?: "#rrggbb", gloves?: bool}
+top: {style: ${ENUM.top.join("|")}, hem?: ${ENUM.hem.join("|")}, color: "#rrggbb", accent: "#rrggbb", detail: ${ENUM.detail.join("|")}, emblem: ${ENUM.emblem.join("|")}, extra: "#rrggbb", overtop?: {style: "camisole"|"vest"|"apron", color: "#rrggbb", trim?: "#rrggbb"}, badgeColors?: [4 hex], cape?: "#rrggbb", gloves?: bool}
 gloves?: {style: "fingerless"|"full", color: "#rrggbb", cuff?: "#rrggbb"}
 bottom: {style: ${ENUM.bottom.join("|")}, color: "#rrggbb", accent: "#rrggbb"}
 socks: {style: ${ENUM.socks.join("|")}, color: "#rrggbb", stripe: "#rrggbb"}
@@ -71,7 +71,7 @@ hair:{style:${ENUM.hair.join("|")},color:hex,bangs?:"none"|"left"|"right"}
 eyes:{style:${ENUM.eyes.join("|")},color:hex}
 hat:{style:${ENUM.hat.join("|")},color:hex,color2:hex}
 hairAcc?:{style:${ENUM.hairAcc.join("|")},color:hex,side:"left"|"right"|"both"}
-top:{style:${ENUM.top.join("|")},color:hex,accent:hex,detail:${ENUM.detail.join("|")},emblem:${ENUM.emblem.join("|")},extra:hex,overtop?:{style:"camisole"|"vest"|"apron",color:hex,trim?:hex},badgeColors?:[4 hex],cape?:hex,gloves?:bool}
+top:{style:${ENUM.top.join("|")},hem?:${ENUM.hem.join("|")},color:hex,accent:hex,detail:${ENUM.detail.join("|")},emblem:${ENUM.emblem.join("|")},extra:hex,overtop?:{style:"camisole"|"vest"|"apron",color:hex,trim?:hex},badgeColors?:[4 hex],cape?:hex,gloves?:bool}
 gloves?:{style:"fingerless"|"full",color:hex,cuff?:hex}
 bottom:{style:${ENUM.bottom.join("|")},color:hex,accent:hex}
 socks:{style:${ENUM.socks.join("|")},color:hex,stripe:hex}

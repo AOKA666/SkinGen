@@ -1583,3 +1583,65 @@ test("roundhat perches cleanly at y=0..1 preserving bangs, closed coat clasps st
   assert.match(prompt, /roundhat/);
   assert.match(prompt, /glowing motifs/i);
 });
+
+test("universal top.hem renders long closed coat, open knee coat, and backtail without holes or front-thigh bleed", () => {
+  const P = parts(false);
+  const [rfx, rfy] = rect(P.rLegO, "front");
+  const [rbx, rby] = rect(P.rLegO, "back");
+  const [rlx, rly] = rect(P.rLeg, "front");
+
+  // 1) Long closed coat (e.g. Law / Matrix / wizard coat): black coat on rLegO y=0..8, blue jeans visible at y=9, boots at y=10..11!
+  const longCoat = sanitize({
+    slim: false,
+    skin: "#d8a882",
+    hat: { style: "roundhat", color: "#f0f0f2", color2: "#222226" },
+    top: { style: "jacket", hem: "long", color: "#1a1a20", accent: "#1a1a20", detail: "zipper", extra: "#e8d670" },
+    bottom: { style: "jeans", color: "#5282c4", accent: "#1a1a20" },
+    shoes: { style: "loafer", color: "#141418" },
+  });
+  assert.equal(longCoat.top.hem, "long");
+  const lc = render(longCoat, false);
+  assert.equal(lc.rep.baseHole, 0);
+  assert.equal(lc.rep.stray, 0);
+  const coatFrontY7 = ((rfy + 7) * 64 + (rfx + 1)) * 4;
+  const coatBelowY9 = ((rfy + 9) * 64 + (rfx + 1)) * 4;
+  const jeansPeekY9 = ((rly + 9) * 64 + (rlx + 1)) * 4;
+  assert.equal(lc.pixels[coatFrontY7 + 3], 255, "long coat must cover rLegO.front down to y=7..8");
+  assert.ok(lc.pixels[coatFrontY7]! < 60, "long coat overlay must be dark coat color");
+  assert.equal(lc.pixels[coatBelowY9 + 3], 0, "rLegO.front y=9 must stay open so jeans cuff peeks out above shoes");
+  assert.ok(lc.pixels[jeansPeekY9 + 2]! > lc.pixels[jeansPeekY9]! + 35, "blue jeans must peek cleanly at rLeg y=9");
+
+  // 2) Open knee coat (jacket + detail plain + distinct accent): outer flaps covered, inner center transparent!
+  const openKnee = sanitize({
+    slim: false,
+    top: { style: "jacket", hem: "knee", color: "#284898", accent: "#f2f0ea", detail: "plain" },
+    bottom: { style: "jeans", color: "#22242c", accent: "#22242c" },
+    shoes: { style: "loafer", color: "#18181e" },
+  });
+  const ok = render(openKnee, false);
+  assert.equal(ok.rep.baseHole, 0);
+  const openFlap = ((rfy + 5) * 64 + (rfx + 0)) * 4;
+  const openCenter = ((rfy + 5) * 64 + (rfx + 3)) * 4;
+  assert.equal(ok.pixels[openFlap + 3], 255, "open knee coat outer flap at (0,5) must be opaque");
+  assert.equal(ok.pixels[openCenter + 3], 0, "open knee coat inner center at (3,5) must stay transparent");
+
+  // 3) Backtail coat (e.g. Hu Tao / Furina): covers rLegO.back y=0..6, leaves rLegO.front 100% transparent!
+  const backtail = sanitize({
+    slim: false,
+    skin: "#f6d7c6",
+    top: { style: "jacket", hem: "backtail", color: "#241b1e", accent: "#a82428", detail: "zipper" },
+    bottom: { style: "hotpants", color: "#1a171c", accent: "#d4af52" },
+    shoes: { style: "loafer", color: "#141418" },
+  });
+  const bt = render(backtail, false);
+  assert.equal(bt.rep.baseHole, 0);
+  const btFront = ((rfy + 3) * 64 + (rfx + 0)) * 4;
+  const btBack = ((rby + 4) * 64 + (rbx + 1)) * 4;
+  assert.equal(bt.pixels[btFront + 3], 0, "backtail must NEVER paint onto rLegO.front over bare thighs");
+  assert.equal(bt.pixels[btBack + 3], 255, "backtail must paint coat tail onto rLegO.back");
+
+  // 4) Prompt includes top.hem guidance and stays < 4800 chars
+  const imgPrompt = buildImagePrompt("");
+  assert.ok(imgPrompt.length < 4800, `expected buildImagePrompt < 4800 chars, got ${imgPrompt.length}`);
+  assert.match(imgPrompt, /top\.hem/);
+});

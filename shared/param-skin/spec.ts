@@ -221,6 +221,9 @@ export function sanitize(r: unknown): SkinSpec {
       accent: col(tp.accent, d.top.accent),
       detail: one(tp.detail, ENUM.detail, d.top.detail),
       extra: col(tp.extra, d.top.extra),
+      ...(typeof tp.hem === "string" && (ENUM.hem as readonly string[]).includes(tp.hem) && tp.hem !== "waist"
+        ? { hem: tp.hem as (typeof ENUM.hem)[number] }
+        : {}),
       ...(typeof tp.emblem === "string" && (ENUM.emblem as readonly string[]).includes(tp.emblem) && tp.emblem !== "none"
         ? { emblem: tp.emblem as (typeof ENUM.emblem)[number] }
         : {}),

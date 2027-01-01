@@ -10,6 +10,7 @@ export const ENUM = {
   hairAcc: ["none", "clip", "bow", "flower", "headband", "ears", "star"] as const,
   hairAccSide: ["left", "right", "both"] as const,
   top: ["tshirt", "hoodie", "sailor", "jacket", "armor", "bodysuit", "suit"] as const,
+  hem: ["waist", "thigh", "knee", "long", "backtail"] as const,
   detail: ["plain", "stripes", "emblem", "web", "vneck", "zipper", "plaid"] as const,
   emblem: ["none", "spider", "reactor", "star", "heart", "lightning", "shield", "crest", "badge"] as const,
   bottom: ["jeans", "shorts", "hotpants", "skirt", "longskirt"] as const,
@@ -30,6 +31,7 @@ export type HatStyle = (typeof ENUM.hat)[number];
 export type HairAccStyle = (typeof ENUM.hairAcc)[number];
 export type HairAccSide = (typeof ENUM.hairAccSide)[number];
 export type TopStyle = (typeof ENUM.top)[number];
+export type HemStyle = (typeof ENUM.hem)[number];
 export type DetailStyle = (typeof ENUM.detail)[number];
 export type EmblemStyle = (typeof ENUM.emblem)[number];
 export type BottomStyle = (typeof ENUM.bottom)[number];
@@ -93,6 +95,8 @@ export type SkinSpec = {
     overtop?: { style: Exclude<OvertopStyle, "none">; color: string; trim?: string };
     /** Optional back cape hex color rendered on body back + bodyO back without bleeding onto arms/legs. */
     cape?: string;
+    /** Optional lower coat/tunic hem extending below the waist onto rLegO/lLegO (waist|thigh|knee|long|backtail). */
+    hem?: HemStyle;
     /** Optional glove override for bodysuit: true = gloved hands, false = bare skin hands. */
     gloves?: boolean;
   };
