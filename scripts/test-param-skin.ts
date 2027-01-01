@@ -1645,3 +1645,33 @@ test("universal top.hem renders long closed coat, open knee coat, and backtail w
   assert.ok(imgPrompt.length < 4800, `expected buildImagePrompt < 4800 chars, got ${imgPrompt.length}`);
   assert.match(imgPrompt, /top\.hem/);
 });
+
+test("slit dress mirrors the exposed leg and keeps front hair on both models", () => {
+  for (const slim of [true, false]) for (const slitDress of ["left", "right"]) {
+    const spec = sanitize({ slim, photo: { slitDress, sleeves: "sleeveless", armBand: "#bf2020" }, eyes: { style: "anime" }, hair: { style: "long" },
+      top: { style: "tshirt" }, bottom: { style: "longskirt" } });
+    assert.equal(spec.bottom.style, "longskirt");
+    const { pixels, rep } = render(spec, false);
+    assert.equal(rep.baseHole + rep.stray + rep.partial, 0);
+    const P = parts(slim);
+    const alpha = (part: keyof typeof P, row: number, col = 0) => {
+      const [x, y] = rect(P[part], "front");
+      return pixels[4 * ((y + row) * 64 + x + col) + 3];
+    };
+    assert.equal(alpha("bodyO", 3), 255);
+    assert.equal(alpha("rLegO", 4), slitDress === "right" ? 0 : 255);
+    assert.equal(alpha("lLegO", 6), slitDress === "left" ? 0 : 255);
+    assert.equal(alpha("lLegO", 4, 3), slitDress === "left" ? 0 : 255);
+  }
+});
+
+test("long anime fringe leaves both irises and eye whites visible", () => {
+  const spec = sanitize({ photo: {}, hair: { style: "long" }, hat: { style: "none" },
+    eyes: { style: "anime", color: "#a32b32" } });
+  const { pixels } = render(spec, false);
+  for (const y of [4, 5]) {
+    for (const x of [1, 2, 5, 6]) assert.equal(pixels[((8+y)*64+40+x)*4+3], 0);
+    const green = (x: number) => pixels[((8+y)*64+8+x)*4+1];
+    assert.ok(green(1) > green(2) && green(6) > green(5));
+  }
+});

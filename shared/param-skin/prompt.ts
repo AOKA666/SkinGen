@@ -79,8 +79,9 @@ shoes:{style:${ENUM.shoes.join("|")},color:hex}
 texture:${ENUM.texture.join("|")}, shade:${ENUM.shade.join("|")}
 photo:{sleeves?:"sleeveless"|"short"|"elbow"|"long",waist:"loose"|"belt"|"plain",fringe:bool,digits:str,ink:hex,backpack?:hex,strap?:"left"|"right"|"both",headphones?:hex,necklace?:hex,watch?:hex,wrist?:"left"|"right"}
 armor?:{arms:hex,forearms:hex,thighs:hex,panel?:hex,palms?:hex,luminousEyes:bool,lowFeet:bool}
-- Mechs require armor. Separate torso(top), arms, forearms, fists(gloves), thighs, shins(bottom), feet(shoes, lowFeet for short). Console: panel=frame, top.extra=inset. Only visible lights justify reactor, palms or luminousEyes.
-Photo cues (omit absent; ignore background; waist-cropped→dark jeans):
+- Mechs: armor, torso=top, fists=gloves, shins=bottom, lowFeet=short shoes. Console: panel=frame, top.extra=inset. Reactor/palms/luminousEyes only if lit.
+Omit absent; ignore background; waist-cropped→dark jeans:
+- longskirt: photo.slitDress=exposed leg (wearer left/right). photo.armBand=hex.
 - Tank/sleeveless→sleeves="sleeveless", tshirt plain, accent=color, no overtop. Jackets/hoodies/coats→sleeves="long" unless short/rolled. waist="belt" ONLY if visible. No headband from hair shine.
 - Plaid overshirt→jacket+detail="plaid", color=ground, extra=check, accent=inner shirt (or ground if closed). Numeric shirt→detail="plain", emblem="none", photo.digits+ink.
 ${LIKENESS_RULES_EN}${styleHint ? `\n${styleHint}` : ""}

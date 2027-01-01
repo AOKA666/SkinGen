@@ -127,6 +127,11 @@ const HAIR: Record<string, { f: number[]; b: number[]; s: number[] }> = {
   spiky: { f: [4, 2, 3, 2, 2, 3, 2, 4], b: [5, 4, 5, 4, 4, 5, 4, 5], s: [5, 4, 3, 3, 3, 3, 3, 4] },
 };
 
+function openAnimeFace(S: SkinSpec) {
+  return S.photo && S.eyes.style === "anime" && S.hair.style === "long" &&
+    S.hat.style === "none" && (!S.hair.bangs || S.hair.bangs === "none");
+}
+
 function eyes(p: Painter, S: SkinSpec) {
   const ec = S.eyes.color;
   const st = S.eyes.style;
@@ -152,7 +157,7 @@ function eyes(p: Painter, S: SkinSpec) {
   // Skip heavy brown brows on bald Roblox/Lego heads (never affects human/anime portraits).
   if (
     !(S.photo?.fringe && S.hair.style === "short" && S.hat.style === "none" && S.top.style !== "bodysuit") &&
-    !(isRoblox && S.hair.style === "none")
+    !(isRoblox && S.hair.style === "none") && !openAnimeFace(S)
   ) {
     [1, 2, 5, 6].forEach((x) => p.px("head", "front", x, 3, brow, 0));
   }
@@ -164,7 +169,7 @@ function eyes(p: Painter, S: SkinSpec) {
     // soft lower sclera rim, and luminous jewel lower iris.
     const er = makeRamp(ec);
     const deepIris = mix(er.deep, "#1c1930", 0.45);
-    const jewelIris = mix(er.light, "#ffffff", 0.28);
+    const jewelIris = openAnimeFace(S) ? ec : mix(er.light, "#ffffff", 0.28);
     const softSclera = mix(er.hi, "#eef2ff", 0.62);
     const catchlight = "#f8faff";
     // Top row: outer catchlight, inner deep upper iris/pupil
@@ -395,8 +400,15 @@ function hair(p: Painter, S: SkinSpec) {
     p.px("headO", "front", 4, 1, hi, 0);
     // Feathery center lock tip at y=2 (above eye/brow line) for anime-grade silhouette.
     if (S.hair.style === "long") {
-      p.px("headO", "front", 3, 2, hi, 0);
-      p.px("headO", "front", 4, 2, light, 0);
+      if (openAnimeFace(S)) {
+        for (const x of [1, 6]) {
+          p.px("headO", "front", x, 3, dark, 0);
+          p.px("headO", "front", x === 1 ? 2 : 5, 2, mid, 0);
+        }
+      } else {
+        p.px("headO", "front", 3, 2, hi, 0);
+        p.px("headO", "front", 4, 2, light, 0);
+      }
       // Tapered outer face-framing side-lock tips at y=6 on headO (leaves cheeks/mouth open).
       p.px("headO", "front", 0, 6, deep, 0.2);
       p.px("headO", "front", 7, 6, deep, 0.2);
@@ -471,6 +483,10 @@ function longHairHang(p: Painter, S: SkinSpec) {
       p.px("bodyO", "left", 3, y, y === 4 ? dark : mid, 0.35);
       p.px("bodyO", "left", 2, y, y === 2 ? light : c, 0.35);
     }
+  }
+  if (openAnimeFace(S) && !S.photo?.backpack && !S.photo?.headphones) {
+    p.pat("bodyO", "front", ["dc....cd", "dc....cd", "dh....cd", "dc....d.", ".d....c.", ".c......"],
+      { d: dark, c, h: light }, 0);
   }
   // Connect asymmetric side-swept bangs seamlessly onto the front shoulder (bodyO.front).
   if (S.hair.bangs === "left" || S.hair.bangs === "right") {
@@ -1851,9 +1867,12 @@ function paintLongSkirt(p: Painter, S: SkinSpec) {
       const w = isSideFace ? 4 : 8;
       for (let x = 0; x < 4; x++) {
         const gx = f === "front" ? (k === "rLeg" ? x : x + 4) : f === "back" ? (k === "lLeg" ? x : x + 4) : x;
-        for (let y = 0; y < 10; y++) {
+        const open = S.photo?.slitDress === outerFace;
+        const inward = k === "rLeg" ? x : 3 - x;
+        const length = open && f === "front" ? [0, 1, 3, 6][inward] : open && f === outerFace ? 0 : 10;
+        for (let y = 0; y < length; y++) {
           const factor = drapeFactor(gx, w, y + 3, 12);
-          const isHem = y === 9;
+          const isHem = y === length - 1;
           const isInner = f === innerFace;
           const col =
             isHem && hasTrim
@@ -2627,6 +2646,11 @@ export function paintSkin(p: Painter, S: SkinSpec) {
   shoes(p, S);
   paintGloves(p, S);
   if (S.photo) paintPhotoDetails(p, S, S.photo);
+  if (S.photo?.sleeves === "sleeveless" && S.photo.armBand) {
+    for (const arm of ["rArm", "lArm"]) for (const face of SIDES) {
+      p.rect(arm, face, 0, 2, p.dims(arm, face)[0], 1, S.photo.armBand, 0);
+    }
+  }
   paintCoatHem(p, S);
   if (S.top.cape) paintCape(p, S);
   // After clothes so hanging strands read over bodyO back / neck in 3D.

@@ -171,6 +171,8 @@ export function sanitize(r: unknown): SkinSpec {
     slim: raw.slim === true,
     ...(raw.photo && typeof raw.photo === "object" ? {
       photo: {
+        slitDress: photo.slitDress === "left" || photo.slitDress === "right" ? photo.slitDress : undefined,
+        armBand: hexOk(photo.armBand) ? col(photo.armBand, "") : undefined,
         sleeves: one(photo.sleeves, ["sleeveless", "short", "elbow", "long", "none"] as const, "none"),
         strap: one(photo.strap, ["left", "right", "both"] as const, "both"),
         backpack: hexOk(photo.backpack) ? col(photo.backpack, "") : undefined,
