@@ -253,7 +253,7 @@ test("createEmeraldCheckoutSession posts signed body and stores order", async ()
         assert.equal(posted.body.productId, "PROD_20");
         assert.equal(posted.body.currency, "USD");
         assert.equal((posted.body.priceSnapshot as { amount: string }).amount, "5.00");
-        assert.equal((posted.body.priceSnapshot as { taxCategory: string }).taxCategory, "digital_goods");
+        assert.equal((posted.body.priceSnapshot as { taxCategory: string }).taxCategory, "saas");
         assert.ok(typeof posted.body.orderMerchantExternalId === "string");
         return new Response(
           JSON.stringify({

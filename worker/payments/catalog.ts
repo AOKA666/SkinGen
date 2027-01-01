@@ -41,5 +41,5 @@ export function parseEmeraldSku(raw: unknown): EmeraldSku | null {
   return null;
 }
 
-/** Tax category for digital prepaid credits. [待确认] if Waffo catalog uses a different category. */
-export const EMERALD_TAX_CATEGORY = "digital_goods";
+/** Match the USD price snapshots in the Waffo store. */
+export const EMERALD_TAX_CATEGORY = "saas";

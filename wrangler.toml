@@ -124,6 +124,7 @@ WAFFO_ENV = "prod"
 # identifiers). Read via worker/payments/config.ts for checkout product lookup
 # and webhook store checks. No private key or signing secret is ever declared here.
 WAFFO_STORE_ID = "STO_5TPaAvA6uLIdCyHhrJ73nJ"
+WAFFO_PRODUCT_ID_EMERALD_10 = "PROD_2ddoMBsk6gkgRLmnKBa2RS"
 WAFFO_PRODUCT_ID_EMERALD_20 = "PROD_44TJE0d2KoVjmhKTMohvDm"
 WAFFO_PRODUCT_ID_EMERALD_100 = "PROD_2nISepNV5WJvhF1TCopmKv"
 FREE_GEN_SUCCESS_LIMIT = "1"
