@@ -128,11 +128,23 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
       ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
       : false,
   );
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(max-width: 860px)").matches
+      : false,
+  );
   const [exampleSpin, setExampleSpin] = useState(() => !reducedMotion);
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     const onChange = () => setReducedMotion(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(max-width: 860px)");
+    const onChange = () => setIsMobile(mq.matches);
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, []);
@@ -717,6 +729,53 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
           ? "PNG, JPEG, WebP, HEIC, AVIF or GIF, up to 20 MB."
           : "Text mode sends source text only. Switch to From image to use a photo.";
 
+  const modeTabs = (
+    <div className="gen-mode-tabs" role="tablist" aria-label="Generate mode">
+      <button
+        type="button"
+        role="tab"
+        className={`gen-mode-tab${genMode === "image" ? " is-on" : ""}`}
+        aria-selected={genMode === "image"}
+        disabled={busy}
+        onClick={() => {
+          setLiveTextureActive(false);
+          setGenMode("image");
+        }}
+      >
+        From image
+      </button>
+      <button
+        type="button"
+        role="tab"
+        className={`gen-mode-tab${genMode === "text" ? " is-on" : ""}`}
+        aria-selected={genMode === "text"}
+        disabled={busy}
+        onClick={() => {
+          setLiveTextureActive(false);
+          setUploadError(null);
+          setGenMode("text");
+        }}
+      >
+        From text
+      </button>
+      <button
+        type="button"
+        role="tab"
+        className={`gen-mode-tab is-free${genMode === "free" ? " is-on" : ""}`}
+        aria-selected={genMode === "free"}
+        disabled={busy}
+        onClick={() => {
+          setLiveTextureActive(false);
+          setUploadError(null);
+          setGenMode("free");
+        }}
+      >
+        <span>Free builder</span>
+        <span className="gen-mode-free-badge">FREE</span>
+      </button>
+    </div>
+  );
+
   const renderGenerateActions = (compact = false) => (
     <>
       <button
@@ -926,6 +985,8 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                 </div>
               </div>
             ) : (
+            <>
+            {isMobile && modeTabs}
             <div className={`bench-columns${genMode === "free" || showViewer || phase === "generating" ? " has-sticky-preview" : ""}`}>
             <div className="bench-left">
                 <form
@@ -937,50 +998,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                     if (genMode !== "free") onGenerate();
                   }}
                 >
-                  <div className="gen-mode-tabs" role="tablist" aria-label="Generate mode">
-                    <button
-                      type="button"
-                      role="tab"
-                      className={`gen-mode-tab${genMode === "image" ? " is-on" : ""}`}
-                      aria-selected={genMode === "image"}
-                      disabled={busy}
-                      onClick={() => {
-                        setLiveTextureActive(false);
-                        setGenMode("image");
-                      }}
-                    >
-                      From image
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      className={`gen-mode-tab${genMode === "text" ? " is-on" : ""}`}
-                      aria-selected={genMode === "text"}
-                      disabled={busy}
-                      onClick={() => {
-                        setLiveTextureActive(false);
-                        setUploadError(null);
-                        setGenMode("text");
-                      }}
-                    >
-                      From text
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      className={`gen-mode-tab is-free${genMode === "free" ? " is-on" : ""}`}
-                      aria-selected={genMode === "free"}
-                      disabled={busy}
-                      onClick={() => {
-                        setLiveTextureActive(false);
-                        setUploadError(null);
-                        setGenMode("free");
-                      }}
-                    >
-                      <span>Free builder</span>
-                      <span className="gen-mode-free-badge">FREE</span>
-                    </button>
-                  </div>
+                  {!isMobile && modeTabs}
                   {genMode === "free" ? (
                     <FreeSkinBuilder
                       spec={activeSpec}
@@ -1379,6 +1397,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
               </div>
             </div>
             </div>
+            </>
             )}
           </div>
         </main>
