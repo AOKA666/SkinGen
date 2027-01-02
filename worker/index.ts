@@ -305,8 +305,10 @@ export default {
       /\.(js|css|map|png|jpg|jpeg|webp|svg|ttf|woff2?|ico|txt|json)$/i.test(path)
     ) {
       const res = await env.ASSETS.fetch(request);
-      const publicExample = res.ok && (path === "/assets/illustrations/teen.png" || path === "/assets/skins/teen.png");
-      return applyCommonHeaders(res, env, !publicExample);
+      const publicImage =
+        res.ok &&
+        /^\/assets\/(illustrations|skins|examples|tools|roblox|demo|logo)\/.+\.(png|jpe?g|webp)$/i.test(path);
+      return applyCommonHeaders(res, env, !publicImage);
     }
 
     if (request.method !== "GET" && request.method !== "HEAD") {
