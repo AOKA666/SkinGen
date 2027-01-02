@@ -65,6 +65,7 @@ function renderToolPrerenderBody(t) {
             ${gallerySkins
               .map(
                 (s) => `<article class="seo-card">
+                  <img class="prerender-insp-img" src="/assets/skins/remix/card-${esc(s.id)}.png" width="112" height="208" alt="${esc(s.title)} Minecraft skin front preview" loading="lazy" />
                   <span class="kicker">${esc(s.tag)}</span>
                   <h3>${esc(s.title)}</h3>
                   <p>${esc(s.prompt)}</p>
@@ -76,6 +77,57 @@ function renderToolPrerenderBody(t) {
                 </article>`,
               )
               .join("")}
+          </div>
+        </section>`
+      : "";
+
+  const makerPreviewSection =
+    t.path === "/minecraft-skin-maker"
+      ? `<section class="seo-block">
+          <p class="kicker">Free browser workbench</p>
+          <h2>Build custom 64×64 skins with zero AI credits</h2>
+          <figure class="guide-fig">
+            <img src="/assets/tools/free-skin-maker.webp" width="1120" height="882" alt="SkinGen Free Minecraft Skin Maker showing the Knight preset, Classic and Slim arm toggles, hair and outfit controls, and live 3D preview" loading="lazy" />
+            <figcaption>Free Skin Maker: pick a preset, customize hair, clothes, and colors, inspect in 3D, then download a clean 64×64 PNG.</figcaption>
+          </figure>
+          <div class="seo-card-grid seo-card-grid-3">
+            ${["orange-hoodie", "crowned-knight", "scarf-sweater"]
+              .map((id) => gallerySkins.find((s) => s.id === id))
+              .filter(Boolean)
+              .map(
+                (s) => `<article class="seo-card">
+                  <img class="prerender-insp-img" src="/assets/skins/remix/card-${esc(s.id)}.png" width="112" height="208" alt="${esc(s.title)} Minecraft skin front preview" loading="lazy" />
+                  <span class="kicker">${esc(s.tag)}</span>
+                  <h3>${esc(s.title)}</h3>
+                  <div class="tool-links">
+                    <a href="/minecraft-skin-editor?sample=${esc(s.id)}">Edit in 3D</a>
+                    <a href="${esc(s.skin)}" download="${esc(s.id)}.png">Download PNG</a>
+                  </div>
+                </article>`,
+              )
+              .join("")}
+          </div>
+        </section>`
+      : "";
+
+  const editorPreviewSection =
+    t.path === "/minecraft-skin-editor"
+      ? `<section class="seo-block">
+          <p class="kicker">Direct 3D painting</p>
+          <h2>Paint base and outer 3D layers directly on the model</h2>
+          <figure class="guide-fig">
+            <img src="/assets/tools/3d-skin-editor.webp" width="1120" height="808" alt="SkinGen 3D Minecraft Skin Editor showing the Crowned knight model, pencil, eraser, fill, mirror, undo, and base/overlay layer toggles" loading="lazy" />
+            <figcaption>3D Skin Editor: paint, erase, pick colors, mirror strokes, toggle Base/Overlay layers, and export PNG or .mcpack for free.</figcaption>
+          </figure>
+          <div class="layer-mini-card" aria-label="Base and overlay skin layers">
+            <p class="layer-mini-title">How base and outer 3D overlay layers combine</p>
+            <div class="layer-mini-row">
+              <figure><img src="/assets/skins/layers/layer-base.png" width="128" height="256" alt="Inner base Minecraft skin layer" loading="lazy" /><figcaption>Base</figcaption></figure>
+              <span class="layer-mini-op" aria-hidden="true">+</span>
+              <figure><img src="/assets/skins/layers/layer-overlay.png" width="128" height="256" alt="Raised outer 3D overlay Minecraft skin layer" loading="lazy" /><figcaption>Overlay</figcaption></figure>
+              <span class="layer-mini-op" aria-hidden="true">=</span>
+              <figure><img src="/assets/skins/layers/layer-together.png" width="128" height="256" alt="Combined dual-layer Minecraft skin in game" loading="lazy" /><figcaption>In game</figcaption></figure>
+            </div>
           </div>
         </section>`
       : "";
@@ -107,6 +159,8 @@ function renderToolPrerenderBody(t) {
   <h1>${esc(t.h)}</h1>
   <p>${esc(t.description)}</p>
   ${gallerySection}
+  ${makerPreviewSection}
+  ${editorPreviewSection}
   ${t.path === "/roblox-to-minecraft-skin" ? `<section>
     <h2>From Roblox avatar to Minecraft skin</h2>
     ${robloxExamples.map(({id, name, alt}) => `<figure><img loading="lazy" width="140" src="/assets/roblox/${id}.jpg" alt="${esc(alt)}">

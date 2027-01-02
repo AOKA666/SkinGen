@@ -42,6 +42,44 @@ function RobloxExamples() {
 
 export function Tips({tool}: {tool: typeof tools[number]}) {
   return <section className="wrap tool-tips">
+    {tool.path === "/minecraft-skin-maker" && (
+      <div className="seo-block">
+        <p className="kicker">Starter inspiration</p>
+        <h2>Examples you can customize for free</h2>
+        <div className="seo-card-grid seo-card-grid-3">
+          {["orange-hoodie", "crowned-knight", "scarf-sweater"]
+            .map(id => gallerySkins.find(s => s.id === id))
+            .filter((s): s is NonNullable<typeof s> => Boolean(s))
+            .map(s => (
+              <article key={s.id} className="seo-card">
+                <img className="prerender-insp-img" src={`/assets/skins/remix/card-${s.id}.png`} width={112} height={208} alt={`${s.title} Minecraft skin front preview`} loading="lazy" />
+                <span className="kicker">{s.tag}</span>
+                <h3>{s.title}</h3>
+                <div className="tool-links">
+                  <Link to={`/minecraft-skin-editor?sample=${s.id}`}>Edit in 3D</Link>
+                  <a href={s.skin} download={`${s.id}.png`}>Download PNG</a>
+                </div>
+              </article>
+            ))}
+        </div>
+      </div>
+    )}
+    {tool.path === "/minecraft-skin-editor" && (
+      <div className="seo-block">
+        <p className="kicker">Layer guide</p>
+        <h2>How base and outer 3D overlay layers combine</h2>
+        <div className="layer-mini-card" aria-label="Base and overlay skin layers">
+          <p className="layer-mini-title">Dual-layer 64×64 skin structure</p>
+          <div className="layer-mini-row">
+            <figure><img src="/assets/skins/layers/layer-base.png" width={128} height={256} alt="Inner base Minecraft skin layer" loading="lazy" /><figcaption>Base</figcaption></figure>
+            <span className="layer-mini-op" aria-hidden="true">+</span>
+            <figure><img src="/assets/skins/layers/layer-overlay.png" width={128} height={256} alt="Raised outer 3D overlay Minecraft skin layer" loading="lazy" /><figcaption>Overlay</figcaption></figure>
+            <span className="layer-mini-op" aria-hidden="true">=</span>
+            <figure><img src="/assets/skins/layers/layer-together.png" width={128} height={256} alt="Combined dual-layer Minecraft skin in game" loading="lazy" /><figcaption>In game</figcaption></figure>
+          </div>
+        </div>
+      </div>
+    )}
     {tool.path === "/roblox-to-minecraft-skin" && <RobloxExamples />}
     {tool.path === "/minecraft-ai-skin-generator-from-image" && (
       <>
