@@ -428,7 +428,7 @@ const homeBody = `
 
 const links = '<nav class="wrap tool-links" aria-label="Skin tools"><a href="/">AI generator</a>' +
   tools.map((t) => `<a href="${t.path}">${esc(t.h)}</a>`).join("") +
-  '<a href="/image-to-minecraft-skin">Image guide</a><a href="/how-to-apply">How to apply</a><a href="/faq">FAQ</a></nav>';
+  '<a href="/image-to-minecraft-skin">Image guide</a><a href="/blog/chatgpt-image-to-minecraft-skin-png">ChatGPT skin guide</a><a href="/how-to-apply">How to apply</a><a href="/faq">FAQ</a></nav>';
 
 const pages = [
   ...tools.map((t) => ({
@@ -468,6 +468,39 @@ const pages = [
     breadcrumb: "Image to Minecraft skin guide",
     isArticle: true,
     body: loadBody("image-to-minecraft-skin.html"),
+  },
+  {
+    path: "/blog/chatgpt-image-to-minecraft-skin-png",
+    file: "blog/chatgpt-image-to-minecraft-skin-png/index.html",
+    title: "Can ChatGPT Make a Minecraft Skin PNG? Fix & Convert Guide | SkinGen",
+    description:
+      "ChatGPT creates great character art, but rarely a valid 64×64 Minecraft skin PNG. Learn why imports fail, get a copy-ready prompt, and convert your art into a playable skin.",
+    indexableLater: true,
+    breadcrumb: "ChatGPT image to Minecraft skin PNG",
+    isArticle: true,
+    faqs: [
+      {
+        q: "Can ChatGPT directly export a playable 64×64 Minecraft skin PNG?",
+        a: "Usually no. ChatGPT can draw character concepts well, but general image generation models rarely align pixels onto the exact 64×64 UV layout with clean overlay transparency. Converting the concept image with a dedicated tool like SkinGen gives you a valid, wearable texture.",
+      },
+      {
+        q: "Why does Minecraft say my ChatGPT skin is invalid or the wrong size?",
+        a: "Minecraft requires an exact 64×64 (or legacy 64×32) PNG file. Images exported at 1024×1024, screenshots, or WebP files renamed to .png will be rejected.",
+      },
+      {
+        q: "Is it free to convert a ChatGPT character image in SkinGen?",
+        a: "Yes to start: guests get 1 successful AI generation per calendar month without an account, and your first Google sign-in adds 1 extra free Emerald once. Editing pixels, 3D preview, and downloading PNGs are always free.",
+      },
+      {
+        q: "Can I fix a single wrong arm or headband after converting?",
+        a: "Yes. Click Edit skin after generating to repaint individual pixels directly on the 3D model's base or outer overlay layer for free, without spending another generation.",
+      },
+      {
+        q: "Does this work if I already have a character made in another AI tool?",
+        a: "Yes. Any clear, front-facing PNG, JPEG, or WebP concept from ChatGPT, Midjourney, or hand-drawn art can be uploaded into SkinGen's image-to-skin converter.",
+      },
+    ],
+    body: loadBody("chatgpt-image-to-minecraft-skin-png.html"),
   },
   {
     path: "/faq",
@@ -759,22 +792,24 @@ function buildJsonLd(page) {
   }
 
   if (page.isArticle) {
+    const graph = [
+      orgNode,
+      breadcrumbNode(page.breadcrumb || page.title),
+      {
+        "@type": "TechArticle",
+        headline: page.body.match(/<h1[^>]*>([^<]+)<\/h1>/)?.[1] ?? page.title,
+        dateModified: page.body.match(/<time datetime="([^"]+)"/)?.[1],
+        description: page.description,
+        url: pageUrl,
+        author: { "@id": orgId },
+        publisher: { "@id": orgId },
+        mainEntityOfPage: pageUrl,
+      },
+    ];
+    if (Array.isArray(page.faqs) && page.faqs.length) graph.push(faqNode(page.faqs));
     return {
       "@context": "https://schema.org",
-      "@graph": [
-        orgNode,
-        breadcrumbNode(page.breadcrumb || page.title),
-        {
-          "@type": "TechArticle",
-          headline: page.body.match(/<h1[^>]*>([^<]+)<\/h1>/)?.[1] ?? page.title,
-          dateModified: page.body.match(/<time datetime="([^"]+)"/)?.[1],
-          description: page.description,
-          url: pageUrl,
-          author: { "@id": orgId },
-          publisher: { "@id": orgId },
-          mainEntityOfPage: pageUrl,
-        },
-      ],
+      "@graph": graph,
     };
   }
 

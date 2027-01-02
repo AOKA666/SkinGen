@@ -8,6 +8,7 @@ import { trackPageView } from "./lib/site-events";
 import Home from "./pages/Home";
 import StaticPage from "./pages/StaticPage";
 import ImageGuidePage from "./pages/ImageGuidePage";
+import ChatgptGuidePage from "./pages/ChatgptGuidePage";
 import PricingPage from "./pages/PricingPage";
 import ContactPage from "./pages/ContactPage";
 import LoginPage from "./pages/LoginPage";
@@ -96,6 +97,7 @@ export default function App() {
         <Route path="/minecraft-skin-viewer" element={<Showcase />} />
         <Route path="/how-to-apply" element={<StaticPage body={howToApply} />} />
         <Route path="/image-to-minecraft-skin" element={<ImageGuidePage />} />
+        <Route path="/blog/chatgpt-image-to-minecraft-skin-png" element={<ChatgptGuidePage />} />
         <Route path="/minecraft-ai-skin-generator-from-image" element={<Home key="photo" />} />
         <Route path="/roblox-to-minecraft-skin" element={<Home key="roblox" />} />
         <Route path="/faq" element={<StaticPage body={faq} />} />
