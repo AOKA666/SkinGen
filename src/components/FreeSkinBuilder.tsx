@@ -146,8 +146,8 @@ export function FreeSkinBuilder({ spec, busy = false, onChangeSpec, onOpenEdit3D
         {(
           [
             ["face", "Face & Hair"],
-            ["outfit", "Outfit & Cape"],
-            ["gear", "Hat, Legs & Finish"],
+            ["outfit", "Outfit"],
+            ["gear", "Hat & Gear"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -236,39 +236,6 @@ export function FreeSkinBuilder({ spec, busy = false, onChangeSpec, onOpenEdit3D
                   ))}
                 </select>
               </label>
-              <label className="free-select-field">
-                <span className="free-label">Mouth</span>
-                <select
-                  value={spec.mouth}
-                  onChange={(e) => patch((s) => ({ ...s, mouth: e.target.value as MouthStyle }))}
-                >
-                  {ENUM.mouth.map((v) => (
-                    <option key={v} value={v}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            <div className="free-control-grid">
-              <label className="free-select-field">
-                <span className="free-label">Side bangs</span>
-                <select
-                  value={spec.hair.bangs ?? "none"}
-                  onChange={(e) => {
-                    const val = e.target.value as BangsSide;
-                    patch((s) => ({
-                      ...s,
-                      hair: { ...s.hair, bangs: val === "none" ? undefined : val },
-                    }));
-                  }}
-                >
-                  <option value="none">None</option>
-                  <option value="left">Cover right eye (viewer)</option>
-                  <option value="right">Cover left eye (viewer)</option>
-                </select>
-              </label>
             </div>
 
             <div className="free-control-row">
@@ -331,65 +298,103 @@ export function FreeSkinBuilder({ spec, busy = false, onChangeSpec, onOpenEdit3D
               )}
             </div>
 
-            <div className="free-control-grid">
-              <label className="free-select-field">
-                <span className="free-label">Hair accessory</span>
-                <select
-                  value={spec.hairAcc?.style ?? "none"}
-                  onChange={(e) => {
-                    const nextStyle = e.target.value as HairAccStyle;
-                    patch((s) =>
-                      nextStyle === "none"
-                        ? { ...s, hairAcc: undefined }
-                        : {
-                            ...s,
-                            hairAcc: {
-                              style: nextStyle,
-                              color: s.hairAcc?.color ?? "#62cc44",
-                              side: s.hairAcc?.side ?? "left",
-                            },
-                          },
-                    );
-                  }}
-                >
-                  {ENUM.hairAcc.map((v) => (
-                    <option key={v} value={v}>
-                      {v === "clip" ? "Hair clip" : v === "ears" ? "Cat ears" : v}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {spec.hairAcc && spec.hairAcc.style !== "none" && spec.hairAcc.style !== "headband" && spec.hairAcc.style !== "ears" && (
-                <label className="free-select-field">
-                  <span className="free-label">Side</span>
-                  <select
-                    value={spec.hairAcc.side ?? "left"}
-                    onChange={(e) =>
-                      patch((s) =>
-                        s.hairAcc ? { ...s, hairAcc: { ...s.hairAcc, side: e.target.value as HairAccSide } } : s,
-                      )
-                    }
-                  >
-                    <option value="left">Right side (viewer)</option>
-                    <option value="right">Left side (viewer)</option>
-                    <option value="both">Both / center</option>
-                  </select>
-                </label>
-              )}
-              {spec.hairAcc && spec.hairAcc.style !== "none" && (
-                <label className="free-select-field">
-                  <span className="free-label">Color</span>
-                  <input
-                    type="color"
-                    className="color-dot"
-                    value={spec.hairAcc.color}
-                    onChange={(e) =>
-                      patch((s) => (s.hairAcc ? { ...s, hairAcc: { ...s.hairAcc, color: e.target.value } } : s))
-                    }
-                  />
-                </label>
-              )}
-            </div>
+            <details className="free-more">
+              <summary>More face &amp; hair options</summary>
+              <div className="free-more-body">
+                <div className="free-control-grid">
+                  <label className="free-select-field">
+                    <span className="free-label">Mouth</span>
+                    <select
+                      value={spec.mouth}
+                      onChange={(e) => patch((s) => ({ ...s, mouth: e.target.value as MouthStyle }))}
+                    >
+                      {ENUM.mouth.map((v) => (
+                        <option key={v} value={v}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="free-select-field">
+                    <span className="free-label">Side bangs</span>
+                    <select
+                      value={spec.hair.bangs ?? "none"}
+                      onChange={(e) => {
+                        const val = e.target.value as BangsSide;
+                        patch((s) => ({
+                          ...s,
+                          hair: { ...s.hair, bangs: val === "none" ? undefined : val },
+                        }));
+                      }}
+                    >
+                      <option value="none">None</option>
+                      <option value="left">Cover right eye (viewer)</option>
+                      <option value="right">Cover left eye (viewer)</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="free-control-grid">
+                  <label className="free-select-field">
+                    <span className="free-label">Hair accessory</span>
+                    <select
+                      value={spec.hairAcc?.style ?? "none"}
+                      onChange={(e) => {
+                        const nextStyle = e.target.value as HairAccStyle;
+                        patch((s) =>
+                          nextStyle === "none"
+                            ? { ...s, hairAcc: undefined }
+                            : {
+                                ...s,
+                                hairAcc: {
+                                  style: nextStyle,
+                                  color: s.hairAcc?.color ?? "#62cc44",
+                                  side: s.hairAcc?.side ?? "left",
+                                },
+                              },
+                        );
+                      }}
+                    >
+                      {ENUM.hairAcc.map((v) => (
+                        <option key={v} value={v}>
+                          {v === "clip" ? "Hair clip" : v === "ears" ? "Cat ears" : v}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {spec.hairAcc && spec.hairAcc.style !== "none" && spec.hairAcc.style !== "headband" && spec.hairAcc.style !== "ears" && (
+                    <label className="free-select-field">
+                      <span className="free-label">Side</span>
+                      <select
+                        value={spec.hairAcc.side ?? "left"}
+                        onChange={(e) =>
+                          patch((s) =>
+                            s.hairAcc ? { ...s, hairAcc: { ...s.hairAcc, side: e.target.value as HairAccSide } } : s,
+                          )
+                        }
+                      >
+                        <option value="left">Right side (viewer)</option>
+                        <option value="right">Left side (viewer)</option>
+                        <option value="both">Both / center</option>
+                      </select>
+                    </label>
+                  )}
+                  {spec.hairAcc && spec.hairAcc.style !== "none" && (
+                    <label className="free-select-field">
+                      <span className="free-label">Color</span>
+                      <input
+                        type="color"
+                        className="color-dot"
+                        value={spec.hairAcc.color}
+                        onChange={(e) =>
+                          patch((s) => (s.hairAcc ? { ...s, hairAcc: { ...s.hairAcc, color: e.target.value } } : s))
+                        }
+                      />
+                    </label>
+                  )}
+                </div>
+              </div>
+            </details>
           </>
         )}
 
@@ -556,104 +561,6 @@ export function FreeSkinBuilder({ spec, busy = false, onChangeSpec, onOpenEdit3D
               </label>
             </div>
 
-            <div className="free-control-grid">
-              <label className="free-select-field">
-                <span className="free-label">Overtop layer</span>
-                <select
-                  value={spec.top.overtop?.style ?? "none"}
-                  onChange={(e) => {
-                    const val = e.target.value as OvertopStyle;
-                    patch((s) => ({
-                      ...s,
-                      top: {
-                        ...s.top,
-                        overtop:
-                          val === "none"
-                            ? undefined
-                            : {
-                                style: val,
-                                color: s.top.overtop?.color ?? "#34a4d8",
-                                trim: s.top.overtop?.trim ?? "#f2c43a",
-                              },
-                      },
-                    }));
-                  }}
-                >
-                  {ENUM.overtop.map((v) => (
-                    <option key={v} value={v}>
-                      {v === "camisole" ? "Camisole / tank" : v}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {spec.top.overtop && (
-                <>
-                  <label className="color-chip">
-                    <span>Layer</span>
-                    <input
-                      type="color"
-                      value={spec.top.overtop.color}
-                      onChange={(e) =>
-                        patch((s) =>
-                          s.top.overtop
-                            ? { ...s, top: { ...s.top, overtop: { ...s.top.overtop, color: e.target.value } } }
-                            : s,
-                        )
-                      }
-                    />
-                  </label>
-                  <label className="color-chip">
-                    <span>Trim</span>
-                    <input
-                      type="color"
-                      value={spec.top.overtop.trim ?? "#f2c43a"}
-                      onChange={(e) =>
-                        patch((s) =>
-                          s.top.overtop
-                            ? { ...s, top: { ...s.top, overtop: { ...s.top.overtop, trim: e.target.value } } }
-                            : s,
-                        )
-                      }
-                    />
-                  </label>
-                </>
-              )}
-              <label className="free-select-field">
-                <span className="free-label">Gloves</span>
-                <select
-                  value={spec.gloves?.style ?? "none"}
-                  onChange={(e) => {
-                    const val = e.target.value as GlovesStyle;
-                    patch((s) => ({
-                      ...s,
-                      gloves:
-                        val === "none"
-                          ? undefined
-                          : { style: val, color: s.gloves?.color ?? "#84d936", cuff: s.gloves?.cuff },
-                    }));
-                  }}
-                >
-                  {ENUM.gloves.map((v) => (
-                    <option key={v} value={v}>
-                      {v === "fingerless" ? "Fingerless" : v}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {spec.gloves && (
-                <label className="color-chip">
-                  <span>Glove</span>
-                  <input
-                    type="color"
-                    value={spec.gloves.color}
-                    onChange={(e) =>
-                      patch((s) => (s.gloves ? { ...s, gloves: { ...s.gloves, color: e.target.value } } : s))
-                    }
-                  />
-                </label>
-              )}
-            </div>
-
             <div className="free-inline-colors">
               {spec.hat.style !== "none" && (
                 <>
@@ -701,47 +608,150 @@ export function FreeSkinBuilder({ spec, busy = false, onChangeSpec, onOpenEdit3D
               </label>
             </div>
 
-            <div className="free-control-grid">
-              <label className="free-select-field">
-                <span className="free-label">Socks</span>
-                <select
-                  value={spec.socks.style}
-                  onChange={(e) => patch((s) => ({ ...s, socks: { ...s.socks, style: e.target.value as SocksStyle } }))}
-                >
-                  {ENUM.socks.map((v) => (
-                    <option key={v} value={v}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="free-select-field">
-                <span className="free-label">Shading</span>
-                <select
-                  value={spec.shade}
-                  onChange={(e) => patch((s) => ({ ...s, shade: e.target.value as ShadeStyle }))}
-                >
-                  {ENUM.shade.map((v) => (
-                    <option key={v} value={v}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="free-select-field">
-                <span className="free-label">Texture</span>
-                <select
-                  value={spec.texture}
-                  onChange={(e) => patch((s) => ({ ...s, texture: e.target.value as TextureStyle }))}
-                >
-                  {ENUM.texture.map((v) => (
-                    <option key={v} value={v}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
+            <details className="free-more">
+              <summary>More layers &amp; finish</summary>
+              <div className="free-more-body">
+                <div className="free-control-grid">
+                  <label className="free-select-field">
+                    <span className="free-label">Overtop layer</span>
+                    <select
+                      value={spec.top.overtop?.style ?? "none"}
+                      onChange={(e) => {
+                        const val = e.target.value as OvertopStyle;
+                        patch((s) => ({
+                          ...s,
+                          top: {
+                            ...s.top,
+                            overtop:
+                              val === "none"
+                                ? undefined
+                                : {
+                                    style: val,
+                                    color: s.top.overtop?.color ?? "#34a4d8",
+                                    trim: s.top.overtop?.trim ?? "#f2c43a",
+                                  },
+                          },
+                        }));
+                      }}
+                    >
+                      {ENUM.overtop.map((v) => (
+                        <option key={v} value={v}>
+                          {v === "camisole" ? "Camisole / tank" : v}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {spec.top.overtop && (
+                    <>
+                      <label className="color-chip">
+                        <span>Layer</span>
+                        <input
+                          type="color"
+                          value={spec.top.overtop.color}
+                          onChange={(e) =>
+                            patch((s) =>
+                              s.top.overtop
+                                ? { ...s, top: { ...s.top, overtop: { ...s.top.overtop, color: e.target.value } } }
+                                : s,
+                            )
+                          }
+                        />
+                      </label>
+                      <label className="color-chip">
+                        <span>Trim</span>
+                        <input
+                          type="color"
+                          value={spec.top.overtop.trim ?? "#f2c43a"}
+                          onChange={(e) =>
+                            patch((s) =>
+                              s.top.overtop
+                                ? { ...s, top: { ...s.top, overtop: { ...s.top.overtop, trim: e.target.value } } }
+                                : s,
+                            )
+                          }
+                        />
+                      </label>
+                    </>
+                  )}
+                  <label className="free-select-field">
+                    <span className="free-label">Gloves</span>
+                    <select
+                      value={spec.gloves?.style ?? "none"}
+                      onChange={(e) => {
+                        const val = e.target.value as GlovesStyle;
+                        patch((s) => ({
+                          ...s,
+                          gloves:
+                            val === "none"
+                              ? undefined
+                              : { style: val, color: s.gloves?.color ?? "#84d936", cuff: s.gloves?.cuff },
+                        }));
+                      }}
+                    >
+                      {ENUM.gloves.map((v) => (
+                        <option key={v} value={v}>
+                          {v === "fingerless" ? "Fingerless" : v}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {spec.gloves && (
+                    <label className="color-chip">
+                      <span>Glove</span>
+                      <input
+                        type="color"
+                        value={spec.gloves.color}
+                        onChange={(e) =>
+                          patch((s) => (s.gloves ? { ...s, gloves: { ...s.gloves, color: e.target.value } } : s))
+                        }
+                      />
+                    </label>
+                  )}
+                </div>
+
+                <div className="free-control-grid">
+                  <label className="free-select-field">
+                    <span className="free-label">Socks</span>
+                    <select
+                      value={spec.socks.style}
+                      onChange={(e) => patch((s) => ({ ...s, socks: { ...s.socks, style: e.target.value as SocksStyle } }))}
+                    >
+                      {ENUM.socks.map((v) => (
+                        <option key={v} value={v}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="free-select-field">
+                    <span className="free-label">Shading</span>
+                    <select
+                      value={spec.shade}
+                      onChange={(e) => patch((s) => ({ ...s, shade: e.target.value as ShadeStyle }))}
+                    >
+                      {ENUM.shade.map((v) => (
+                        <option key={v} value={v}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="free-select-field">
+                    <span className="free-label">Texture</span>
+                    <select
+                      value={spec.texture}
+                      onChange={(e) => patch((s) => ({ ...s, texture: e.target.value as TextureStyle }))}
+                    >
+                      {ENUM.texture.map((v) => (
+                        <option key={v} value={v}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </div>
+            </details>
           </>
         )}
       </div>

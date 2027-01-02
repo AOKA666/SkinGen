@@ -906,7 +906,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                 </div>
               </div>
             ) : (
-            <div className="bench-columns">
+            <div className={`bench-columns${genMode === "free" || showViewer || phase === "generating" ? " has-sticky-preview" : ""}`}>
             <div className="bench-left">
                 <form
                   id="skin-generate-form"
@@ -1285,17 +1285,60 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                         aria-disabled={!showViewer && !showingExample}
                         onClick={() => showingExample ? setExampleSpin(!exampleSpin) : setSpinning(!spinning)}
                       >
-                        {rotating ? "Pause spin" : "Spin"}
+                        {rotating ? "Pause" : "Spin"}
                       </button>
                       <button
                         type="button"
-                        className="btn btn-stage"
+                        className="btn btn-stage stage-desktop-only"
                         disabled={!showViewer}
                         aria-disabled={!showViewer}
                         onClick={() => setShareOpen(true)}
                       >
                         Share
                       </button>
+                      <details className="stage-more-mobile">
+                        <summary className="btn btn-stage" aria-label="More actions">⋯</summary>
+                        <div className="stage-more-menu">
+                          <button
+                            type="button"
+                            className="stage-more-item"
+                            disabled={!showViewer}
+                            onClick={(e) => {
+                              e.currentTarget.closest("details")?.removeAttribute("open");
+                              setLeftStep("edit");
+                              requestAnimationFrame(() => {
+                                const editor = document.getElementById("studio-edit");
+                                editor?.focus({ preventScroll: true });
+                                editor?.scrollIntoView({ block: "start" });
+                              });
+                            }}
+                          >
+                            Edit in 3D
+                          </button>
+                          <button
+                            type="button"
+                            className="stage-more-item"
+                            disabled={!showViewer}
+                            onClick={(e) => {
+                              e.currentTarget.closest("details")?.removeAttribute("open");
+                              setShareOpen(true);
+                            }}
+                          >
+                            Share link
+                          </button>
+                          <button
+                            type="button"
+                            className="stage-more-item"
+                            disabled={!showViewer}
+                            onClick={(e) => {
+                              e.currentTarget.closest("details")?.removeAttribute("open");
+                              void download("mcpack");
+                            }}
+                          >
+                            Download .mcpack
+                          </button>
+                        </div>
+                      </details>
                       <button
                         type="button"
                         className="btn btn-primary btn-stage-download"
@@ -1303,7 +1346,8 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                         aria-disabled={!showViewer}
                         onClick={() => void download("png")}
                       >
-                        Download PNG
+                        <span className="stage-dl-desktop">Download PNG</span>
+                        <span className="stage-dl-mobile">PNG</span>
                       </button>
                     </div>
                   </div>

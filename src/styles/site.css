@@ -4744,6 +4744,187 @@ body:has(.error-banner) {
   .share-link-row { flex-direction: column; }
 }
 
+/* ---- Compact mobile controls & sticky live 3D preview ---- */
+.stage-more-mobile,
+.stage-dl-mobile {
+  display: none;
+}
+.free-more {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 253, 248, 0.72);
+  padding: 6px 10px;
+}
+.free-more summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-muted);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.free-more summary::-webkit-details-marker { display: none; }
+.free-more summary::after { content: "+"; font-weight: 800; font-size: 15px; }
+.free-more[open] summary::after { content: "−"; }
+.free-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+}
+.free-subtab { white-space: nowrap; }
+
+@media (max-width: 860px) {
+  /* Keep mode tabs on one clean line */
+  .gen-mode-tabs { padding: 3px; gap: 3px; }
+  .gen-mode-tab {
+    font-size: 13px;
+    padding: 0 6px;
+    min-height: 38px;
+    white-space: nowrap;
+  }
+  .gen-mode-free-badge { display: none; }
+
+  /* Sticky compact 3D preview at top while tweaking Free builder or viewing/generating a skin */
+  .bench-columns.has-sticky-preview {
+    gap: 12px;
+  }
+  .bench-columns.has-sticky-preview .bench-right {
+    order: -1;
+    position: sticky;
+    top: 6px;
+    z-index: 30;
+  }
+  .bench-columns.has-sticky-preview .stage-frame {
+    min-height: 0;
+    border-radius: 14px;
+    box-shadow: 0 8px 20px rgba(30, 26, 21, 0.16);
+  }
+  .bench-columns.has-sticky-preview .stage-space {
+    min-height: 0;
+    height: clamp(195px, 29dvh, 250px);
+  }
+  .bench-columns.has-sticky-preview .stage-dock {
+    background: var(--bg-elevated);
+  }
+  .bench-columns.has-sticky-preview .stage-edit-next,
+  .bench-columns.has-sticky-preview .stage-name,
+  .bench-columns.has-sticky-preview .result-reset,
+  .bench-columns.has-sticky-preview .result-feedback {
+    display: none;
+  }
+  .bench-columns.has-sticky-preview .stage-bar {
+    padding: 6px 8px;
+    gap: 0;
+  }
+  .bench-columns.has-sticky-preview .stage-actions {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+  }
+  .bench-columns.has-sticky-preview .stage-actions .btn,
+  .bench-columns.has-sticky-preview .btn-stage {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 36px;
+    height: 36px;
+    padding: 0 6px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .bench-columns.has-sticky-preview .stage-desktop-only,
+  .bench-columns.has-sticky-preview .stage-dl-desktop {
+    display: none;
+  }
+  .bench-columns.has-sticky-preview .stage-dl-mobile {
+    display: inline;
+  }
+  .bench-columns.has-sticky-preview .stage-more-mobile {
+    display: block;
+    position: relative;
+    flex: 0 0 38px;
+  }
+  .bench-columns.has-sticky-preview .stage-more-mobile summary {
+    list-style: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    min-height: 36px;
+    height: 36px;
+    padding: 0;
+    font-size: 16px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .bench-columns.has-sticky-preview .stage-more-mobile summary::-webkit-details-marker {
+    display: none;
+  }
+  .stage-more-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    min-width: 168px;
+    background: #fffdf8;
+    border: 2px solid var(--text);
+    border-radius: 12px;
+    box-shadow: 4px 4px 0 var(--text);
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    z-index: 40;
+  }
+  .stage-more-item {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 9px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .stage-more-item:hover:not(:disabled) {
+    background: #f5efe4;
+  }
+  .stage-more-item:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* Compact FreeSkinBuilder controls on mobile */
+  .free-builder-banner { display: none; }
+  .free-builder { gap: 10px; }
+  .free-row-head { margin-bottom: 4px; }
+  .free-preset-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .free-preset-chips::-webkit-scrollbar { display: none; }
+  .free-preset-chips .chip {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .free-subtab { font-size: 12px; padding: 6px 4px; }
+  .free-control-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .free-select-field select { min-height: 36px; }
+  .gen-card { padding: 12px; }
+}
+
 .result-reset {
   margin: 0;
   text-align: center;
