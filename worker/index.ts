@@ -1,4 +1,5 @@
 import { ALWAYS_NOINDEX_EVEN_LATER, CANDIDATE_INDEXABLE_AFTER_DOMAIN, isKnownPage, LEGAL_ALIASES_308, normalizePath } from "../shared/routes";
+import sitemapDates from "../shared/sitemap-dates.json";
 import {
   absoluteUrl,
   confirmedProductionOrigin,
@@ -154,9 +155,13 @@ function robotsTxt(env: Env): Response {
 
 function sitemapXml(env: Env): Response {
   const origin = productionOrigin(env);
+  const dates = sitemapDates as Record<string, string>;
   const urls = origin
     ? (CANDIDATE_INDEXABLE_AFTER_DOMAIN as readonly string[])
-        .map((path) => `  <url><loc>${absoluteUrl(origin, path)}</loc></url>`)
+        .map((path) => {
+          const lastmod = dates[path];
+          return `  <url><loc>${absoluteUrl(origin, path)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ""}</url>`;
+        })
         .join("\n")
     : "";
   const comment = origin
@@ -201,6 +206,15 @@ export default {
 
     if (request.method === "OPTIONS") {
       return applyCommonHeaders(new Response(null, { status: 204 }), env, true);
+    }
+
+    const prodOrigin = productionOrigin(env);
+    if (prodOrigin) {
+      const officialHost = new URL(prodOrigin).hostname.toLowerCase();
+      if (host.toLowerCase() === `www.${officialHost}`) {
+        const dest = new URL(url.pathname + url.search, prodOrigin);
+        return applyCommonHeaders(Response.redirect(dest.toString(), 301), env, false);
+      }
     }
 
     const alias = LEGAL_ALIASES_308[path] || LEGAL_ALIASES_308[url.pathname];

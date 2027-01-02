@@ -42,6 +42,7 @@ function esc(str) {
 const tools = JSON.parse(readFileSync(join(root, "shared/tools.json"), "utf8"));
 const robloxExamples = JSON.parse(readFileSync(join(root, "shared/roblox-examples.json"), "utf8"));
 const imageExamples = JSON.parse(readFileSync(join(root, "shared/image-examples.json"), "utf8"));
+const sitemapDates = JSON.parse(readFileSync(join(root, "shared/sitemap-dates.json"), "utf8"));
 const homeSeo = JSON.parse(readFileSync(join(root, "shared/home-seo.json"), "utf8"));
 const gallerySkins = JSON.parse(readFileSync(join(root, "shared/skins.json"), "utf8"));
 const featuredSkins = gallerySkins.filter((s) => s.featured);
@@ -169,7 +170,7 @@ function renderToolPrerenderBody(t) {
       <ol class="seo-steps">${stepsHtml}</ol>
     </div>
     ${sectionsHtml}
-    ${["/minecraft-skins", "/text-to-minecraft-skin", "/minecraft-skin-editor"].includes(t.path) ? `<div class="seo-block seo-prose"><p>Related tool: <a href="/minecraft-ai-skin-generator-from-image">ai minecraft skin generator from image</a></p></div>` : ""}
+    ${["/minecraft-skins", "/text-to-minecraft-skin", "/minecraft-skin-editor"].includes(t.path) ? `<div class="seo-block seo-prose"><p>Related tool: <a href="/minecraft-ai-skin-generator-from-image">ai minecraft skin generator from image</a></p>${t.path === "/text-to-minecraft-skin" ? `<p>Prefer painting every pixel manually? Draw directly in the <a href="/minecraft-skin-editor">minecraft skin editor</a> — free, no generation needed.</p>` : ""}</div>` : ""}
     <div class="seo-block">
       <p class="kicker">Answers</p>
       <h2>${esc(t.h)} FAQ</h2>
@@ -383,17 +384,6 @@ const pages = [
     isTool: true,
     body: renderToolPrerenderBody(t),
   })),
-  {
-    path: "/text-to-minecraft-skin",
-    file: "text-to-minecraft-skin/index.html",
-    title: "Text to Minecraft Skin: How Prompt Generation Works | SkinGen",
-    description:
-      "How SkinGen turns text to a Minecraft skin: how prompt generation works, prompt-writing tips, the five-step flow, text vs image conversion, and quick fixes.",
-    indexableLater: true,
-    breadcrumb: "Text to Minecraft skin",
-    isArticle: true,
-    body: loadBody("text-to-minecraft-skin.html"),
-  },
   {
     path: "/",
     file: "index.html",
@@ -838,7 +828,11 @@ for (const page of pages) {
 if (confirmed) {
   const urls = pages
     .filter((p) => p.indexableLater)
-    .map((p) => `  <url><loc>${p.path === "/" ? `${siteUrl}/` : `${siteUrl}${p.path}`}</loc></url>`)
+    .map((p) => {
+      const loc = p.path === "/" ? `${siteUrl}/` : `${siteUrl}${p.path}`;
+      const lastmod = sitemapDates[p.path];
+      return `  <url><loc>${loc}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ""}</url>`;
+    })
     .join("\n");
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
   writeFileSync(join(dist, "sitemap.xml"), sitemap);
