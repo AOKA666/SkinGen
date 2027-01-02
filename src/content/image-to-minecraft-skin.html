@@ -2,7 +2,7 @@
         <p class="kicker">Image-to-skin workflow</p>
         <h1>How to convert an image to a Minecraft skin</h1>
         <p class="lead">SkinGen turns an uploaded picture into a starting 64×64 Minecraft skin you can preview, edit, and download. This short guide covers how to use the tool, what kind of image works best, and where to find deeper answers on model choice and application.</p>
-        <p><small>Content updated: <time datetime="2026-12-19">December 19, 2026</time></small></p>
+        <p><small>Content updated: <time datetime="2027-01-02">January 2, 2027</time></small></p>
       </div>
       <div class="prose">
         <h2>How to use the image to Minecraft skin tool</h2>
@@ -14,11 +14,25 @@
           <li>Rotate the 3D preview, inspect both layers, and edit any pixels that wrapped onto the wrong face — you can repaint individual pixels directly in the editor.</li>
           <li>Download the wearable 64×64 PNG and import it through Minecraft’s own skin controls — the guide on <a href="/how-to-apply">how to apply a minecraft skin</a> covers both Java and Bedrock steps.</li>
         </ol>
+        <figure class="guide-fig">
+          <img src="/assets/demo/Desktop.webp" width="1600" height="900" alt="Real SkinGen example showing a front-facing student photo in a red plaid shirt converted into a 3D Minecraft skin" loading="lazy" />
+          <figcaption>Real conversion preview: a clear, front-facing photo turned into a 64×64 skin ready to rotate and refine in 3D.</figcaption>
+        </figure>
         <p>Generation is an interpretation of your image, not a guaranteed copy, so always check every side of the preview before downloading.</p>
           <p>Prefer building a look from scratch instead of converting a photo? The free <a href="/minecraft-skin-maker">minecraft skin maker</a> lets you paint a 64×64 skin directly in the editor, no upload required.</p>
 
         <h2>What kind of image works best</h2>
         <p>A front-facing character with clear clothing boundaries and even lighting converts far more reliably than a cropped portrait, dramatic pose, busy background, or heavily shaded photograph. Two picking rules cover most cases: use a picture with a <strong>single subject</strong>, so the model never has to guess which person to convert, and pick one that <strong>shows the whole outfit</strong> — a full-body or at least waist-up view — because clothing the tool never sees cannot end up on a Minecraft skin from picture references. Only upload images you have the right to use, and if possible collect front, back, and side references so hidden surfaces can be planned instead of guessed.</p>
+        <div class="photo-pair guide-photo-pair">
+          <figure>
+            <img src="/assets/illustrations/teen-dark-crop.jpg" width="420" height="560" alt="Underexposed tight crop showing only the face with no shoulders or clothing" loading="lazy" />
+            <figcaption>✕ Too dark and tight</figcaption>
+          </figure>
+          <figure>
+            <img src="/assets/illustrations/teen-good-crop.jpg" width="420" height="560" alt="Evenly lit upper-body portrait showing hair, face, shoulders, and full red plaid shirt" loading="lazy" />
+            <figcaption>✓ Clear face and outfit</figcaption>
+          </figure>
+        </div>
 
         <h2>Photo privacy and usage rights</h2>
         <p>Uploading a photo here is not the same as publishing it. Your picture is used to generate the skin and is then deleted on the site’s short-retention schedule; it never appears in a public gallery and nobody else can browse it. The rights side stays with you: only upload photos you own or pictures you are allowed to convert, and skip celebrity or copyrighted characters. Retention details are on the <a href="/faq#faq">FAQ</a>.</p>
@@ -28,15 +42,85 @@
 
         <h2>Hidden faces: filling the back and sides</h2>
         <p>If your reference only shows the front, the generator has to invent the back of the head, the sides, and anything it cannot see. You can help it two ways: describe the hidden parts in words when you generate (a plain back, a hood, a braid down the spine), or supply extra reference images showing the back and side views before you generate. Whatever the tool guesses, the 3D preview lets you rotate all the way around and repaint every hidden face yourself.</p>
+      </div>
+      <!-- SLOT_ANGLES_START -->
+      <div class="prose">
+        <div class="guide-angle-pair">
+          <figure>
+            <img src="/assets/examples/purple-coat-front.png" width="128" height="256" alt="Front view of the magenta-haired military coat Minecraft skin" loading="lazy" />
+            <figcaption>Front view (matched to art)</figcaption>
+          </figure>
+          <figure>
+            <img src="/assets/examples/purple-coat-back.png" width="128" height="256" alt="Back view of the same magenta-haired military coat Minecraft skin showing hair layers and coat back" loading="lazy" />
+            <figcaption>Back view (always inspect &amp; touch up)</figcaption>
+          </figure>
+        </div>
+      </div>
+      <!-- SLOT_ANGLES_END -->
+      <div class="prose">
+        <h2>More real conversions: photos, anime art &amp; illustrations</h2>
+        <p>SkinGen works across very different art styles. Below are three unedited conversions — a portrait photo, an original anime character, and a retro mech illustration — each exported as a playable 64×64 PNG.</p>
+      </div>
+      <!-- SLOT_EXAMPLES_START -->
+      <div class="prose">
+        <div class="ex-pair-grid guide-ex-grid">
+          <article class="ex-pair-card tint-gold">
+            <span class="insp-tag">Portrait photo</span>
+            <div class="ex-pair-media">
+              <figure><img src="/assets/examples/yellow-top.jpg" width="493" height="740" alt="Smiling girl with curly hair wearing a bright yellow tank top and blue jeans" loading="lazy" /><figcaption>Input</figcaption></figure>
+              <span class="ex-pair-arrow" aria-hidden="true">→</span>
+              <figure class="is-skin"><img src="/assets/examples/yellow-top-front.png" width="128" height="256" alt="Yellow tank top Minecraft skin front preview" loading="lazy" /><figcaption>Skin</figcaption></figure>
+            </div>
+            <div class="ex-pair-foot"><h3>Yellow tank top</h3><a class="btn btn-mini" href="/assets/examples/yellow-top-skin.png" download="yellow-top.png">Download PNG</a></div>
+          </article>
+          <article class="ex-pair-card tint-lilac">
+            <span class="insp-tag">Anime / OC art</span>
+            <div class="ex-pair-media">
+              <figure><img src="/assets/examples/purple-coat.webp" width="520" height="735" alt="Original character illustration with magenta hair and a navy military coat with gold trim" loading="lazy" /><figcaption>Input</figcaption></figure>
+              <span class="ex-pair-arrow" aria-hidden="true">→</span>
+              <figure class="is-skin"><img src="/assets/examples/purple-coat-front.png" width="128" height="256" alt="Magenta hair coat Minecraft skin front preview" loading="lazy" /><figcaption>Skin</figcaption></figure>
+            </div>
+            <div class="ex-pair-foot"><h3>Magenta hair coat</h3><a class="btn btn-mini" href="/assets/examples/purple-coat-skin.png" download="purple-coat.png">Download PNG</a></div>
+          </article>
+          <article class="ex-pair-card tint-peach">
+            <span class="insp-tag">Illustration / mech</span>
+            <div class="ex-pair-media">
+              <figure><img src="/assets/examples/yellow-mech.jpg" width="459" height="740" alt="Retro yellow, red, and grey armored mech illustration" loading="lazy" /><figcaption>Input</figcaption></figure>
+              <span class="ex-pair-arrow" aria-hidden="true">→</span>
+              <figure class="is-skin"><img src="/assets/examples/yellow-mech-front.png" width="128" height="256" alt="Yellow mech unit Minecraft skin front preview" loading="lazy" /><figcaption>Skin</figcaption></figure>
+            </div>
+            <div class="ex-pair-foot"><h3>Yellow mech unit</h3><a class="btn btn-mini" href="/assets/examples/yellow-mech-skin.png" download="yellow-mech.png">Download PNG</a></div>
+          </article>
+        </div>
+      </div>
+      <!-- SLOT_EXAMPLES_END -->
+      <div class="prose">
 
         <h2>A complete example</h2>
-        <p>Say you want to turn a photo into a Minecraft skin and the reference shows one person in a red hoodie and blue jeans, facing the camera. The front face keeps the red hoodie, the zipper line, and the jeans split down the legs. The back face becomes mostly hoodie red with the hood shape around the head, then a full column of jeans blue below the waist. The left and right sides split the same way — hoodie red above, jeans blue below — with sleeve red running down each arm face. In pixel terms the edits concentrate in a few spots: the hood rows on the head’s back face, the sleeve columns on both arms, and the jeans-to-shoes boundary near the feet; everything else stays close to the generated draft. That is typical: a good draft plus ten minutes of small pixel fixes.</p>
+        <p>Say you want to turn a photo into a Minecraft skin and the reference shows one person in a red plaid shirt and dark trousers, facing the camera. The front face keeps the shirt pattern, white tee underneath, and dark pants split down the legs. The back face extends the plaid pattern across the shoulders and back, then dark denim below the waist. In pixel terms the edits concentrate in a few spots: the hairline on the back of the head, the sleeve cuffs, and the jeans-to-shoes boundary near the feet; everything else stays close to the generated draft. That is typical: a good draft plus a couple minutes of small pixel fixes.</p>
+        <ol class="skin-steps guide-skin-steps">
+          <li>
+            <div><img src="/assets/illustrations/teen-good-crop.jpg" width="420" height="560" alt="Reference portrait of a student in a red plaid shirt" loading="lazy" /></div>
+            <h3>1. Reference photo</h3>
+            <p>Even daylight, front view, full shoulders and shirt pattern clearly framed.</p>
+          </li>
+          <li>
+            <div><img src="/assets/skins/teen.png" width="64" height="64" alt="Unfolded 64 by 64 Minecraft skin PNG generated from the plaid shirt photo" loading="lazy" /></div>
+            <h3>2. Unfolded 64×64 PNG</h3>
+            <p>Flat official texture with base body and outer overlay regions.</p>
+          </li>
+          <li>
+            <div><img src="/assets/skins/layers/layer-together.png" width="128" height="256" alt="Example of base and overlay layers combined on a wearable Minecraft skin" loading="lazy" /></div>
+            <h3>3. Both layers in game</h3>
+            <p>Outer 3D overlay adds depth for hair, crowns, collars, and sleeve cuffs.</p>
+          </li>
+        </ol>
 
         <h2>Classic or Slim arms</h2>
         <p>Classic arms are 4 pixels wide and Slim arms are 3 pixels wide, and each model uses a different arm texture layout. Pick the same model when generating and when applying the skin, or the sleeve pixels land in the wrong place.</p>
 
         <h3>Sleeve pixels look shifted: two things to check</h3>
-        <p>Take the red hoodie example above: after converting, the sleeve red on the arms sits slightly off — a few stray pixels at the wrist or along the arm’s side. Whether that is a preview problem or an import problem decides the fix:</p>
+        <p>Take the red plaid shirt example above: after converting, the plaid pattern on the arms sits slightly off — a few stray pixels at the wrist or along the arm’s side. Whether that is a preview problem or an import problem decides the fix:</p>
         <ul>
           <li><strong>Misalignment already visible in the preview:</strong> the texture itself is off, not the import. Inspect the sleeve cuff — the cuff is drawn on two layers (inner and outer), so check both — and the side faces of each arm for misplaced pixels, then repaint them directly in the editor.</li>
           <li><strong>Misalignment only after import:</strong> the PNG was probably applied with the wrong model. First confirm the model type you chose at import (Classic or Slim) matches the model you generated with, then re-import the original unmodified file you downloaded — not a screenshot or an edited copy.</li>

@@ -423,60 +423,88 @@
     "path": "/minecraft-ai-skin-generator-from-image",
     "h": "AI Minecraft Skin Generator from Image",
     "label": "Photo to skin",
-    "shortDescription": "Convert a photo or drawing into a skin with editable pixels.",
-    "description": "Turn a photo or drawing into a 64×64 Minecraft skin. Rotate the 3D preview, touch up individual pixels and download your PNG.",
-    "question": "How to turn a picture into a Minecraft skin",
-    "tip": "Start with a clear view of the outfit. A waist-up picture gives the generator more clues than a close-up selfie.",
+    "shortDescription": "Convert a photo, drawing, or character reference into a playable 64×64 skin.",
+    "description": "Upload a photo, drawing, or character reference to generate a wearable 64×64 Minecraft skin. Rotate the 3D preview, fix pixels for free, and download a clean PNG.",
+    "question": "How to turn a photo or drawing into a Minecraft skin",
+    "tip": "Use a front-facing picture with even lighting and the whole outfit visible. A waist-up or full-body photo gives the AI far clearer sleeve, shirt, and pant cues than a tight selfie crop.",
     "title": "AI Minecraft Skin Generator from Image | SkinGen",
     "free": false,
     "highlights": [
       {
-        "title": "Photos and drawings",
-        "body": "Use a picture you own or have permission to use. Crop out other people and keep the edges of the outfit visible."
+        "title": "Photos, drawings & OCs",
+        "body": "Upload a PNG, JPEG, or WebP of a person, hand-drawn sketch, or original character you own or have permission to use. One clear subject per image gives the sharpest match."
       },
       {
-        "title": "Check hidden details",
-        "body": "Rotate the model to inspect the back of the hair, collar and sleeves. The generator estimates details outside the frame."
+        "title": "True 64×64 dual-layer PNG",
+        "body": "SkinGen paints a real unfolded Minecraft texture — not a flat portrait — keeping both the inner body layer and outer 3D overlay layer for hair, jackets, collars, and cuffs."
       },
       {
-        "title": "Edit without another generation",
-        "body": "Open Edit skin to fix a cuff or add a bright accent by hand before exporting."
+        "title": "Inspect back & hidden sides in 3D",
+        "body": "A single front photo cannot show the back of the head or inner sleeves. Rotate the generated 3D character immediately to check every angle the AI filled in."
+      },
+      {
+        "title": "Free pixel touch-ups before export",
+        "body": "Open Edit skin right after generating to fix a sleeve stripe, tweak eye colors, or sharpen a hairline at zero extra credit cost before downloading your PNG or .mcpack."
       }
     ],
     "steps": [
       {
-        "name": "Choose a reference",
-        "text": "Upload one front-facing image with even lighting."
+        "name": "Upload a clear reference image",
+        "text": "Choose a single front-facing photo, drawing, or screenshot under 8 MB with even lighting and clear clothing boundaries. Crop out bystanders and clutter."
       },
       {
-        "name": "Match the arms",
-        "text": "Pick Classic for four-pixel arms or Slim for three-pixel arms. Select Generate skin."
+        "name": "Pick Classic or Slim arms",
+        "text": "Select Classic (4-pixel Steve arms) or Slim (3-pixel Alex arms) before generating so sleeves map cleanly to your preferred Minecraft silhouette."
       },
       {
-        "name": "Save the texture",
-        "text": "Download the original PNG and select the same arm model when importing it into Minecraft."
+        "name": "Generate and rotate in 3D",
+        "text": "Let the AI reinterpret your outfit and hairstyle onto the 64×64 grid, then spin the 3D preview to inspect the front, back, sides, and cuffs."
+      },
+      {
+        "name": "Refine pixels and download",
+        "text": "Use the free 3D editor to adjust any detail, then export your watermark-free 64×64 PNG (or optional Bedrock .mcpack) at full native resolution."
       }
     ],
     "sections": [
       {
-        "heading": "How much detail fits on the face?",
+        "heading": "What the AI keeps vs simplifies at 64×64 pixels",
         "paragraphs": [
-          "The front of the head is eight pixels across. A bold fringe or contrasting glasses will usually read more clearly than a subtle change in eye color."
+          "On a standard Minecraft skin, the face is only 8×8 pixels across and the front torso is 8×12 pixels. High-contrast features — hair silhouette, plaid or striped shirts, hoodies, jackets, glasses, collars, belts, and shoe colors — transfer reliably from photo to skin.",
+          "Very fine details such as text logos, subtle skin blemishes, jewelry, and soft color gradients are intentionally simplified into readable pixel blocks. Treating the AI result as an 85% starting draft and spending one or two minutes in the built-in 3D editor yields the cleanest likeness."
+        ]
+      },
+      {
+        "heading": "Photos vs drawings vs game screenshots",
+        "paragraphs": [
+          "Real-world portraits work best in soft daylight against a plain background without heavy shadows across the face. Hand-drawn sketches and anime or OC illustrations often convert even more cleanly when outlines are crisp and outfit colors are clearly separated.",
+          "If your source is a Roblox avatar screenshot specifically, try our dedicated Roblox to Minecraft skin converter for avatar framing tips and real conversion examples. Only upload images you own or have permission to convert, and note that uploads follow the site's short retention window rather than appearing in any public gallery."
         ]
       }
     ],
     "faqs": [
       {
-        "q": "Can I use a drawing?",
-        "a": "Yes. Use clear outlines and distinct colors for the top, trousers and shoes."
+        "q": "What image formats can I upload to generate a skin?",
+        "a": "You can upload PNG, JPEG, or WebP images up to 8 MB. Front-facing, evenly lit images with one clear subject convert most accurately."
       },
       {
-        "q": "Can I try it for free?",
-        "a": "Guests get one successful generation per calendar month across the AI tools. Editing and downloading are free."
+        "q": "Can I convert a drawing or original character instead of a real photo?",
+        "a": "Yes. Hand-drawn art and illustrated characters often work very well when clothing edges, hair shape, and main colors stand out clearly."
       },
       {
-        "q": "Why does the PNG look flat?",
-        "a": "Minecraft wraps the separate patches around the model. Keep the file at its original size."
+        "q": "Can I try the image to Minecraft skin generator for free?",
+        "a": "Yes. Guests get 1 successful AI generation per calendar month without creating an account, and your first Google sign-in adds 1 extra free Emerald once. 3D preview, manual editing, and downloads stay free."
+      },
+      {
+        "q": "Why does the generated back of the skin differ from what I imagined?",
+        "a": "If the uploaded photo only shows the front, the generator has to estimate hidden areas like the back of the hair, hood, or jacket. Rotate the 3D model and repaint any hidden face directly in the free 3D editor before downloading."
+      },
+      {
+        "q": "Are uploaded photos saved publicly?",
+        "a": "No. Uploaded reference images are used only to generate your skin and are deleted on the site's short-retention schedule. They are never published in the gallery."
+      },
+      {
+        "q": "Why does the downloaded PNG look flat instead of 3D?",
+        "a": "Minecraft wraps the unfolded 64×64 PNG around the character's head, torso, arms, and legs in game. Always upload the original unmodified PNG without resizing or screenshotting it, and match your Classic or Slim arm choice."
       }
     ]
   },

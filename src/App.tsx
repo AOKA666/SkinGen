@@ -7,6 +7,7 @@ import AnalyticsTags from "./components/AnalyticsTags";
 import { trackPageView } from "./lib/site-events";
 import Home from "./pages/Home";
 import StaticPage from "./pages/StaticPage";
+import ImageGuidePage from "./pages/ImageGuidePage";
 import PricingPage from "./pages/PricingPage";
 import ContactPage from "./pages/ContactPage";
 import LoginPage from "./pages/LoginPage";
@@ -19,7 +20,6 @@ import acceptableUse from "./content/acceptable-use.html?raw";
 import refund from "./content/refund.html?raw";
 import faq from "./content/faq.html?raw";
 import howToApply from "./content/how-to-apply.html?raw";
-import imageToMinecraftSkin from "./content/image-to-minecraft-skin.html?raw";
 import about from "./content/about.html?raw";
 import notFound from "./content/not-found.html?raw";
 
@@ -95,7 +95,7 @@ export default function App() {
         <Route path="/minecraft-skins" element={<Showcase gallery />} />
         <Route path="/minecraft-skin-viewer" element={<Showcase />} />
         <Route path="/how-to-apply" element={<StaticPage body={howToApply} />} />
-        <Route path="/image-to-minecraft-skin" element={<StaticPage body={imageToMinecraftSkin} />} />
+        <Route path="/image-to-minecraft-skin" element={<ImageGuidePage />} />
         <Route path="/minecraft-ai-skin-generator-from-image" element={<Home key="photo" />} />
         <Route path="/roblox-to-minecraft-skin" element={<Home key="roblox" />} />
         <Route path="/faq" element={<StaticPage body={faq} />} />

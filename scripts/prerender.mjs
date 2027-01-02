@@ -41,6 +41,7 @@ function esc(str) {
 
 const tools = JSON.parse(readFileSync(join(root, "shared/tools.json"), "utf8"));
 const robloxExamples = JSON.parse(readFileSync(join(root, "shared/roblox-examples.json"), "utf8"));
+const imageExamples = JSON.parse(readFileSync(join(root, "shared/image-examples.json"), "utf8"));
 const homeSeo = JSON.parse(readFileSync(join(root, "shared/home-seo.json"), "utf8"));
 const gallerySkins = JSON.parse(readFileSync(join(root, "shared/skins.json"), "utf8"));
 const featuredSkins = gallerySkins.filter((s) => s.featured);
@@ -110,11 +111,50 @@ function renderToolPrerenderBody(t) {
     ${robloxExamples.map(({id, name, alt}) => `<figure><img loading="lazy" width="140" src="/assets/roblox/${id}.jpg" alt="${esc(alt)}">
       <figcaption><a download href="/assets/roblox/${id}.png">${esc(name)} · Download PNG</a></figcaption></figure>`).join("")}
   </section>` : ""}
-  ${t.path === "/minecraft-ai-skin-generator-from-image" ? `<section>
-    <h2>Example: a plaid shirt in pixels</h2>
-    <img src="/assets/illustrations/teen.png" width="160" alt="Reference portrait with a plaid shirt">
-    <a href="/assets/skins/teen.png" download="plaid.png">Download sample PNG</a>
-    <a href="/image-to-minecraft-skin">See photo tips and troubleshooting</a>
+  ${t.path === "/minecraft-ai-skin-generator-from-image" ? `<section class="seo-block">
+    <p class="kicker">Before &amp; after</p>
+    <h2>Real photo, anime &amp; illustration conversions</h2>
+    <p class="seo-lead">Three unedited SkinGen conversions across portrait photography, anime/OC art, and armored mech illustration — showing both front and back faces generated onto 64×64 PNGs.</p>
+    <div class="ex-pair-grid ex-pair-grid-trio">
+      ${imageExamples.map((item) => `<article class="ex-pair-card tint-${esc(item.tint)}">
+        <span class="insp-tag">${esc(item.label)}</span>
+        <div class="ex-trio-media">
+          <figure><img src="${esc(item.ref)}" width="${item.refW}" height="${item.refH}" alt="${esc(item.alt)}" loading="lazy" /><figcaption>Input</figcaption></figure>
+          <figure class="is-skin"><img src="${esc(item.front)}" width="128" height="256" alt="${esc(item.name)} Minecraft skin front view" loading="lazy" /><figcaption>Front</figcaption></figure>
+          <figure class="is-skin"><img src="${esc(item.back)}" width="128" height="256" alt="${esc(item.name)} Minecraft skin back view" loading="lazy" /><figcaption>Back</figcaption></figure>
+        </div>
+        <div class="ex-pair-foot"><h3>${esc(item.name)}</h3><a class="btn btn-mini" href="${esc(item.skin)}" download="${esc(item.id)}.png">Download PNG</a></div>
+      </article>`).join("")}
+    </div>
+  </section>
+  <section class="seo-block">
+    <p class="kicker">Step-by-step breakdown</p>
+    <h2>Example: a plaid shirt photo turned into a 64×64 skin</h2>
+    <ol class="skin-steps">
+      <li><div><img src="/assets/illustrations/teen.png" width="413" height="740" alt="Reference portrait of a student in a red and navy plaid shirt" loading="lazy" /></div><h3>1. Reference photo</h3><p>Front-facing portrait with clear hair, shoulders, and plaid pattern.</p></li>
+      <li><div class="prerender-step-wide"><img src="/assets/demo/Desktop.webp" width="1600" height="900" alt="Side-by-side preview of the plaid shirt photo and resulting 3D Minecraft skin" loading="lazy" /></div><h3>2. 3D skin preview</h3><p>Rotate the model to verify sleeves, collar, and back details.</p></li>
+      <li><div><img src="/assets/skins/teen.png" width="64" height="64" alt="Unfolded 64 by 64 Minecraft skin texture with plaid sleeves" loading="lazy" /></div><h3>3. 64×64 PNG texture</h3><p><a href="/assets/skins/teen.png" download="plaid.png">Download sample PNG</a></p></li>
+    </ol>
+    <div class="tool-photo-extras">
+      <div>
+        <h3>Good vs weak reference photos</h3>
+        <div class="photo-pair">
+          <figure><img src="/assets/illustrations/teen-dark-crop.jpg" width="420" height="560" alt="Underexposed tight crop showing only the face with no shoulders or clothing" loading="lazy" /><figcaption>✕ Too dark and tight</figcaption></figure>
+          <figure><img src="/assets/illustrations/teen-good-crop.jpg" width="420" height="560" alt="Evenly lit upper-body portrait showing hair, face, shoulders, and full red plaid shirt" loading="lazy" /><figcaption>✓ Clear face and outfit</figcaption></figure>
+        </div>
+      </div>
+      <div class="layer-mini-card" aria-label="Base and overlay skin layers">
+        <p class="layer-mini-title">Dual-layer 64×64 PNG output</p>
+        <div class="layer-mini-row">
+          <figure><img src="/assets/skins/layers/layer-base.png" width="128" height="256" alt="Base skin layer" loading="lazy" /><figcaption>Base</figcaption></figure>
+          <span class="layer-mini-op" aria-hidden="true">+</span>
+          <figure><img src="/assets/skins/layers/layer-overlay.png" width="128" height="256" alt="Outer 3D overlay layer" loading="lazy" /><figcaption>Overlay</figcaption></figure>
+          <span class="layer-mini-op" aria-hidden="true">=</span>
+          <figure><img src="/assets/skins/layers/layer-together.png" width="128" height="256" alt="Combined wearable Minecraft skin" loading="lazy" /><figcaption>In game</figcaption></figure>
+        </div>
+      </div>
+    </div>
+    <p><a href="/image-to-minecraft-skin">See photo tips and troubleshooting →</a></p>
   </section>` : ""}
   <section class="tool-tips">
     <div class="seo-block">
@@ -207,6 +247,30 @@ const homeBody = `
   </main>
 </div>
 <div class="home-lower">
+  <section class="band" id="demo">
+    <div class="wrap" style="max-width: 960px">
+      <h2>See SkinGen in action</h2>
+      <img class="prerender-demo-img" src="/assets/demo/Desktop.webp" width="1600" height="900" alt="Side-by-side preview converting a student photo in a plaid shirt into a 3D Minecraft skin" loading="lazy" />
+    </div>
+  </section>
+  <section class="band" id="real-results">
+    <div class="wrap">
+      <p class="kicker">Before &amp; after</p>
+      <h2>Real photo, anime &amp; illustration conversions</h2>
+      <p>Every pair below was generated directly in SkinGen — no hand-painted replacements. Download any 64×64 PNG to inspect or remix it in 3D.</p>
+      <div class="ex-pair-grid">
+        ${imageExamples.map((item) => `<article class="ex-pair-card tint-${esc(item.tint)}">
+          <span class="insp-tag">${esc(item.label)}</span>
+          <div class="ex-pair-media">
+            <figure><img src="${esc(item.ref)}" width="${item.refW}" height="${item.refH}" alt="${esc(item.alt)}" loading="lazy" /><figcaption>Input</figcaption></figure>
+            <span class="ex-pair-arrow" aria-hidden="true">→</span>
+            <figure class="is-skin"><img src="${esc(item.front)}" width="128" height="256" alt="${esc(item.name)} Minecraft skin front preview" loading="lazy" /><figcaption>Skin</figcaption></figure>
+          </div>
+          <div class="ex-pair-foot"><h3>${esc(item.name)}</h3><a class="btn btn-mini" href="${esc(item.skin)}" download="${esc(item.id)}.png">Download PNG</a></div>
+        </article>`).join("")}
+      </div>
+    </div>
+  </section>
   <section class="band">
     <div class="wrap">
       <p class="kicker">Inspiration gallery</p>
@@ -215,7 +279,7 @@ const homeBody = `
       <div class="seo-card-grid seo-card-grid-3">
         ${featuredSkins
           .map(
-            (s) => `<article class="seo-card"><span class="kicker">${esc(s.tag)}</span><h3>${esc(s.title)}</h3><p>${esc(s.prompt)}</p><a href="/minecraft-skin-editor?sample=${esc(s.id)}">Remix in 3D editor</a></article>`,
+            (s) => `<article class="seo-card"><img class="prerender-insp-img" src="/assets/skins/remix/card-${esc(s.id)}.png" width="112" height="208" alt="${esc(s.title)} Minecraft skin front preview" loading="lazy" /><span class="kicker">${esc(s.tag)}</span><h3>${esc(s.title)}</h3><p>${esc(s.prompt)}</p><a href="/minecraft-skin-editor?sample=${esc(s.id)}">Remix in 3D editor</a></article>`,
           )
           .join("")}
       </div>
@@ -225,19 +289,26 @@ const homeBody = `
     <div class="wrap">
       <p class="kicker">How it works</p>
       <h2>From photo to Minecraft skin in three steps</h2>
-      <ol>
-        ${homeSeo.steps
-          .map((s, idx) => `<li><h3>${idx + 1}. ${esc(s.name)}</h3><p>${esc(s.text)}</p></li>`)
-          .join("")}
+      <ol class="skin-steps">
+        <li><div><img src="/assets/illustrations/teen-good-crop.jpg" width="420" height="560" alt="Student in a red and navy plaid shirt facing forward" loading="lazy" /></div><h3>1. ${esc(homeSeo.steps[0].name)}</h3><p>${esc(homeSeo.steps[0].text)}</p></li>
+        <li><div><img class="prerender-step-model" src="/assets/skins/preview-front.png" width="320" height="576" alt="Front 3D preview of a generated Minecraft skin" loading="lazy" /></div><h3>2. ${esc(homeSeo.steps[1].name)}</h3><p>${esc(homeSeo.steps[1].text)}</p></li>
+        <li><div><img src="/assets/skins/teen.png" width="64" height="64" alt="Unfolded 64 by 64 Minecraft skin texture with plaid sleeves and dark pants" loading="lazy" /></div><h3>3. ${esc(homeSeo.steps[2].name)}</h3><p>${esc(homeSeo.steps[2].text)}</p></li>
       </ol>
     </div>
   </section>
   <section class="band">
-    <div class="wrap">
-      <p class="kicker">${esc(homeSeo.photoTips.kicker)}</p>
-      <h2>${esc(homeSeo.photoTips.heading)}</h2>
-      <p>${esc(homeSeo.photoTips.body)}</p>
-      <p><a href="/image-to-minecraft-skin">Read the image to Minecraft skin guide</a></p>
+    <div class="wrap photo-advice">
+      <div>
+        <p class="kicker">${esc(homeSeo.photoTips.kicker)}</p>
+        <h2>${esc(homeSeo.photoTips.heading)}</h2>
+        <p>${esc(homeSeo.photoTips.body)}</p>
+        <p><a href="/image-to-minecraft-skin">Read the image to Minecraft skin guide</a></p>
+        <p><a href="/minecraft-ai-skin-generator-from-image">Try the Minecraft AI skin generator from image</a></p>
+      </div>
+      <div class="photo-pair">
+        <figure><img src="/assets/illustrations/teen-dark-crop.jpg" width="420" height="560" alt="Underexposed tight crop showing only the face with no shoulders or clothing" loading="lazy" /><figcaption>✕ Too dark and tight</figcaption></figure>
+        <figure><img src="/assets/illustrations/teen-good-crop.jpg" width="420" height="560" alt="Evenly lit upper-body portrait showing hair, face, shoulders, and full red plaid shirt" loading="lazy" /><figcaption>✓ Clear face and outfit</figcaption></figure>
+      </div>
     </div>
   </section>
   <section class="band">
@@ -262,11 +333,23 @@ const homeBody = `
     </div>
   </section>
   <section class="band">
-    <div class="wrap">
-      <p class="kicker">In game</p>
-      <h2>How to apply a Minecraft skin</h2>
-      <p>Your download keeps both the base and outer 3D overlay layers intact for Java Edition, Bedrock (Windows 10/11), and Mobile (iOS and Android). Xbox, PlayStation, and Switch do not support custom PNG skin imports.</p>
-      <p><a href="/how-to-apply">Read the full Java &amp; Bedrock import guide</a></p>
+    <div class="wrap import-grid">
+      <div>
+        <p class="kicker">In game</p>
+        <h2>How to apply a Minecraft skin</h2>
+        <p>Your download keeps both the base and outer 3D overlay layers intact for Java Edition, Bedrock (Windows 10/11), and Mobile (iOS and Android). Xbox, PlayStation, and Switch do not support custom PNG skin imports.</p>
+        <p><a href="/how-to-apply">Read the full Java &amp; Bedrock import guide</a></p>
+      </div>
+      <div class="layer-mini-card" aria-label="Base and overlay skin layers">
+        <p class="layer-mini-title">Why our PNG looks 3D in game</p>
+        <div class="layer-mini-row">
+          <figure><img src="/assets/skins/layers/layer-base.png" width="128" height="256" alt="Base skin layer" loading="lazy" /><figcaption>Base</figcaption></figure>
+          <span class="layer-mini-op" aria-hidden="true">+</span>
+          <figure><img src="/assets/skins/layers/layer-overlay.png" width="128" height="256" alt="Outer 3D overlay layer" loading="lazy" /><figcaption>Overlay</figcaption></figure>
+          <span class="layer-mini-op" aria-hidden="true">=</span>
+          <figure><img src="/assets/skins/layers/layer-together.png" width="128" height="256" alt="Combined wearable Minecraft skin" loading="lazy" /><figcaption>In game</figcaption></figure>
+        </div>
+      </div>
     </div>
   </section>
   <section class="band">

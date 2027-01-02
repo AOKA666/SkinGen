@@ -1,0 +1,41 @@
+[
+  {
+    "id": "yellow-top",
+    "label": "Portrait photo",
+    "name": "Yellow tank top",
+    "tint": "gold",
+    "ref": "/assets/examples/yellow-top.jpg",
+    "refW": 493,
+    "refH": 740,
+    "skin": "/assets/examples/yellow-top-skin.png",
+    "front": "/assets/examples/yellow-top-front.png",
+    "back": "/assets/examples/yellow-top-back.png",
+    "alt": "Smiling girl with curly hair wearing a bright yellow tank top and blue jeans"
+  },
+  {
+    "id": "purple-coat",
+    "label": "Anime / OC art",
+    "name": "Magenta hair coat",
+    "tint": "lilac",
+    "ref": "/assets/examples/purple-coat.webp",
+    "refW": 520,
+    "refH": 735,
+    "skin": "/assets/examples/purple-coat-skin.png",
+    "front": "/assets/examples/purple-coat-front.png",
+    "back": "/assets/examples/purple-coat-back.png",
+    "alt": "Original character illustration with magenta hair and a navy military coat with gold trim"
+  },
+  {
+    "id": "yellow-mech",
+    "label": "Illustration / mech",
+    "name": "Yellow mech unit",
+    "tint": "peach",
+    "ref": "/assets/examples/yellow-mech.jpg",
+    "refW": 459,
+    "refH": 740,
+    "skin": "/assets/examples/yellow-mech-skin.png",
+    "front": "/assets/examples/yellow-mech-front.png",
+    "back": "/assets/examples/yellow-mech-back.png",
+    "alt": "Retro yellow, red, and grey armored mech illustration"
+  }
+]

@@ -47,6 +47,7 @@ function SkinDemo() {
 }
 import { Link } from "react-router-dom";
 import { GallerySkin } from "../components/GallerySkin";
+import { ImageExamplesStrip } from "../components/ImageExamples";
 import tools from "../../shared/tools.json";
 import homeSeo from "../../shared/home-seo.json";
 import gallerySkins from "../../shared/skins.json";
@@ -131,6 +132,21 @@ export function HomeLower({
   return (
     <div className="home-lower">
       <SkinDemo />
+      <section className="band" id="real-results">
+        <div className="wrap">
+          <div className="inspiration-head">
+            <div>
+              <p className="kicker">Before &amp; after</p>
+              <h2>Real photo, anime &amp; illustration conversions</h2>
+              <p className="inspiration-lead">
+                Every pair below was generated directly in SkinGen — no hand-painted replacements. Download any 64×64 PNG to inspect or remix it in 3D.
+              </p>
+            </div>
+            <Link className="btn" to="/minecraft-ai-skin-generator-from-image">Try photo to skin →</Link>
+          </div>
+          <ImageExamplesStrip />
+        </div>
+      </section>
       <section className="band" id="inspiration">
         <div className="wrap">
           <div className="inspiration-head">

@@ -5,6 +5,7 @@ import examples from "../../shared/roblox-examples.json";
 import gallerySkins from "../../shared/skins.json";
 import { InnerChrome } from "../components/Layout";
 import { GallerySkin } from "../components/GallerySkin";
+import { ImageExamplesStrip } from "../components/ImageExamples";
 import { SkinPreview3D, type PreviewAngle } from "../components/SkinPreview3D";
 
 const skins = gallerySkins;
@@ -43,15 +44,43 @@ export function Tips({tool}: {tool: typeof tools[number]}) {
   return <section className="wrap tool-tips">
     {tool.path === "/roblox-to-minecraft-skin" && <RobloxExamples />}
     {tool.path === "/minecraft-ai-skin-generator-from-image" && (
-      <div className="seo-block">
-        <h2>Example: a plaid shirt in pixels</h2>
+      <>
+        <div className="seo-block">
+          <p className="kicker">Before &amp; after</p>
+          <h2>Real photo, anime &amp; illustration conversions</h2>
+          <p className="seo-lead">Three unedited SkinGen conversions across portrait photography, anime/OC art, and armored mech illustration. Drag any 3D model or tap Front / Back to inspect every angle.</p>
+          <ImageExamplesStrip showBackToggle />
+        </div>
+        <div className="seo-block">
+          <p className="kicker">Step-by-step breakdown</p>
+          <h2>Example: a plaid shirt photo turned into a 64×64 skin</h2>
         <ol className="skin-steps">
-          <li><div><img src="/assets/illustrations/teen.png" alt="Reference portrait with a plaid shirt" loading="lazy" /></div><h3>Reference photo</h3></li>
-          <li><div><GallerySkin url="/assets/skins/teen.png" label="Rotate the sample to check the plaid sleeves" /></div><h3>Drag to rotate</h3></li>
-          <li><div><img src="/assets/skins/teen.png" alt="Unfolded sample skin texture" loading="lazy" /></div><h3><a href="/assets/skins/teen.png" download="plaid.png">Download sample PNG</a></h3></li>
+          <li><div><img src="/assets/illustrations/teen.png" width={413} height={740} alt="Reference portrait of a student in a red and navy plaid shirt" loading="lazy" /></div><h3>1. Reference photo</h3><p>Front-facing portrait with clear hair, shoulders, and plaid pattern.</p></li>
+          <li><div><GallerySkin url="/assets/skins/teen.png" label="Rotate the sample to check the plaid sleeves" /></div><h3>2. Drag to rotate</h3><p>Check the front, back, sides, and sleeves in 3D before saving.</p></li>
+          <li><div><img src="/assets/skins/teen.png" width={64} height={64} alt="Unfolded 64 by 64 Minecraft skin texture with plaid sleeves" loading="lazy" /></div><h3>3. 64×64 PNG texture</h3><p><a href="/assets/skins/teen.png" download="plaid.png">Download sample PNG</a></p></li>
         </ol>
-        <Link to="/image-to-minecraft-skin">See photo tips and troubleshooting →</Link>
+        <div className="tool-photo-extras">
+          <div>
+            <h3>Good vs weak reference photos</h3>
+            <div className="photo-pair">
+              <figure><img src="/assets/illustrations/teen-dark-crop.jpg" width={420} height={560} alt="Underexposed tight crop showing only the face with no shoulders or clothing" loading="lazy" /><figcaption>✕ Too dark and tight</figcaption></figure>
+              <figure><img src="/assets/illustrations/teen-good-crop.jpg" width={420} height={560} alt="Evenly lit upper-body portrait showing hair, face, shoulders, and full red plaid shirt" loading="lazy" /><figcaption>✓ Clear face and outfit</figcaption></figure>
+            </div>
+          </div>
+          <div className="layer-mini-card" aria-label="Base and overlay skin layers">
+            <p className="layer-mini-title">Dual-layer 64×64 PNG output</p>
+            <div className="layer-mini-row">
+              <figure><img src="/assets/skins/layers/layer-base.png" width={128} height={256} alt="Base skin layer" loading="lazy" /><figcaption>Base</figcaption></figure>
+              <span className="layer-mini-op" aria-hidden="true">+</span>
+              <figure><img src="/assets/skins/layers/layer-overlay.png" width={128} height={256} alt="Outer 3D overlay layer" loading="lazy" /><figcaption>Overlay</figcaption></figure>
+              <span className="layer-mini-op" aria-hidden="true">=</span>
+              <figure><img src="/assets/skins/layers/layer-together.png" width={128} height={256} alt="Combined wearable Minecraft skin" loading="lazy" /><figcaption>In game</figcaption></figure>
+            </div>
+          </div>
+        </div>
+        <p style={{ marginTop: 18 }}><Link to="/image-to-minecraft-skin">See photo tips and troubleshooting →</Link></p>
       </div>
+      </>
     )}
     <div className="seo-block">
       <p className="kicker">Key features</p>
