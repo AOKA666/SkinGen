@@ -11,7 +11,7 @@ const LIKENESS_RULES_ZH = `像度规则（64×64 UV，不编造字段）：
 - 叠穿外层填 top.overtop，独立手套填 gloves，头饰填 hairAcc（side="left" 为角色左侧=画面右）
 - 左胸四色小徽章填 top.emblem: "badge" + top.badgeColors；胸口标志仅在确有大号图形符号时选 ${ENUM.emblem.join("|")}，纽扣/领结/花边设 "none" 并用 design 细画
 - 紧身战衣/忍者用 top.style: "bodysuit"（非 armor）；披风色只放 top.cape；裸手设 top.gloves: false；面罩设 hat.style: "mask" + hair.style: "none" + mouth: "none"
-- 金属盔甲/机甲用 top.style: "armor"（color=主甲, accent=镶边, extra=发光），金属头盔用 hat.style: "helmet" + hair.style: "none"
+- 金属盔甲/机甲用 top.style: "armor"（color=躯干底甲, accent=镶边, extra=胸口点缀），金属头盔用 hat.style: "helmet" + hair.style: "none"（eyes.color 必须与 hat.color2 形成明暗对比，不要画成空白面罩）
 - 无头盔/面罩时脸正面保留肤色+眼+嘴；优先 shade: "rich"，绝不输出旧 art 字段`;
 
 /** Concise likeness rules for vision image prompt (English). */
@@ -22,7 +22,7 @@ const LIKENESS_RULES_EN = `Rules (64×64 UV, no invented fields):
 - Hats: "cap" full-forehead; open hard/bike helmet→"helmet" (shell/brim, bare face); centered round/mandarin/beret/witch/sailor hat above bangs→"roundhat" (color=hat, color2=center crest); side mini hat→"minihat".
 - hair.bangs="none" unless hair hides 1 eye (not winking). Overtop→top.overtop; gloves→gloves; hairAcc (side="left"=wearer left); crest→emblem "badge"+badgeColors (NOT buttons/bows→"none", use "design").
 - Hero/ninja→"bodysuit", cape in top.cape, bare hands→top.gloves=false, mask→hat "mask" (color2=dark rim), eyes "angled"|"slit"|"visor", hair/mouth "none".
-- Armor/mech→top "armor" (plate/trim/glow), helmet→hat "helmet" (shell/faceplate), hair "none", reactor→detail "emblem"+emblem "reactor".
+- Armor/mech→top "armor" (torso/trim/inset), helmet→hat "helmet" (shell/faceplate; eyes.color contrasts hat.color2), hair "none", reactor→detail "emblem"+emblem "reactor".
 - No solid hair-colored cube; readable unmasked face. Prefer shade: "rich". Never output "art".`;
 
 /** Compact V2 pixel-design protocol: lightweight by default, compact slash-rows only when base fields miss key motifs. */
@@ -79,7 +79,7 @@ shoes:{style:${ENUM.shoes.join("|")},color:hex}
 texture:${ENUM.texture.join("|")}, shade:${ENUM.shade.join("|")}
 photo:{sleeves?:"sleeveless"|"short"|"elbow"|"long",waist:"loose"|"belt"|"plain",fringe:bool,digits:str,ink:hex,backpack?:hex,strap?:"left"|"right"|"both",headphones?:hex,necklace?:hex,watch?:hex,wrist?:"left"|"right"}
 armor?:{arms:hex,forearms:hex,thighs:hex,panel?:hex,palms?:hex,luminousEyes:bool,lowFeet:bool}
-- Mechs: armor, torso=top, fists=gloves, shins=bottom, lowFeet=short shoes. Console: panel=frame, top.extra=inset. Reactor/palms/luminousEyes only if lit.
+- Mechs: top=torso, armor.panel=chest plate (extra=inset), fists=gloves, bottom=shin/greave, lowFeet=short feet. No chest eyes. Reactor/palms/luminousEyes if lit.
 Omit absent; ignore background; waist-cropped→dark jeans:
 - longskirt: photo.slitDress=exposed leg (wearer left/right). photo.armBand=hex.
 - Tank/sleeveless→sleeves="sleeveless", tshirt plain, accent=color, no overtop. Jackets/hoodies/coats→sleeves="long" unless short/rolled. waist="belt" ONLY if visible. No headband from hair shine.

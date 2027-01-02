@@ -1719,3 +1719,72 @@ test("closed coat renders emblems on bodyO, photo sneakers preserve ankle socks,
   assert.ok(imgPrompt.length < 4800, `expected buildImagePrompt < 4800 chars, got ${imgPrompt.length}`);
   assert.match(imgPrompt, /not winking/i);
 });
+
+test("armored mech helmet guarantees eye/visor contrast, closes chin, avoids panel ears, and sculpts shin greaves", () => {
+  const P = parts(false);
+  // 1) Same-color eyes on orange faceplate (unlit mech) must auto-contrast to dark mechanical eyes instead of vanishing!
+  const omega = sanitize({
+    subject: "armor",
+    slim: false,
+    photo: {},
+    hair: { style: "none", color: "#6e747e" },
+    eyes: { style: "slit", color: "#e47824" },
+    mouth: "none",
+    hat: { style: "helmet", color: "#767c86", color2: "#e47824" },
+    top: { style: "armor", color: "#686e78", accent: "#f0c430", detail: "plain", extra: "#8c1e18" },
+    armor: {
+      arms: "#f0c430",
+      forearms: "#707680",
+      thighs: "#f0c430",
+      panel: "#c42c24",
+      luminousEyes: false,
+      lowFeet: true,
+    },
+    bottom: { style: "jeans", color: "#f0c430", accent: "#6e747e" },
+    shoes: { style: "boot", color: "#5e646e" },
+    shade: "rich",
+  });
+  const res = render(omega, false);
+  assert.equal(res.rep.stray, 0);
+  assert.equal(res.rep.partial, 0);
+  assert.equal(res.rep.baseHole, 0);
+
+  const [hox, hoy] = rect(P.headO, "front");
+  // Eye at headO.front (2, 3) must contrast sharply with orange faceplate at (3, 3)!
+  const eyePx = ((hoy + 3) * 64 + (hox + 2)) * 4;
+  const platePx = ((hoy + 3) * 64 + (hox + 3)) * 4;
+  const eyeDist = Math.hypot(
+    res.pixels[eyePx]! - res.pixels[platePx]!,
+    res.pixels[eyePx + 1]! - res.pixels[platePx + 1]!,
+    res.pixels[eyePx + 2]! - res.pixels[platePx + 2]!,
+  );
+  assert.ok(eyeDist > 110, `mech helmet eye must contrast with orange faceplate, got dist=${eyeDist.toFixed(1)}`);
+  // Chin at headO.front y=7 is closed (alpha=255), eliminating the floating helmet gap.
+  const chinPx = ((hoy + 7) * 64 + (hox + 3)) * 4;
+  assert.equal(res.pixels[chinPx + 3], 255, "full-face helmet headO.front y=7 chin must be closed");
+
+  // 2) Chest armor panel at x=2..5 has NO stray horizontal nubs at (1, 5) or (6, 5).
+  const [box, boy] = rect(P.bodyO, "front");
+  const strayEarPx = ((boy + 5) * 64 + (box + 1)) * 4;
+  assert.equal(res.pixels[strayEarPx + 3], 0, "armor.panel must not leave stray horizontal bar at bodyO.front (1,5)");
+
+  // 3) Armored legs sculpt a centered kneecap (x=1, y=4) and outer shin greave (x=0, y=7) rather than a full-wrap x=0 y=4 knee garter!
+  const [rlox, rloy] = rect(P.rLegO, "front");
+  const outerKneeCorner = ((rloy + 4) * 64 + (rlox + 0)) * 4;
+  const centerKneecap = ((rloy + 4) * 64 + (rlox + 1)) * 4;
+  const outerShinGreave = ((rloy + 7) * 64 + (rlox + 0)) * 4;
+  assert.equal(res.pixels[outerKneeCorner + 3], 0, "armor rLegO front (0,4) must stay open for sculpted kneecap");
+  assert.equal(res.pixels[centerKneecap + 3], 255, "armor rLegO front (1,4) must have sculpted kneecap");
+  assert.equal(res.pixels[outerShinGreave + 3], 255, "armor rLegO front (0,7) must have outer 3D shin greave");
+
+  // 4) Helmet eyes.style="visor" draws a continuous horizontal visor band across x=1..6, y=3.
+  const visorMech = sanitize({ ...omega, eyes: { style: "visor", color: "#28c8ff" } });
+  const vRes = render(visorMech, false);
+  const visorCenter = ((hoy + 3) * 64 + (hox + 3)) * 4;
+  assert.ok(vRes.pixels[visorCenter + 2]! > 200 && vRes.pixels[visorCenter]! < 120, "helmet visor must span center (3,3) in cyan");
+
+  // 5) Prompt includes helmet eye contrast and anti-chest-eyes guidance while staying < 4800 chars.
+  const imgPrompt = buildImagePrompt("");
+  assert.ok(imgPrompt.length < 4800, `expected buildImagePrompt < 4800 chars, got ${imgPrompt.length}`);
+  assert.match(imgPrompt, /eyes\.color contrasts hat\.color2/i);
+});
