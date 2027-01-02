@@ -113,8 +113,10 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
   const [readyBannerPending, setReadyBannerPending] = useState(false);
   /** Default generate mode is image-to-skin; text and Free builder are mode tabs. */
   const [genMode, setGenMode] = useState<"image" | "text" | "free">(initial);
-  /** Active parametric spec for Free builder. */
+  /** Active parametric spec and independent preview skin for Free builder. */
   const [activeSpec, setActiveSpec] = useState<SkinSpec>(() => sanitize(FREE_BUILDER_PRESETS[0]!.spec));
+  const [freeSkin, setFreeSkin] = useState<{ url: string; name: string; model: "classic" | "slim" } | null>(null);
+  const [freeDirty, setFreeDirty] = useState(false);
   /** Edit skin opens direct 3D painting; optional after a skin exists. */
   const [leftStep, setLeftStep] = useState<"generate" | "edit">("generate");
   const [preparingFile, setPreparingFile] = useState(false);
@@ -313,14 +315,13 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
     setLiveTextureActive(false);
     latestSnapshotRef.current = null;
     setActiveSpec(nextSpec);
-    patchWorkbench({
-      skinUrl: nextUrl,
-      skinName: label,
+    setFreeSkin({
+      url: nextUrl,
+      name: label,
       model: nextSpec.slim ? "slim" : "classic",
-      job: null,
-      phase: "result",
-      dirty: true,
     });
+    setFreeDirty(false);
+    setSpinning(true);
     clearGlobalError();
   };
 
@@ -348,10 +349,25 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
     (remaining !== null
       ? isRemainingEmpty(remaining)
       : entitlement !== undefined && !entitlement.gen_unlimited && entitlement.gen_remaining <= 0);
-  const hasSkin = Boolean(skinUrl);
-  const showViewer = hasSkin && phase !== "generating";
-  const showResultFeedback = Boolean(showViewer && job?.job_id && job.job_status === "succeeded");
-  const generatedId = showResultFeedback && job?.source !== "remix" ? job?.job_id : undefined;
+  // Keep each tab's preview/result independent:
+  // - Free builder shows only freeSkin (never overwrites AI/imported workbench state).
+  // - From image shows image-generated, imported, or remixed skins.
+  // - From text shows only text-generated skins.
+  const workbenchSkinMatchesTab =
+    genMode === "image"
+      ? Boolean(skinUrl) && (!job || job.source === "image" || job.source === "remix")
+      : genMode === "text"
+        ? Boolean(skinUrl) && job?.source === "text"
+        : false;
+  const viewSkinUrl = genMode === "free" ? (freeSkin?.url ?? null) : workbenchSkinMatchesTab ? skinUrl : null;
+  const viewSkinName = genMode === "free" ? (freeSkin?.name ?? "Starter skin") : workbenchSkinMatchesTab ? skinName : null;
+  const viewModel = genMode === "free" ? (freeSkin?.model ?? (activeSpec.slim ? "slim" : "classic")) : model;
+  const viewJob = genMode === "free" ? null : workbenchSkinMatchesTab ? job : null;
+  const viewDirty = genMode === "free" ? freeDirty : dirty;
+  const hasSkin = Boolean(viewSkinUrl);
+  const showViewer = hasSkin && (genMode === "free" || phase !== "generating");
+  const showResultFeedback = Boolean(showViewer && viewJob?.job_id && viewJob.job_status === "succeeded");
+  const generatedId = showResultFeedback && viewJob?.source !== "remix" ? viewJob?.job_id : undefined;
   const [skinOnlyId, setSkinOnlyId] = useState<string>();
   const [original, setOriginal] = useState<{ file: File; url: string }>();
   const sourceFile = resultPhoto && resultPhoto.jobId === generatedId ? resultPhoto.file : null;
@@ -381,18 +397,21 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
     if (leftStep === "edit") flow.current.events.open();
   }, [generatedId, remaining, job?.source, quotaExhausted, leftStep]);
   const currentEvents = () => generatedId && flow.current?.id === generatedId ? flow.current?.events : undefined;
-  const showingExample = !hasSkin && phase !== "generating";
+  const showingExample = !hasSkin && (genMode === "free" || phase !== "generating");
   const rotating = showingExample ? exampleSpin : spinning && showViewer;
   const busy = phase === "generating";
   useEffect(() => {
-    if (initial !== "free" || hasSkin || busy) return;
+    if (genMode !== "free" || freeSkin) return;
     let cancelled = false;
     const { pixels } = renderParamSkin(activeSpec, false);
-    void pixelsToPngBlob(pixels, 64, 64).then(blob => {
+    void pixelsToPngBlob(pixels, 64, 64).then((blob) => {
       if (!cancelled) applyLocalSkinBlob(blob, activeSpec, FREE_BUILDER_PRESETS[0]!.name);
     });
-    return () => { cancelled = true; };
-  }, [initial]);
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [genMode, freeSkin]);
 
   useEffect(() => {
     if (!hasSkin && leftStep === "edit") setLeftStep("generate");
@@ -585,13 +604,13 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
     let url = exportEditorPng(editorCanvasRef.current);
     if (!url) {
       // Editor unmounted (user switched back to Generate): use the edited composite cached by the editor.
-      url = getEditorPixelCache(skinUrl)?.fullDataUrl ?? null;
+      url = getEditorPixelCache(viewSkinUrl)?.fullDataUrl ?? null;
     }
     if (url) {
       return skinUrlPngBase64(url);
     }
-    if (skinUrl) {
-      return skinUrlPngBase64(skinUrl);
+    if (viewSkinUrl) {
+      return skinUrlPngBase64(viewSkinUrl);
     }
     return undefined;
   };
@@ -602,8 +621,8 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
       const pngBase64 = await currentPngBase64();
       const res = await requestExport({
         format,
-        jobId: job?.job_id,
-        model,
+        jobId: viewJob?.job_id,
+        model: viewModel,
         pngBase64,
       });
       const file = await fetch(res.export.download_url, { credentials: "same-origin" });
@@ -614,13 +633,13 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
       a.download = format === "mcpack" ? "skingen-skin.mcpack" : "skingen-skin.png";
       document.body.appendChild(a);
       a.click();
-      track("download", { format, generated: Boolean(job?.job_id) });
+      track("download", { format, generated: Boolean(viewJob?.job_id) });
       a.remove();
       URL.revokeObjectURL(a.href);
       const first = recordDownload?.(format) ?? false;
-      if (getWorkbenchState().skinUrl !== skinUrl || getWorkbenchState().phase === "generating") return;
+      if (genMode !== "free" && (getWorkbenchState().skinUrl !== skinUrl || getWorkbenchState().phase === "generating")) return;
       setFirstDownload(first);
-      setPhase("download-success");
+      if (genMode !== "free") setPhase("download-success");
       if (first) requestAnimationFrame(() => document.getElementById("download-next")?.scrollIntoView({ block: "nearest" }));
     } catch (err) {
       reportGlobalError(safeVisitorErrorMessage(err, "The download could not be prepared. Please try again."), () =>
@@ -665,10 +684,10 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
     "stage-frame",
     showViewer ? (phase === "quota" ? "is-quota" : phase === "download-success" ? "is-success" : "is-result") : phase === "generating" ? "is-generating" : "is-empty",
   ].join(" ");
-  const stageLabel = phase === "generating"
+  const stageLabel = phase === "generating" && genMode !== "free"
     ? checkingInput ? `Checking input - ${formatElapsed(elapsedSec)}` : `Generating · 64×64 · ${formatElapsed(elapsedSec)}`
     : hasSkin
-      ? `${skinName ?? "Starting skin"} · 64×64`
+      ? `${viewSkinName ?? "Starting skin"} · 64×64`
       : "Example skin · 64×64";
   const hasTopErrorBanner = Boolean(globalError || softNotice);
   const showBanner =
@@ -861,7 +880,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
               <div className="bench-edit-3d-wrap" id="studio-edit" tabIndex={-1}>
                 <div className="editor3d-page-card">
                   <div className="panel-head">
-                    <span>3D Direct Editor · {skinName ?? "Current skin"}</span>
+                    <span>3D Direct Editor · {viewSkinName ?? "Current skin"}</span>
                     <div className="stage-actions-row">
                       <button
                         type="button"
@@ -894,12 +913,13 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                     </div>
                   </div>
                   <SkinEditor3D
-                    skinUrl={skinUrl}
-                    model={model}
+                    skinUrl={viewSkinUrl}
+                    model={viewModel}
                     restoreFromCache
                     onSnapshot={onEditorSnapshot}
                     onPixelsChange={() => {
-                      setDirty(true);
+                      if (genMode === "free") setFreeDirty(true);
+                      else setDirty(true);
                       bindEditorCanvas();
                     }}
                   />
@@ -924,7 +944,10 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                       className={`gen-mode-tab${genMode === "image" ? " is-on" : ""}`}
                       aria-selected={genMode === "image"}
                       disabled={busy}
-                      onClick={() => setGenMode("image")}
+                      onClick={() => {
+                        setLiveTextureActive(false);
+                        setGenMode("image");
+                      }}
                     >
                       From image
                     </button>
@@ -935,6 +958,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                       aria-selected={genMode === "text"}
                       disabled={busy}
                       onClick={() => {
+                        setLiveTextureActive(false);
                         setUploadError(null);
                         setGenMode("text");
                       }}
@@ -947,14 +971,10 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                       className={`gen-mode-tab is-free${genMode === "free" ? " is-on" : ""}`}
                       aria-selected={genMode === "free"}
                       disabled={busy}
-                      onClick={async () => {
+                      onClick={() => {
+                        setLiveTextureActive(false);
                         setUploadError(null);
                         setGenMode("free");
-                        if (!hasSkin) {
-                          const { pixels } = renderParamSkin(activeSpec, false);
-                          const blob = await pixelsToPngBlob(pixels, 64, 64);
-                          applyLocalSkinBlob(blob, activeSpec, FREE_BUILDER_PRESETS[0]!.name);
-                        }
                       }}
                     >
                       <span>Free builder</span>
@@ -1153,7 +1173,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
             <div className="bench-right">
               <div className={stageClass}>
                 <div className="stage-space">
-                  {showViewer && skinUrl ? (
+                  {showViewer && viewSkinUrl ? (
                     <>
                       {compareUrl && (
                         <div className="result-switch" role="group" aria-label="Preview mode">
@@ -1168,10 +1188,10 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                           <div className={comparing ? "result-model" : undefined}>
                             <div className={comparing ? "result-canvas" : undefined}>
                               <SkinPreview3D
-                                skinUrl={skinUrl}
+                                skinUrl={viewSkinUrl}
                                 textureOverride={liveTextureActive ? liveTextureRef.current : null}
                                 textureOverrideVersion={liveTextureVersion}
-                                model={model}
+                                model={viewModel}
                                 variant="stage"
                                 angle={previewAngle}
                                 autoRotate={spinning}
@@ -1352,8 +1372,8 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                     </div>
                   </div>
                   {reset && <p className="result-reset">Next free generation<br /><strong>{reset}</strong></p>}
-                  {showResultFeedback && job ? (
-                    <ResultFeedback key={job.job_id} jobId={job.job_id} />
+                  {showResultFeedback && viewJob ? (
+                    <ResultFeedback key={viewJob.job_id} jobId={viewJob.job_id} />
                   ) : null}
                 </div>
               </div>
@@ -1390,12 +1410,12 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
       <ShareSkinModal
         open={shareOpen}
         onClose={() => setShareOpen(false)}
-        jobId={job?.job_status === "succeeded" ? job.job_id : null}
-        model={model}
-        defaultTitle={skinName || null}
-        skinSource={liveTextureRef.current || editorCanvasRef.current || skinUrl}
-        includePngBytes={dirty || !job || job.job_status !== "succeeded"}
-        analyticsSource={leftStep === "edit" ? "home_edit" : "home"}
+        jobId={viewJob?.job_status === "succeeded" ? viewJob.job_id : null}
+        model={viewModel}
+        defaultTitle={viewSkinName || null}
+        skinSource={liveTextureRef.current || editorCanvasRef.current || viewSkinUrl}
+        includePngBytes={viewDirty || !viewJob || viewJob.job_status !== "succeeded"}
+        analyticsSource={leftStep === "edit" ? "home_edit" : genMode === "free" ? "free_builder" : "home"}
       />
       {tool ? <Tips tool={tool} /> : <HomeLower isGenerating={busy} onRemixSkin={handleRemixSkin} />}
       <Footer />
