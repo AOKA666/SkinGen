@@ -4327,6 +4327,10 @@ body:has(.error-banner) {
   object-fit: contain !important;
   object-position: center !important;
 }
+.anime-featured-pair {
+  max-width: 780px;
+  margin-top: 20px;
+}
 @media (max-width: 960px) {
   .ex-pair-grid {
     grid-template-columns: 1fr;

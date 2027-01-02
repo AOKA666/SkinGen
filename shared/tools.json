@@ -573,5 +573,94 @@
         "a": "This tool exports a Minecraft texture only. It does not create Roblox shirt or pants templates."
       }
     ]
+  },
+  {
+    "path": "/anime-to-minecraft-skin",
+    "h": "Anime to Minecraft Skin Converter",
+    "label": "Anime to skin",
+    "shortDescription": "Turn anime-style art or an OC illustration into an editable 3D Minecraft skin.",
+    "description": "Upload an anime-style illustration or original character (OC) drawing to generate a playable 64×64 Minecraft skin. Inspect the front and back in 3D, refine bangs or eyes for free, and download a clean PNG.",
+    "question": "How to turn an anime character or OC into a clean Minecraft skin",
+    "tip": "Use a front-facing standing illustration on a plain background with hair bangs, outfit colors, and footwear clearly visible. Switch to Slim (3px) arms for lighter anime silhouettes or Classic (4px) for coats and armor.",
+    "title": "Anime to Minecraft Skin Converter — OC & Art to 64×64 PNG | SkinGen",
+    "free": false,
+    "highlights": [
+      {
+        "title": "Built for OCs & anime outfits",
+        "body": "Preserves bold hair gradients, side locks, sailor collars, military coats, pleated skirts, ribbons, boots, and signature color accents on a real 64×64 template."
+      },
+      {
+        "title": "Dual-layer bangs & coat depth",
+        "body": "Places raised hair strands, headbands, collars, sleeves, and trim on the outer 3D overlay layer so anime silhouettes read with genuine depth in game."
+      },
+      {
+        "title": "Inspect back hair & hem in 3D",
+        "body": "Rotate the generated character right away to check how long hair, capes, split coats, and back straps wrap around hidden faces before downloading."
+      },
+      {
+        "title": "Free pixel touch-ups on eyes & hair",
+        "body": "Want sharper anime eyes, a brighter ribbon, or adjusted bang length? Open the built-in 3D Skin Editor right after generating at zero extra credit cost."
+      }
+    ],
+    "steps": [
+      {
+        "name": "Prep a front-facing OC image",
+        "text": "Choose a clear illustration on a simple background showing the full character from head to boots. Crop out extra characters, speech bubbles, and watermarks."
+      },
+      {
+        "name": "Pick Slim (3px) or Classic (4px)",
+        "text": "Choose Slim for narrower anime-style proportions or Classic for broad coats, school uniforms, and armor sleeves, then click Generate skin."
+      },
+      {
+        "name": "Check bangs, back hair & skirt slits",
+        "text": "Spin the 3D preview to inspect the face, long hair over the back, coat tails, and sleeve cuffs on both base and outer overlay layers."
+      },
+      {
+        "name": "Touch up details and export PNG",
+        "text": "Use Edit skin for free eye, cheek, or trim tweaks, then download a watermark-free 64×64 PNG (or optional Bedrock .mcpack)."
+      }
+    ],
+    "sections": [
+      {
+        "heading": "What survives best from anime art to 64×64 pixels",
+        "paragraphs": [
+          "Minecraft heads are only 8×8 pixels across on the front face, so tiny sparkle highlights, thin eyelashes, and delicate lace patterns are simplified into readable pixel clusters. Strong anime cues — asymmetric bangs, vivid hair hues, contrasting coat buttons, striped socks, ties, sashes, and glowing visors — translate immediately.",
+          "Oversized 3D geometry like floating halos, giant weapons, detached wings, or long whipping tails cannot extend beyond Minecraft's fixed player model. Instead, the converter keeps the character's core palette and silhouette crisp on the wearable body and outer overlay layer."
+        ]
+      },
+      {
+        "heading": "Slim (3px) vs Classic (4px) for anime characters",
+        "paragraphs": [
+          "Slim (Alex) arms make casual tops, sailor uniforms, hoodies, and stylized OCs look noticeably lighter and closer to anime proportions. Classic (Steve) arms give extra horizontal space for detailed gauntlets, military jacket cuffs, or armor striping.",
+          "Whichever model you pick here, select the exact same Classic or Slim setting inside Minecraft Launcher or Bedrock Dressing Room when importing the downloaded PNG so sleeves never shift."
+        ]
+      }
+    ],
+    "faqs": [
+      {
+        "q": "Can I convert my own OC or anime-style drawing into a Minecraft skin?",
+        "a": "Yes. Upload any PNG, JPEG, or WebP illustration you own or have permission to convert. Plain backgrounds and front-facing full-body poses produce the sharpest match."
+      },
+      {
+        "q": "Should I pick Slim or Classic arms for an anime skin?",
+        "a": "Slim (3px) usually fits lighter anime silhouettes, uniforms, and slim coats best. Classic (4px) works great when you want wider sleeves, armor plates, or bold cuff details."
+      },
+      {
+        "q": "Why are floating ears, tails, or giant wings flattened?",
+        "a": "Standard Minecraft Java and Bedrock skins use a fixed 64×64 player model with only a thin raised overlay layer. Features like headbands, collars, bangs, and short trim sit on that overlay, while large detached meshes cannot be exported as separate 3D parts."
+      },
+      {
+        "q": "Can I tweak anime eyes or bangs after generating?",
+        "a": "Yes. Open the generated skin inside the free 3D Skin Editor to repaint individual eye pixels, shift bangs on the outer overlay layer, or brighten ribbons without spending another generation."
+      },
+      {
+        "q": "Can I try the anime to Minecraft skin converter for free?",
+        "a": "Yes. Guests get 1 successful AI generation per calendar month without creating an account, and your first Google sign-in adds 1 extra free Emerald once. 3D preview, manual editing, and PNG downloads stay free."
+      },
+      {
+        "q": "Are uploaded character illustrations published publicly?",
+        "a": "No. Uploads are used only to generate your skin and follow the site's short-retention deletion schedule. They never appear in the public gallery."
+      }
+    ]
   }
 ]

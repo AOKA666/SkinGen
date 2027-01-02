@@ -100,6 +100,7 @@ export default function App() {
         <Route path="/blog/chatgpt-image-to-minecraft-skin-png" element={<ChatgptGuidePage />} />
         <Route path="/minecraft-ai-skin-generator-from-image" element={<Home key="photo" />} />
         <Route path="/roblox-to-minecraft-skin" element={<Home key="roblox" />} />
+        <Route path="/anime-to-minecraft-skin" element={<Home key="anime" />} />
         <Route path="/faq" element={<StaticPage body={faq} />} />
         <Route path="/about" element={<StaticPage body={about} />} />
         <Route path="/contact" element={<ContactPage />} />

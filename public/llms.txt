@@ -5,6 +5,7 @@
 ## Core Tools
 
 - [Roblox to Minecraft Skin Converter](https://skingenerator.site/roblox-to-minecraft-skin): Upload an avatar screenshot to create an editable Minecraft skin.
+- [Anime to Minecraft Skin Converter](https://skingenerator.site/anime-to-minecraft-skin): Upload anime-style art or an OC illustration to create a playable 64x64 Minecraft skin with dual-layer hair and coat details, free 3D preview, and editing.
 - [Photo to Minecraft Skin](https://skingenerator.site/minecraft-ai-skin-generator-from-image): Generate from a picture or drawing and inspect a sample skin.
 
 - [AI Minecraft Skin Generator from Image](https://skingenerator.site/): Upload a photo or drawing (PNG, JPEG, or WebP up to 8 MB) to generate a wearable 64x64 Minecraft skin, inspect it in 3D, edit pixels, and download.
