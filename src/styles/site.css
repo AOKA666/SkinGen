@@ -4114,6 +4114,7 @@ body:has(.error-banner) {
   background: var(--card-peach);
 }
 .ex-pair-card.tint-gold { background: var(--card-gold); }
+.ex-pair-card.tint-sky { background: var(--card-sky); }
 .ex-pair-card.tint-lilac { background: var(--card-lilac); }
 .ex-pair-card.tint-peach { background: var(--card-peach); }
 .ex-pair-card .insp-tag {

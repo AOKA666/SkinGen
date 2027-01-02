@@ -41,6 +41,7 @@ function esc(str) {
 
 const tools = JSON.parse(readFileSync(join(root, "shared/tools.json"), "utf8"));
 const robloxExamples = JSON.parse(readFileSync(join(root, "shared/roblox-examples.json"), "utf8"));
+const animeExamples = JSON.parse(readFileSync(join(root, "shared/anime-examples.json"), "utf8"));
 const imageExamples = JSON.parse(readFileSync(join(root, "shared/image-examples.json"), "utf8"));
 const sitemapDates = JSON.parse(readFileSync(join(root, "shared/sitemap-dates.json"), "utf8"));
 const homeSeo = JSON.parse(readFileSync(join(root, "shared/home-seo.json"), "utf8"));
@@ -158,36 +159,18 @@ function renderToolPrerenderBody(t) {
     t.path === "/anime-to-minecraft-skin"
       ? `<section class="seo-block">
           <p class="kicker">Before &amp; after</p>
-          <h2>From anime-style OC art to playable 3D skin</h2>
-          <div class="ex-pair-grid guide-ex-grid">
-            <article class="ex-pair-card tint-lilac">
-              <span class="insp-tag">Anime / OC art</span>
-              <div class="ex-pair-media">
-                <figure><img src="/assets/examples/purple-coat.webp" width="520" height="735" alt="Original anime character illustration with magenta hair and a navy military coat with gold trim" loading="lazy" /><figcaption>Concept art</figcaption></figure>
-                <span class="ex-pair-arrow" aria-hidden="true">→</span>
-                <figure class="is-skin"><img src="/assets/examples/purple-coat-front.png" width="128" height="256" alt="Magenta hair coat Minecraft skin front preview" loading="lazy" /><figcaption>Front</figcaption></figure>
-              </div>
-              <div class="ex-pair-foot"><h3>Magenta hair coat</h3><a class="btn btn-mini" href="/assets/examples/purple-coat-skin.png" download="purple-coat.png">Download PNG</a></div>
-            </article>
-          </div>
-          <div class="guide-angle-pair">
-            <figure><img src="/assets/examples/purple-coat-front.png" width="128" height="256" alt="Front view of the magenta-haired military coat Minecraft skin" loading="lazy" /><figcaption>Front view</figcaption></figure>
-            <figure><img src="/assets/examples/purple-coat-back.png" width="128" height="256" alt="Back view of the magenta-haired military coat Minecraft skin" loading="lazy" /><figcaption>Back view</figcaption></figure>
-          </div>
-          <h3>More anime-style skins to remix in 3D</h3>
-          <div class="seo-card-grid seo-card-grid-3">
-            ${["sailor-uniform", "sunset-heart", "royal-blue"]
-              .map((id) => gallerySkins.find((s) => s.id === id))
-              .filter(Boolean)
+          <h2>Real anime &amp; character art conversions</h2>
+          <div class="ex-pair-grid">
+            ${animeExamples
               .map(
-                (s) => `<article class="seo-card">
-                  <img class="prerender-insp-img" src="/assets/skins/remix/card-${esc(s.id)}.png" width="112" height="208" alt="${esc(s.title)} Minecraft skin front preview" loading="lazy" />
-                  <span class="kicker">${esc(s.tag)}</span>
-                  <h3>${esc(s.title)}</h3>
-                  <div class="tool-links">
-                    <a href="/minecraft-skin-editor?sample=${esc(s.id)}">Edit in 3D</a>
-                    <a href="${esc(s.skin)}" download="${esc(s.id)}.png">Download PNG</a>
+                (item) => `<article class="ex-pair-card tint-${esc(item.tint)}">
+                  <span class="insp-tag">${esc(item.label)}</span>
+                  <div class="ex-pair-media">
+                    <figure><img src="${esc(item.ref)}" width="${item.refW}" height="${item.refH}" alt="${esc(item.alt)}" loading="lazy" /><figcaption>Art</figcaption></figure>
+                    <span class="ex-pair-arrow" aria-hidden="true">→</span>
+                    <figure class="is-skin"><img src="${esc(item.front)}" width="${item.frontW}" height="256" alt="${esc(item.name)} Minecraft skin front preview" loading="lazy" /><figcaption>Skin</figcaption></figure>
                   </div>
+                  <div class="ex-pair-foot"><h3>${esc(item.name)}</h3><a class="btn btn-mini" href="${esc(item.skin)}" download="${esc(item.id)}.png">Download PNG</a></div>
                 </article>`,
               )
               .join("")}

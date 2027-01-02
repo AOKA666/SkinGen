@@ -1,0 +1,47 @@
+[
+  {
+    "id": "sapphire-robe",
+    "label": "Anime / OC art",
+    "name": "Sapphire robe",
+    "tint": "sky",
+    "model": "classic",
+    "ref": "/assets/anime/sapphire-robe.jpg",
+    "refW": 413,
+    "refH": 740,
+    "skin": "/assets/anime/sapphire-robe-skin.png",
+    "front": "/assets/anime/sapphire-robe-front.png",
+    "back": "/assets/anime/sapphire-robe-back.png",
+    "frontW": 128,
+    "alt": "Anime character with long blonde hair, feather headband, green sash, and blue robe with gold hem swirls"
+  },
+  {
+    "id": "royal-hat",
+    "label": "Anime / game style",
+    "name": "Royal hat coat",
+    "tint": "lilac",
+    "model": "slim",
+    "ref": "/assets/anime/royal-hat.webp",
+    "refW": 370,
+    "refH": 740,
+    "skin": "/assets/anime/royal-hat-skin.png",
+    "front": "/assets/anime/royal-hat-front.png",
+    "back": "/assets/anime/royal-hat-back.png",
+    "frontW": 112,
+    "alt": "Anime-style blue royal coat character with white hair and gold-trimmed top hat"
+  },
+  {
+    "id": "crimson-hat",
+    "label": "Anime / game style",
+    "name": "Crimson hat tunic",
+    "tint": "peach",
+    "model": "slim",
+    "ref": "/assets/anime/crimson-hat.jpg",
+    "refW": 502,
+    "refH": 740,
+    "skin": "/assets/anime/crimson-hat-skin.png",
+    "front": "/assets/anime/crimson-hat-front.png",
+    "back": "/assets/anime/crimson-hat-back.png",
+    "frontW": 112,
+    "alt": "Anime-style dark tunic character with brown hair, plum hat emblem, and crimson sock ribbons"
+  }
+]

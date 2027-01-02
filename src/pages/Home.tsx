@@ -2,6 +2,7 @@ import { resultFlow, resetLabel } from "../lib/result-flow";
 import { Tips } from "./Tools";
 import tools from "../../shared/tools.json";
 import robloxExamples from "../../shared/roblox-examples.json";
+import animeExamples from "../../shared/anime-examples.json";
 import { track } from "../lib/site-events";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -74,6 +75,7 @@ function isStandardSkinPng(file: File): Promise<boolean> {
 export default function Home({ initial = "image" }: { initial?: "image" | "free" | "text" }) {
   const tool = tools.find(t => t.path === window.location.pathname.replace(/\/+$/, ""));
   const roblox = tool?.path === "/roblox-to-minecraft-skin";
+  const anime = tool?.path === "/anime-to-minecraft-skin";
   const {
     session,
     checkingInput,
@@ -154,6 +156,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
   const styleToggle = useRef<HTMLButtonElement>(null);
   const activeStyle = getSkinStyle(style);
   const avatarExample = roblox && genMode === "image" && activeStyle.id === "classic" ? robloxExamples[0] : null;
+  const animeHeroExample = anime && genMode === "image" && activeStyle.id === "classic" ? animeExamples[0] : null;
   const [previewAngle, setPreviewAngle] = useState<PreviewAngle>("front");
   const [dragOver, setDragOver] = useState(false);
   /**
@@ -1258,16 +1261,19 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                     <div className="stage-example-wrap" aria-label="Skin style preview">
                       <div className="stage-example">
                         <figure>
-                          {genMode === "text" ? <button type="button" className="prompt-card" onClick={() => setPrompt("A student in a red plaid shirt, white tee, dark jeans and sneakers")}>“A student in a red plaid shirt, white tee, dark jeans and sneakers”<br/><strong>Use prompt →</strong></button> : avatarExample ? (
+                          {genMode === "text" ? <button type="button" className="prompt-card" onClick={() => setPrompt("A student in a red plaid shirt, white tee, dark jeans and sneakers")}>“A student in a red plaid shirt, white tee, dark jeans and sneakers”<br/><strong>Use prompt →</strong></button> : animeHeroExample ? (
+                            <img src={animeHeroExample.ref} alt={animeHeroExample.alt} />
+                          ) : avatarExample ? (
                             <img src={`/assets/roblox/${avatarExample.id}.jpg`} alt={avatarExample.alt} />
                           ) : <img src="/assets/illustrations/teen.png" alt="Student wearing a plaid shirt and carrying books" />}
-                          <figcaption>{genMode === "text" ? "Example prompt" : avatarExample ? "Roblox avatar" : "Example photo"}</figcaption>
+                          <figcaption>{genMode === "text" ? "Example prompt" : animeHeroExample ? "Anime art" : avatarExample ? "Roblox avatar" : "Example photo"}</figcaption>
                         </figure>
                         <span className="stage-example-arrow" aria-hidden="true">→</span>
                         <figure>
                           <GallerySkin
-                            url={avatarExample ? `/assets/roblox/${avatarExample.id}.png` : activeStyle.skin}
-                            label={`${activeStyle.label} 3D skin example`}
+                            url={animeHeroExample ? animeHeroExample.skin : avatarExample ? `/assets/roblox/${avatarExample.id}.png` : activeStyle.skin}
+                            model={animeHeroExample ? (animeHeroExample.model as "classic" | "slim") : undefined}
+                            label={`${animeHeroExample ? animeHeroExample.name : activeStyle.label} 3D skin example`}
                             spin={exampleSpin}
                             walking={exampleWalk}
                             pose={examplePose}

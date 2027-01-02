@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import tools from "../../shared/tools.json";
 import examples from "../../shared/roblox-examples.json";
+import animeExamples from "../../shared/anime-examples.json";
 import gallerySkins from "../../shared/skins.json";
 import { InnerChrome } from "../components/Layout";
 import { GallerySkin } from "../components/GallerySkin";
@@ -40,65 +41,47 @@ function RobloxExamples() {
   </section>;
 }
 
-const ANIME_SHOWCASE_IDS = ["sailor-uniform", "sunset-heart", "royal-blue"] as const;
-
-function AnimeExamples() {
+function AnimeExampleCard({ item }: { item: (typeof animeExamples)[number] }) {
   const [pose, setPose] = useState<{ back: boolean } | undefined>(undefined);
   const isBack = Boolean(pose?.back);
-  const showcase = ANIME_SHOWCASE_IDS
-    .map(id => gallerySkins.find(s => s.id === id))
-    .filter((s): s is NonNullable<typeof s> => Boolean(s));
+  return (
+    <article className={`ex-pair-card tint-${item.tint}`} role="listitem">
+      <div className="ex-card-head">
+        <span className="insp-tag">{item.label}</span>
+        <div className="ex-pose-toggle" role="group" aria-label={`${item.name} view angle`}>
+          <button type="button" className={`ex-pose-btn${!isBack ? " is-on" : ""}`} aria-pressed={!isBack} onClick={() => setPose({ back: false })}>Front</button>
+          <button type="button" className={`ex-pose-btn${isBack ? " is-on" : ""}`} aria-pressed={isBack} onClick={() => setPose({ back: true })}>Back</button>
+        </div>
+      </div>
+      <div className="ex-pair-media">
+        <figure className="ex-ref-fig">
+          <img src={item.ref} width={item.refW} height={item.refH} alt={item.alt} loading="lazy" style={{ objectFit: "contain", background: "#f5f1e8" }} />
+          <figcaption>Art</figcaption>
+        </figure>
+        <span className="ex-pair-arrow" aria-hidden="true">→</span>
+        <figure className="is-skin is-3d">
+          <div className="ex-skin-stage">
+            <GallerySkin url={item.skin} label={`${item.name} 3D anime Minecraft skin`} model={item.model as "classic" | "slim"} pose={pose} />
+          </div>
+          <figcaption>3D · Drag</figcaption>
+        </figure>
+      </div>
+      <div className="ex-pair-foot">
+        <h3>{item.name}</h3>
+        <a className="btn btn-mini" href={item.skin} download={`${item.id}.png`}>Download PNG</a>
+      </div>
+    </article>
+  );
+}
 
+function AnimeExamples() {
   return (
     <section className="seo-block" id="anime-examples">
       <p className="kicker">Before &amp; after</p>
-      <h2>From anime-style OC art to playable 3D skin</h2>
-      <p className="seo-lead">Drag any 3D model to inspect hair layers, coat trim, and back details. Every PNG downloads clean at native 64×64 resolution.</p>
-      <article className="ex-pair-card tint-lilac anime-featured-pair">
-        <div className="ex-card-head">
-          <span className="insp-tag">Anime / OC art</span>
-          <div className="ex-pose-toggle" role="group" aria-label="Magenta hair coat view angle">
-            <button type="button" className={`ex-pose-btn${!isBack ? " is-on" : ""}`} aria-pressed={!isBack} onClick={() => setPose({ back: false })}>Front</button>
-            <button type="button" className={`ex-pose-btn${isBack ? " is-on" : ""}`} aria-pressed={isBack} onClick={() => setPose({ back: true })}>Back</button>
-          </div>
-        </div>
-        <div className="ex-pair-media is-single">
-          <figure className="ex-ref-fig">
-            <img src="/assets/examples/purple-coat.webp" width={520} height={735} alt="Original anime character illustration with magenta hair and a navy military coat with gold trim" loading="lazy" />
-            <figcaption>Concept art</figcaption>
-          </figure>
-          <span className="ex-pair-arrow" aria-hidden="true">→</span>
-          <figure className="is-skin is-3d">
-            <div className="ex-skin-stage">
-              <GallerySkin url="/assets/examples/purple-coat-skin.png" label="Magenta hair coat 3D Minecraft skin" model="classic" pose={pose} />
-            </div>
-            <figcaption>3D · Drag to rotate</figcaption>
-          </figure>
-        </div>
-        <div className="ex-pair-foot">
-          <h3>Magenta hair coat</h3>
-          <div className="tool-links">
-            <a className="btn btn-mini" href="/assets/examples/purple-coat-skin.png" download="purple-coat.png">Download PNG</a>
-          </div>
-        </div>
-      </article>
-
-      <h3 style={{ marginTop: 28, marginBottom: 12 }}>More anime-style skins to remix in 3D</h3>
-      <div className="inspiration-grid tool-gallery">
-        {showcase.map(s => (
-          <article key={s.id} className={"insp-card tint-" + s.tint}>
-            <div className="insp-art">
-              <span className="insp-tag">{s.tag}</span>
-              <GallerySkin url={s.skin} label={`${s.title} 3D anime Minecraft skin`} />
-            </div>
-            <h3>{s.title}</h3>
-            <div className="tool-links">
-              <Link to={"/minecraft-skin-viewer?sample=" + s.id}>View</Link>
-              <Link to={"/minecraft-skin-editor?sample=" + s.id}>Edit</Link>
-              <a className="btn btn-mini" href={s.skin} download={s.id + ".png"}>Download PNG</a>
-            </div>
-          </article>
-        ))}
+      <h2>Real anime &amp; character art conversions</h2>
+      <p className="seo-lead">Three unedited SkinGen conversions — drag any 3D model or tap Front / Back to inspect hair layers, coats, and back details. All downloads are clean 64×64 PNGs.</p>
+      <div className="ex-pair-grid" role="list">
+        {animeExamples.map(item => <AnimeExampleCard key={item.id} item={item} />)}
       </div>
     </section>
   );
