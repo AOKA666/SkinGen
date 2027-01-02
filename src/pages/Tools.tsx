@@ -148,6 +148,9 @@ export function Tips({tool}: {tool: typeof tools[number]}) {
           a 64×64 skin from presets with a live 3D preview, no AI credits needed.
         </p>
       ) : null}
+      {tool.path !== "/minecraft-skin-editor" && (
+        <p>Want to paint every pixel yourself? Open the <Link to="/minecraft-skin-editor">minecraft skin editor</Link> and refine any skin in 3D for free.</p>
+      )}
       <nav className="tool-links" aria-label="Related skin tools">
         <Link to="/">AI skin generator</Link>
         {tools.filter(t => t.path !== tool.path).map(t => <Link key={t.path} to={t.path}>{t.h}</Link>)}
