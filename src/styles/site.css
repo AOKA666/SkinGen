@@ -1633,6 +1633,11 @@ textarea { min-height: 140px; resize: vertical; }
 .drop-zone-title { font-size: 18px; font-weight: 600; color: #1E1A15; word-break: break-word; }
 .drop-zone.is-selected .drop-zone-title { color: #1E1A15; }
 .drop-zone-meta { font-size: 14px; color: #5E564A; }
+.preparing-elapsed {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: #2F7022;
+}
 .drop-zone .btn-upload {
   height: 44px;
   padding: 0 20px;

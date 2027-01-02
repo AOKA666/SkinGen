@@ -120,6 +120,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
   /** Edit skin opens direct 3D painting; optional after a skin exists. */
   const [leftStep, setLeftStep] = useState<"generate" | "edit">("generate");
   const [preparingFile, setPreparingFile] = useState(false);
+  const [preparingElapsedSec, setPreparingElapsedSec] = useState(0);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [examplePose, setExamplePose] = useState<{ back: boolean }>();
@@ -183,6 +184,19 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
   const setSkinName = (value: string | null) => patchWorkbench({ skinName: value });
   const setJob = (value: Job | null) => patchWorkbench({ job: value });
   const setErrorText = (value: string) => patchWorkbench({ errorText: value });
+
+  useEffect(() => {
+    if (!preparingFile) {
+      setPreparingElapsedSec(0);
+      return;
+    }
+    const started = Date.now();
+    setPreparingElapsedSec(0);
+    const id = window.setInterval(() => {
+      setPreparingElapsedSec(Math.floor((Date.now() - started) / 1000));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [preparingFile]);
 
   useEffect(() => {
     if (phase !== "generating" || startedAt == null) {
@@ -720,7 +734,7 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
       ? "Your first Google sign-in includes 1 free Emerald."
       : "Top up your Emeralds to generate another skin."
     : preparingFile
-      ? "Preparing your photo for upload…"
+      ? `Preparing your photo for upload… (${formatElapsed(preparingElapsedSec)})`
       : !inputReady
         ? genMode === "image"
           ? "Choose an image to continue. PNG, JPEG, WebP, HEIC, AVIF or GIF, up to 20 MB."
@@ -1016,7 +1030,10 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                       {roblox && <small>Use a full-body front view. Crop out chat and menus. No username needed.</small>}
                       {preparingFile ? (
                         <div className="drop-zone is-selected" aria-live="polite">
-                          <div className="drop-zone-title">Preparing photo…</div>
+                          <div className="drop-zone-title">
+                            Preparing photo…{" "}
+                            <span className="preparing-elapsed">{formatElapsed(preparingElapsedSec)}</span>
+                          </div>
                           <div className="drop-zone-meta">Converting HEIC / optimizing size</div>
                         </div>
                       ) : selectedFile ? (
@@ -1224,7 +1241,10 @@ export default function Home({ initial = "image" }: { initial?: "image" | "free"
                     </>
                   ) : phase === "generating" ? (
                     checkingInput ? (
-                      <div className="stage-hint is-generating-hint" role="status">Checking your request before generation...</div>
+                      <div className="stage-hint is-generating-hint" role="status">
+                        Checking your request before generation…{" "}
+                        <span className="preparing-elapsed">{formatElapsed(elapsedSec)}</span>
+                      </div>
                     ) : (
                     <GeneratingStage
                       elapsedSec={elapsedSec}
