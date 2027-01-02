@@ -307,7 +307,7 @@ export default {
       const res = await env.ASSETS.fetch(request);
       const publicImage =
         res.ok &&
-        /^\/assets\/(illustrations|skins|examples|tools|roblox|demo|logo)\/.+\.(png|jpe?g|webp)$/i.test(path);
+        /^\/assets\/(illustrations|skins|examples|anime|tools|roblox|demo|logo)\/.+\.(png|jpe?g|webp)$/i.test(path);
       return applyCommonHeaders(res, env, !publicImage);
     }
 
